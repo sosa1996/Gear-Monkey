@@ -100,7 +100,6 @@ function render(){
   if(i)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("span",{class:"slot-prompt",text:selected?"Click again to show all":"Choose item"})]),node("div",{class:"slot-actions"},actions)]);
  }));
- $("browser-title").textContent=slot?"Item browser · "+slot:"Item browser";
  $("slot").value=slot;
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;

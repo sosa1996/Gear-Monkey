@@ -112,7 +112,7 @@ test("raw-stat overrides default off and independently affect Auto-fill",()=>{
   assert.ok(Math.abs(result.score-score(p,settings,result.picks).score)<1e-7);
  }
 });
-test("raw-stat overrides remove contextual and speed tie-breaks in item browser",()=>{
+test("raw-stat overrides remove contextual and speed tie-breaks in gear selector",()=>{
  const w=SEED.find(i=>i.slot==="Two-Hand"),tr=SEED.find(i=>i.slot==="Trinket"),rel=SEED.find(i=>i.slot==="Relic");
  const pair=template=>[{i:{...template,id:991101,name:"Preferred pick",priorityRank:5,speed:4},value:10},{i:{...template,id:991102,name:"Raw pick",priorityRank:0,speed:2},value:30}];
  for(const [template,key,other] of [[w,"weaponRawStats","trinketRawStats"],[tr,"trinketRawStats","weaponRawStats"]]){
