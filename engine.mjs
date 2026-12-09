@@ -26,21 +26,40 @@ export const PROFILES = {
 };
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:"paladin-ret",race:Object.keys(profile.races)[0],talent:3,extraHit:0,rank:8,rep:3,
-    raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,types:[...TYPES],armor:[...profile.armor],
+    raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:false,quality:2,requiredStat:"",expertAssist:true};
 }
 export function hitCap(p,f){return Math.max(0,p.meleeHit-f.talent*p.talent.hitPerPoint-p.races[f.race].hit-f.extraHit)}
 export function expCap(p,f){return f.front?p.expertiseFront:p.expertiseBehind}
+// Separate acquisition filters. Old cache/seed records may only have item-level flags.
+const t05QuestName=/Falrin.s Vendetta|An Earnest Proposition|Just Compensation|Anthion.s Parting Words|Saving the Best for Last|Tier 0\.5 completion/i;
+const t05BossName=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell|Tier 0\.5 summon/i;
+const questReward=item=>item.tier05===true||/^Beads of Ogre (?:Might|Mojo)$/i.test(item.name||"");
+const boeEpic=item=>item.quality===4&&/\bBinds when equipped\b/i.test(item.tooltip||"");
+const worldLabel=/\bworld drops?\b|\brare elites?\b/i;
+function excludedAcquisitionRoute(item,r,f){
+  const quest=r.tier05QuestReward??(questReward(item)||((r.type==="Quest"||r.type==="Vendor")&&t05QuestName.test(r.label||"")));
+  const boss=r.tier05Boss??((r.type==="Dungeon"||r.type==="Drop")&&(item.tier05Required===true||t05BossName.test(r.label||"")));
+  const world=r.boeWorldEpic??(boeEpic(item)&&r.type==="Drop"&&worldLabel.test(r.label||""));
+  return !!(f.avoidT05&&quest||f.avoidT05Bosses&&boss||f.avoidBoeWorldEpics&&world);
+}
+function excludedAcquisitionItem(item,f){
+  if(item.routes?.length)return item.routes.every(r=>excludedAcquisitionRoute(item,r,f));
+  // Research-only records never become equippable; filter clear source matches.
+  const types=item.sourceTypes||[],labels=item.sourceLabels||[];
+  const world=boeEpic(item)&&types.includes("Drop")&&(labels.some(s=>worldLabel.test(s))||types.every(t=>t==="Drop"||t==="Other"));
+  return !!(f.avoidT05&&questReward(item)||f.avoidT05Bosses&&item.tier05Required||f.avoidBoeWorldEpics&&world);
+}
 export function eligibility(item,p,f,now=Date.now()){
   if(!item||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!p.slots.includes(item.slot))return false;
   if(!Array.isArray(item.classes)||!item.classes.includes(p.className))return false;
   if(item.faction!=="Both"&&item.faction!==p.races[f.race].faction)return false;
   if(item.armor&&!f.armor.includes(item.armor))return false;
   if(item.slot==="Two-Hand"&&!p.weapons.includes(item.weapon))return false;
-  if(f.avoidT05&&(item.tier05||item.tier05Required))return false;
   if(item.quality<f.quality||f.requiredStat&&!(item.stats[f.requiredStat]>0))return false;
   if(!Array.isArray(item.routes)||!item.routes.length)return false;
   return item.routes.some(r=>{
+    if(excludedAcquisitionRoute(item,r,f))return false;
     if(r.verified!==true||!r.label||!Number.isInteger(r.rank)||!Number.isInteger(r.rep)||r.rank<0||r.rank>14||r.rep<0||r.rep>5)return false;
     if(r.rank>f.rank||r.rep>f.rep)return false;
     if(r.faction!=="Both"&&r.faction!==p.races[f.race].faction)return false;
@@ -57,7 +76,7 @@ const n=(stats,k)=>Number(stats?.[k])||0;
 export function bonusHit(p,f){return f.talent*p.talent.hitPerPoint+p.races[f.race].hit+f.extraHit}
 export function spellGearCap(p,f){return Math.max(0,(p.spellHit??p.meleeHit)-bonusHit(p,f))}
 export function hitValue(p,f,h){const melee=Math.min(hitCap(p,f),Math.max(0,h)),spell=Math.min(spellGearCap(p,f),Math.max(0,h));return melee*p.hitWeight+Math.max(0,spell-melee)*(p.overcapHitWeight||0)}
-export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&item.classes?.includes(p.className)&&p.slots.includes(item.slot)&&(!item.armor||f.armor.includes(item.armor))&&(item.slot!=="Two-Hand"||p.weapons.includes(item.weapon))&&item.quality>=f.quality&&(!f.avoidT05||!item.tier05&&!item.tier05Required)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
+export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&item.classes?.includes(p.className)&&p.slots.includes(item.slot)&&(!item.armor||f.armor.includes(item.armor))&&(item.slot!=="Two-Hand"||p.weapons.includes(item.weapon))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
 export function guidePreferenceEnabled(items,p,f,now=Date.now()){

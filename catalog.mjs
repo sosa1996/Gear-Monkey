@@ -45,7 +45,9 @@ const raidName=s=>/Barrow Deeps/i.test(s)?"The Barrow Deeps":/Hyjal Summit/i.tes
 // Current Soulforge IDs referenced by the Forever Ret guide, not identically named legacy items.
 const currentSoulforge=new Set([226969,226970,226971,226972,226973,226974,226975,226976]);
 const tierRX=/\bSoulforge\b|\bDarkmantle\b|\bBeastmaster\b|\bDeathmist\b|\bFeralheart\b|\bFive Thunders\b|\bHeroism\b|\bSorcerer.s\b|\bVirtuous\b/i;
-const summonRX=/Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos/i;
+const summonRX=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
+const questRewardRX=/^Beads of Ogre (?:Might|Mojo)$/i;
+const tierQuestRX=/Falrin.s Vendetta|An Earnest Proposition|Just Compensation|Anthion.s Parting Words|Saving the Best for Last|Tier 0\.5 completion/i;
 const repLevels={"Neutral":1,"Friendly":2,"Honored":3,"Revered":4,"Exalted":5};
 const factionFor=s=>/Stormpike Guard|Silverwing Sentinels|League of Arathor|Theramore Expeditionary Force|Alliance/i.test(s)?"Alliance":/Frostwolf Clan|Warsong Outriders|The Defilers|Darkspear Raiders|Horde/i.test(s)?"Horde":"Both";
 const cleanTooltip=s=>s.replace(/<!--[\s\S]*?-->/g,"").replace(/<br\s*\/?>/gi,"\n").replace(/<\/(?:tr|table|div|p)>/gi,"\n").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&amp;/g,"&").replace(/[ \t]+/g," ").replace(/ *\n */g,"\n").trim();
@@ -122,8 +124,8 @@ function parseItem(x){
  if(slot==="Relic"){const allowed={Libram:"Paladin",Totem:"Shaman",Idol:"Druid"}[sub];if(allowed){const a=classes.filter(c=>c===allowed);classes.splice(0,classes.length,...a);}}
  if(!classes.length)return null;
  const isWeapon=["Two-Hand","One-Hand","Main Hand","Off Hand","Ranged"].includes(slot);
- const tier05=tierRX.test(x.name)||tierRX.test(t.match(/([^\n]+)\s+\(\d+\/\d+\)/)?.[1]||"");
- const tier05Required=summonRX.test((x.bossNames||[]).join(" ")+" "+t);
+ const tier05=tierRX.test(x.name)||tierRX.test(t.match(/([^\n]+)\s+\(\d+\/\d+\)/)?.[1]||"")||questRewardRX.test(x.name);
+ const tier05Required=summonRX.test([...(Array.isArray(x.bossNames)?x.bossNames:[x.bossNames]),...(x.sourceLabels||[]),t.match(/Dropped by:[^\n]+/gi)?.join(" ")].filter(Boolean).join(" "));
  const rankText=t.match(/Requires (?:PvP |Honor )?Rank\s*(\d+)/i);
  const rankNames=["Private|Scout","Corporal|Grunt","Sergeant","Master Sergeant|Senior Sergeant","Sergeant Major|First Sergeant","Knight|Stone Guard","Knight-Lieutenant|Blood Guard","Knight-Captain|Legionnaire","Knight-Champion|Centurion","Lieutenant Commander|Champion","Commander|Lieutenant General","Marshal|General","Field Marshal|Warlord","Grand Marshal|High Warlord"];
  // Match whole requirement line, not item's name. Named ranks are handled explicitly.
@@ -171,6 +173,16 @@ export function normalizeAll(raw){
     i.routes.push(route);
    }
   }
+  // Generic dungeon labels may conceal a summon boss; keep them flagged unless
+  // explicit boss information establishes a separate, ordinary acquisition route.
+  i.routes=i.routes.map(r=>{
+   const drop=r.type==="Dungeon"||r.type==="Drop";
+   const namedOtherBoss=drop&&r.label.includes(" · ")&&!summonRX.test(r.label)&&!/Tier 0\.5 summon/i.test(r.label);
+   const tier05Boss=drop&&(summonRX.test(r.label)||/Tier 0\.5 summon/i.test(r.label)||i.tier05Required&&!namedOtherBoss);
+   const tier05QuestReward=i.tier05||((r.type==="Quest"||r.type==="Vendor")&&tierQuestRX.test(r.label));
+   const boeWorldEpic=i.quality===4&&/\bBinds when equipped\b/i.test(i.tooltip)&&r.type==="Drop"&&/\b(?:world drops?|rare elites?)\b/i.test(r.label);
+   return {...r,tier05Boss,tier05QuestReward,boeWorldEpic};
+  });
   i.routes=i.routes.filter((r,k,a)=>a.findIndex(z=>z.type===r.type&&z.label===r.label&&z.faction===r.faction)===k);
   i.approved=i.routes.length>0;
   result.push(i);

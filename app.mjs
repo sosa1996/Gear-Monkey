@@ -14,7 +14,7 @@ function load(){
  let saved;try{saved=JSON.parse(decodeURIComponent(location.hash.slice(1))||localStorage.getItem("gm-build-v1")||"null")}catch{}
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
- settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,expertAssist:s.expertAssist!==false,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
+ settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,expertAssist:s.expertAssist!==false,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice():null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
 }
 function save(){if(pendingIds)return;try{localStorage.setItem("gm-build-v1",JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}))}catch{}}
@@ -27,7 +27,7 @@ function configure(){
  options($("profile"),Object.entries(PROFILES).map(([k,v])=>[k,v.className+" · "+v.name]));$("profile").value=settings.profile;
  options($("race"),Object.entries(p.races).map(([r,v])=>[r,r+" · "+v.faction]));$("race").value=settings.race;
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
- for(const k of ["front","avoidT05","raidsEnabled","expertAssist"])$(k).checked=settings[k];
+ for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","expertAssist"])$(k).checked=settings[k];
  $("talent").max=p.talent.max;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
  checks("types",TYPES,"types");checks("armor",p.armor,"armor");
@@ -97,7 +97,7 @@ function render(){
 function changed(){visibleLimit=100;hideTip();render()}
 load();configure();normalizePicks();
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
-for(const k of ["front","avoidT05","raidsEnabled","expertAssist"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","expertAssist"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["race","quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("profile").addEventListener("change",()=>{settings=defaults(PROFILES[$("profile").value]);settings.profile=$("profile").value;picks=[];slot="";activeIndex=null;configure();render()});
 $("slot").addEventListener("change",()=>{slot=$("slot").value;activeIndex=null;changed()});

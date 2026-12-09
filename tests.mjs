@@ -6,7 +6,7 @@ const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);assert.ok(SEED.every(i=>i.version==="Forever"&&i.approved===true&&i.routes.every(r=>r.verified&&r.evidence)));for(const id of [279260,279256,273909,273910,273911,280925,22385])assert.equal(item(id),undefined);assert.equal(eligibility({...item(12640),version:"Classic"},p,f),false);assert.equal(eligibility({...item(12640),approved:false},p,f),false)});
 test("faction and class quest restrictions",()=>{assert.ok(eligibility(item(270275),p,f));assert.ok(!eligibility(item(19120),p,f));assert.ok(eligibility(item(19120),p,{...f,race:"Undead"}));const q=item(270275);assert.equal(eligibility({...q,routes:[{...q.routes[0],classNames:["Warrior"]}]},p,f),false)});
-test("rank, reputation, tier and talent filters",()=>{assert.ok(!eligibility(item(272578),p,{...f,race:"Undead",rank:2}));assert.ok(eligibility(item(272578),p,{...f,race:"Undead",rank:3}));assert.ok(!eligibility(item(19325),p,f));assert.ok(eligibility(item(19325),p,{...f,rep:5}));assert.ok(!eligibility(item(226975),p,{...f,avoidT05:true}));assert.ok(!eligibility(item(22339),p,{...f,avoidT05:true}));assert.equal(hitCap(p,f),5);assert.equal(hitCap(p,{...f,race:"Dwarf"}),4)});
+test("rank, reputation, tier and talent filters",()=>{assert.ok(!eligibility(item(272578),p,{...f,race:"Undead",rank:2}));assert.ok(eligibility(item(272578),p,{...f,race:"Undead",rank:3}));assert.ok(!eligibility(item(19325),p,f));assert.ok(eligibility(item(19325),p,{...f,rep:5}));assert.ok(!eligibility(item(226975),p,{...f,avoidT05:true}));assert.ok(eligibility(item(22339),p,{...f,avoidT05:true}));assert.ok(!eligibility(item(22339),p,{...f,avoidT05Bosses:true}));assert.equal(hitCap(p,f),5);assert.equal(hitCap(p,{...f,race:"Dwarf"}),4)});
 test("raid-only quests and crafts cannot leak",()=>{const r=Object.keys(RAIDS)[0];for(const type of ["Raid","Quest","Crafted"]){const fake={...item(12640),routes:[{...item(12640).routes[0],type,questVerified:true,raidDependencies:[r]}]};assert.equal(eligibility(fake,p,f,future),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true,raids:[]},future),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true},Date.parse("2026-12-01")),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true},future),true)}});
 test("optimizer uses eligible gear, no repeated items",()=>{for(const race of Object.keys(p.races))for(const avoidT05 of [true,false]){const filter={...f,race,avoidT05};const result=optimize(SEED,p,filter);const picks=result.picks.filter(Boolean);assert.ok(picks.length>=12);assert.ok(picks.every(i=>eligibility(i,p,filter)));assert.equal(new Set(picks.map(i=>i.id)).size,picks.length);assert.ok(Number.isFinite(result.score));}});
 
@@ -50,4 +50,47 @@ test("static Soulforge six-piece spell power is counted only at six pieces",()=>
  const a=Array.from({length:6},()=>({stats:{},setKey:"soulforge"}));
  assert.equal(score(p,f,a.slice(0,5)).score,0);
  assert.ok(Math.abs(score(p,f,a).score-23*p.weights.sp)<1e-8);
+});
+
+test("T0.5 quest rewards and summon-boss loot filters work independently",()=>{
+ const q=item(226975),beads=item(22150),boss=item(22339),normal=item(12936);
+ for(const avoidT05 of [false,true])for(const avoidT05Bosses of [false,true]){
+  const filter={...f,avoidT05,avoidT05Bosses};
+  assert.equal(eligibility(q,p,filter),!avoidT05);
+  assert.equal(eligibility(beads,p,filter),!avoidT05);
+  assert.equal(eligibility(boss,p,filter),!avoidT05Bosses);
+  assert.ok(eligibility(normal,p,filter));
+  const result=optimize(SEED,p,filter,future);
+  assert.ok(result.picks.filter(Boolean).every(i=>eligibility(i,p,filter,future)));
+ }
+});
+test("T0.5 boss-only exclusion respects independent ordinary sources",()=>{
+ const boss=item(22339),alternate={...boss,routes:[{...boss.routes[0],tier05Boss:true},{...boss.routes[0],label:"Ordinary dungeon boss",tier05Boss:false}]};
+ assert.ok(eligibility(alternate,p,{...f,avoidT05Bosses:true}));
+});
+test("new catalog flags Falrin rewards and Theldren loot independently",()=>{
+ const raw=(id,name,type,label,tail)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength<br>'+tail});
+ const rows=normalizeAll([raw(999995,"Theldren Helm","Dungeon","Blackrock Depths","Dropped by: Theldren"),raw(999996,"Ordinary Helm","Dungeon","Blackrock Depths","Dropped by: Lord Roccor"),raw(999997,"Beads of Ogre Mojo","Quest","Quest Rewards","")]);
+ const boss=rows[0],normal=rows[1],beads=rows[2];
+ assert.ok(boss.tier05Required&&boss.routes.every(r=>r.tier05Boss));
+ assert.ok(eligibility(boss,p,{...f,avoidT05:true}));
+ assert.ok(!eligibility(boss,p,{...f,avoidT05Bosses:true}));
+ assert.ok(eligibility(normal,p,{...f,avoidT05:true,avoidT05Bosses:true}));
+ assert.ok(beads.tier05);
+});
+test("BoE world epic filter excludes only epic bind-on-equip world drops",()=>{
+ const template=item(12640);
+ const mk=(id,quality,bind,type,label)=>({...template,id,quality,tooltip:bind,routes:[{...template.routes[0],type,label}]});
+ const world=mk(990001,4,"Binds when equipped","Drop","World drop"),rare=mk(990002,3,"Binds when equipped","Drop","World drop"),bop=mk(990003,4,"Binds when picked up","Drop","World drop"),crafted=mk(990004,4,"Binds when equipped","Crafted","Blacksmithing"),dungeon=mk(990005,4,"Binds when equipped","Dungeon","Scholomance");
+ const filter={...f,avoidBoeWorldEpics:true};
+ assert.ok(eligibility(world,p,f));assert.ok(!eligibility(world,p,filter));assert.ok(!canBrowse(world,p,filter));
+ for(const i of [rare,bop,crafted,dungeon]){assert.ok(eligibility(i,p,filter));assert.ok(canBrowse(i,p,filter));}
+ assert.ok(eligibility({...world,routes:[...world.routes,...dungeon.routes]},p,filter));
+ const result=optimize([world,rare,bop,crafted,dungeon],p,filter);
+ assert.ok(result.picks.filter(Boolean).every(i=>i.id!==world.id));
+});
+test("world epic metadata is derived from source and binding, not quality alone",()=>{
+ const raw=(id,name,quality,bind,type,label)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q'+quality+'">'+name+'</b><br>Item Level 60<br>'+bind+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
+ const rows=normalizeAll([raw(990010,"Epic world helm",4,"Binds when equipped","Drop","World drops"),raw(990011,"Blue world helm",3,"Binds when equipped","Drop","World drops"),raw(990012,"Epic dungeon helm",4,"Binds when equipped","Dungeon","Scholomance")]);
+ assert.equal(rows[0].routes[0].boeWorldEpic,true);assert.equal(rows[1].routes[0].boeWorldEpic,false);assert.equal(rows[2].routes[0].boeWorldEpic,false);
 });
