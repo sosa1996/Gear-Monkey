@@ -1,8 +1,8 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);assert.ok(SEED.every(i=>i.version==="Forever"&&i.approved===true&&i.routes.every(r=>r.verified&&r.evidence)));for(const id of [279260,279256,273909,273910,273911,280925,22385])assert.equal(item(id),undefined);assert.equal(eligibility({...item(12640),version:"Classic"},p,f),false);assert.equal(eligibility({...item(12640),approved:false},p,f),false)});
@@ -214,7 +214,7 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
 
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.equal(groups.class.choices.length,1);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);
@@ -237,12 +237,12 @@ test("faction and race remain synchronized without invalid combinations",()=>{
  assert.equal(selectCharacter(f,"class","Mage"),null);
 });
 test("character choices extend from new implemented profiles",()=>{
- const extra={...p,className:"Warrior",name:"Arms",classIcon:"classicon_warrior",specIcon:"ability_warrior_savageblow",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
- const profiles={...PROFILES,"warrior-arms":extra};
- assert.equal(characterChoices(f,profiles).class.choices.length,2);
- const w=selectCharacter(f,"class","Warrior",profiles);
- assert.equal(w.profile,"warrior-arms");assert.equal(w.race,"Orc");
- assert.equal(characterChoices({...f,...w},profiles).spec.choices[0].label,"Arms");
+ const extra={...p,className:"Rogue",name:"Combat",classIcon:"classicon_rogue",specIcon:"ability_backstab",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
+ const profiles={...PROFILES,"rogue-combat":extra};
+ assert.equal(characterChoices(f,profiles).class.choices.length,3);
+ const next=selectCharacter(f,"class","Rogue",profiles);
+ assert.equal(next.profile,"rogue-combat");assert.equal(next.race,"Orc");
+ assert.equal(characterChoices({...f,...next},profiles).spec.choices[0].label,"Combat");
 });
 test("reset filters preserves selected race and profile",()=>{
  const settings={...f,race:"Undead",avoidT05:true,quality:4,weaponRawStats:true};
@@ -481,4 +481,61 @@ test("large tank candidate pools use bounded search while preserving locks and h
  const result=optimize(rows,prot,settings,future,fixed);
  assert.equal(result.picks[j],fixed[j]);assert.equal(score(prot,settings,result.picks).stats.hit,2);
  assert.ok(Math.abs(result.score-score(prot,settings,result.picks).score)<1e-7);
+});
+
+const fury=PROFILES["warrior-fury"],furyDefaults=defaults(fury);
+const furyItem=id=>FURY_SEED.find(i=>i.id===id);
+const furyMain=fury.slots.indexOf("Main Hand"),furyOff=fury.slots.indexOf("Off Hand");
+
+test("Fury equips one-handed weapons in either hand and respects hand restrictions",()=>{
+ const mace=furyItem(22384),mainOnly=furyItem(12940),offOnly=furyItem(12939);
+ assert.equal(selectCharacter(f,"class","Warrior").profile,"warrior-fury");
+ assert.equal(characterChoices(furyDefaults).spec.choices[0].label,"Fury");
+ assert.ok(slotFits(mace,"Main Hand",fury)&&slotFits(mace,"Off Hand",fury));
+ assert.ok(slotFits(mainOnly,"Main Hand",fury)&&!slotFits(mainOnly,"Off Hand",fury));
+ assert.ok(slotFits(offOnly,"Off Hand",fury)&&!slotFits(offOnly,"Main Hand",fury));
+ assert.equal(gearSlot(furyItem(12651),fury),"Ranged");
+ assert.equal(gearSlot({...mace,slot:"Two-Hand"},fury),null);
+ assert.equal(gearSlot({...mace,slot:"Off Hand",weapon:"Shield"},fury),null);
+ const empty=fury.slots.map(()=>null),equipped=planEquip(mace,fury,furyDefaults,empty,furyOff,future);
+ assert.equal(equipped.index,furyOff);
+ assert.equal(planEquip(mace,fury,furyDefaults,equipped.picks,furyMain,future,[furyOff]).status,"blocked");
+ const moved=planEquip(mace,fury,furyDefaults,equipped.picks,furyMain,future);
+ assert.equal(moved.status,"move");assert.equal(moved.picks[furyMain],mace);assert.equal(moved.picks[furyOff],null);
+});
+test("Fury applies matching weapon skill and Furious Precision to their own hit targets",()=>{
+ const p=fury,settings=furyDefaults,picks=p.slots.map(()=>null);
+ picks[furyMain]=furyItem(12940);picks[furyOff]=furyItem(22384);
+ assert.deepEqual([0,1,2,3].map(talent=>offhandTalentHit(p,{...settings,talent})),[0,4,7,10]);
+ assert.equal(bonusHit(p,settings),0);
+ assert.equal(bonusHit(p,{...settings,race:"Dwarf"}),1);
+ assert.equal(meleeHitTarget(p,settings,0),8);
+ assert.ok(Math.abs(meleeHitTarget(p,settings,1)-7.8)<1e-8);
+ assert.equal(meleeHitTarget(p,settings,5),6);
+ assert.equal(meleeHitTarget(p,settings,10),5.5);
+ const hit=furyHitDetails(p,settings,{"skill:Sword":5,"skill:Mace":1},picks);
+ assert.equal(hit.ability,6);assert.equal(hit.mainAuto,25);assert.ok(Math.abs(hit.offAuto-26.8)<1e-8);assert.equal(hit.talentHit,10);
+ const world={...settings,hitMode:"world"};
+ assert.equal(hitValue(p,world,5,5,1,true),hitValue(p,world,12,5,1,true));
+});
+test("Fury Auto-fill matches exact dual-wield scoring and preserves either hand lock",()=>{
+ const mace=furyItem(22384),mainOnly=furyItem(12940),offOnly=furyItem(12939);
+ const weaponSkill={...furyItem(14551),id:997100,name:"Test weapon-skill bracers",slot:"Wrist",stats:{"skill:Sword":5}};
+ const picks=fury.slots.map(()=>null);picks[furyOff]=mace;
+ const items=[mace,mainOnly,offOnly,weaponSkill,furyItem(15062),furyItem(15063),furyItem(12651)];
+ const result=optimize(items,fury,furyDefaults,future,picks);
+ assert.equal(result.picks[furyOff],mace);assert.equal(result.picks[furyMain],mainOnly);
+ assert.equal(result.picks.filter(i=>i?.id===mace.id).length,1);
+ assert.equal(furyHitDetails(fury,furyDefaults,score(fury,furyDefaults,result.picks).stats,result.picks).mainSkill,5);
+ assert.ok(Math.abs(result.score-score(fury,furyDefaults,result.picks).score)<1e-8);
+ const set=picks.slice();set[furyMain]=mainOnly;set[furyOff]=offOnly;
+ assert.equal(score(fury,furyDefaults,set).stats.ap,50);
+});
+test("Forever cache keeps guide evidence and weapon skill for Fury gear",()=>{
+ const item={itemId:14551,name:"Edgemaster's Handguards",itemUrl:"https://www.wowhead.com/forever/item=14551",itemExpansion:"Forever",sourceTypes:["Drop"],sourceLabels:["Drops"],sourcePhases:[1],
+  tooltipHtml:'<b class="q4">Edgemaster\'s Handguards</b><br>Item Level 49<br>Binds when equipped<br><table width="100%"><tr><td>Hands</td><th><span class="q1">Mail</span></th></tr></table><br>Requires Level 44<br>Equip: Increased Axes +1.<br>Equip: Increased Daggers +1.<br>Equip: Increased Swords +1.'};
+ const [gloves]=normalizeAll([item]);
+ assert.ok(eligibility(gloves,fury,furyDefaults,future));
+ assert.deepEqual(gloves.stats,{"skill:Axe":1,"skill:Dagger":1,"skill:Sword":1});
+ assert.ok(gloves.routes.some(route=>route.evidence.includes("/warrior/fury/")));
 });

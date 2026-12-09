@@ -1,12 +1,13 @@
 import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,stepWeight} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,meleeHitTarget,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
-import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {SEED,FURY_SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
+const seedForProfile=id=>PROFILES[id].dualWield?FURY_SEED:SEED;
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 function profile(){return PROFILES[settings.profile]}
@@ -16,6 +17,7 @@ function load(){
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
+ catalog=seedForProfile(pid).slice();
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
 }
@@ -67,7 +69,7 @@ function applyCharacter(field,value){
   lockNotice="Unlock incompatible or unresolved items before changing character.";render();return;
  }
  if(next.profile!==settings.profile){
-  settings={...defaults(PROFILES[next.profile]),...next,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance};catalog=SEED.slice();pendingIds=null;picks=[];locks=[];lockNotice="";slot="";activeIndex=null;
+  settings={...defaults(PROFILES[next.profile]),...next,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance};catalog=seedForProfile(next.profile).slice();pendingIds=null;picks=[];locks=[];lockNotice="";slot="";activeIndex=null;
   configure();changed();refresh(true);
  }else{
   settings.race=next.race;renderCharacter();changed();
@@ -81,6 +83,7 @@ function configure(){
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
  for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
  $("talent").max=p.talent.max;
+ $("talent-label").textContent=p.talent.name+" talent";
  $("hit-mode").checked=settings.hitMode==="world";$("bonus-defense-wrap").hidden=p.role!=="tank";$("bonus-defense").value=settings.bonusDefense;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
  checks("types",TYPES,"types");checks("armor",p.armor,"armor");
@@ -92,7 +95,12 @@ function renderWeightControls(){
  const p=profile(),preset=tankPreset(p,settings.tankPreset),defaults=defaultStatWeights(p,preset),weights=effectiveStatWeights(p,settings);
  $("tank-presets").hidden=!preset;
  if(preset){$("tank-presets").replaceChildren(...TANK_PRESETS.map(mode=>node("button",{type:"button",class:"tank-preset"+(preset===mode?" selected":""),text:mode[0].toUpperCase()+mode.slice(1),"aria-pressed":preset===mode,onClick:()=>{settings.tankPreset=mode;settings.customWeights={};renderWeightControls();changed();}})));}
- const weightName=k=>k==="overcapHit"&&settings.hitMode==="world"?"Hit after 5% (inactive)":statNames[k]||k;
+ const weightName=k=>{
+  if(p.dualWield&&k==="dps")return "Main-hand weapon DPS";
+  if(k==="offhandDps")return "Off-hand weapon DPS";
+  if(k==="overcapHit")return settings.hitMode==="world"?"Hit after 5% (inactive)":p.dualWield?"Hit after ability cap":statNames[k];
+  return statNames[k]||k;
+ };
  const entries=Object.entries(weights),custom=Object.keys(sanitizeWeightOverrides(p,settings.customWeights,preset)).length>0;
  $("weights").replaceChildren(...entries.flatMap(([k,v])=>[
   node("span",{text:weightName(k)}),node("b",{text:fmt(v),class:v!==defaults[k]?"custom-weight":""})
@@ -137,8 +145,11 @@ function sourceText(i){
  return i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
 }
 function render(){
- normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,need=hitCap(p,settings),exp=expCap(p,settings);
- $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
+ normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
+ const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
+ const mainSkill=fury?.mainSkill||0,need=hitCap(p,settings,mainSkill),target=meleeHitTarget(p,settings,mainSkill);
+ const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
+ $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+fmt(p.dualWield?offhandTalentHit(p,settings):settings.talent*p.talent.hitPerPoint)+(p.dualWield?"% off-hand hit":"% hit");
  $("gearHitNeed").textContent=fmt(need)+"% from gear";
  $("rankVal").textContent="Rank "+settings.rank+" · "+(p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank];
  $("repVal").textContent=REPS[settings.rep];raidControls();
@@ -173,7 +184,16 @@ function render(){
   }
   tankMetrics.push(metric("Defense",fmt(defenseTotal(p,settings,s.stats)),p.defenseCap+" target · "+fmt(s.stats.def||0)+" gear"),avoidance);
  }
- $("summary").replaceChildren(metric("Weighted score",fmt(s.score),p.role==="tank"?"Tank score (SP eq.)":"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),metric("Total melee hit",fmt(hit+bonusHit(p,settings))+"%",fmt(hit)+"% gear + "+fmt(bonusHit(p,settings))+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+meleeHitTarget(p,settings)+"%",Math.min(100,(hit+bonusHit(p,settings))/meleeHitTarget(p,settings)*100)),metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
+ const hitMetrics=[metric(fury?"Ability hit":"Total melee hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%"+(fury&&settings.hitMode!=="world"?" modeled target":""),Math.min(100,totalHit/target*100))];
+ if(fury){
+  const skillNote=skill=>fmt(p.level*5+skill)+" skill";
+  hitMetrics.push(
+   metric("Main-hand auto hit",fmt(totalHit)+"%",fmt(fury.mainAuto)+"% dual-wield target · "+skillNote(fury.mainSkill)),
+   metric("Off-hand auto hit",fury.offhandEquipped?fmt(totalHit+fury.talentHit)+"%":"—",fury.offhandEquipped?fmt(fury.offAuto)+"% target · "+skillNote(fury.offSkill):"Equip an off-hand weapon")
+  );
+  hitMetrics[0].title="Modeled raid hit targets account for matching main-hand weapon skill.";
+ }
+ $("summary").replaceChildren(metric("Weighted score",fmt(s.score),p.role==="tank"?"Tank score (SP eq.)":"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),...hitMetrics,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const selected=activeIndex===index,locked=isLocked(index);
@@ -190,8 +210,9 @@ function render(){
  $("slot").value=slot;
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
- const matches=candidates.filter(i=>(!slot||gearSlot(i,p)===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
- function candidate(i){return unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,activeIndex,Date.now(),locks);}
+ const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
+ const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
+ function candidate(i){return unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,targetIndex,Date.now(),locks);}
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,slot,sort));
@@ -200,12 +221,12 @@ function render(){
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?"Named source in the data; exact acquisition requirements are not confirmed.":reason;
-  const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,activeIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
+  const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
@@ -281,9 +302,11 @@ $("autofill").addEventListener("click",()=>{
  try{
   const p=profile(),result=optimize(catalog,p,settings,Date.now(),fixedItems());
   pendingIds=null;picks=result.picks;
-  const short=Math.max(0,hitCap(p,settings)-(score(p,settings,picks).stats.hit||0));
-  lockNotice=locks.length||settings.hitMode==="world"?(short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+meleeHitTarget(p,settings)+"% target.":"Melee hit target reached."+(locks.length?" Locked items preserved.":"")):"";
-  if(result.bounded)lockNotice+=(lockNotice?" ":"")+"Tank set optimized with a bounded search.";
+  const stats=score(p,settings,picks).stats;
+  const mainSkill=p.dualWield?furyHitDetails(p,settings,stats,picks).mainSkill:0;
+  const short=Math.max(0,hitCap(p,settings,mainSkill)-(stats.hit||0));
+  lockNotice=locks.length||settings.hitMode==="world"?(short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+fmt(meleeHitTarget(p,settings,mainSkill))+"% target.":"Melee hit target reached."+(locks.length?" Locked items preserved.":"")):"";
+  if(result.bounded)lockNotice+=(lockNotice?" ":"")+"Gear set optimized with a bounded search.";
   slot="";activeIndex=null;$("slot").value="";render();
  }catch(err){lockNotice=err.message;render();}
 });
@@ -299,7 +322,7 @@ async function refresh(manual=false){
   if(!next.length)throw new Error("Empty gear database");catalog=next;
   if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
   status="Checked "+new Date(data.checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
- }catch(err){status="Refresh unavailable · retaining "+(catalog.length>SEED.length?"last loaded catalog":"offline seed only ("+REVIEWED_AT+")");}
+ }catch(err){status="Refresh unavailable · retaining "+(catalog.length>seedForProfile(requestedProfile).length?"last loaded catalog":"offline seed only ("+REVIEWED_AT+")");}
  finally{refreshing=false;if(requestedProfile!==settings.profile)refresh(true);else render()}
 }
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});
