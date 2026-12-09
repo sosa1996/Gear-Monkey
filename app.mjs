@@ -34,6 +34,9 @@ function normalizePicks(){
  }
  picks=next;
 }
+function characterIcon(option){
+ return node("img",{class:"character-icon",src:"https://wow.zamimg.com/images/wow/icons/medium/"+option.icon+".jpg",alt:"",width:28,height:28,onerror:event=>{const img=event.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg";}}});
+}
 function renderCharacter(){
  const choices=characterChoices(settings);
  for(const field of ["class","spec","race","faction"]){
@@ -42,6 +45,8 @@ function renderCharacter(){
   if(field==="spec"||field==="race"){
    options(control,group.choices.map(option=>[option.value,option.label]));
    control.value=group.selected;
+   const selected=group.choices.find(option=>option.value===group.selected);
+   $("character-"+field+"-icon").replaceChildren(characterIcon(selected));
    control.onchange=()=>{
     const value=control.value;
     control.value=group.selected;
@@ -51,8 +56,7 @@ function renderCharacter(){
   }
   control.replaceChildren(...group.choices.map(option=>{
    const selected=group.selected===option.value;
-   const image=node("img",{class:"character-icon",src:"https://wow.zamimg.com/images/wow/icons/medium/"+option.icon+".jpg",alt:"",width:28,height:28,onerror:event=>{const img=event.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg";}}});
-   return node("button",{type:"button",class:"character-choice"+(selected?" selected":""),"aria-pressed":selected,title:option.description?option.label+" · "+option.description:option.label,"data-value":option.value,onClick:()=>applyCharacter(field,option.value)},[image,node("span",{text:option.label})]);
+   return node("button",{type:"button",class:"character-choice"+(selected?" selected":""),"aria-pressed":selected,title:option.description?option.label+" · "+option.description:option.label,"data-value":option.value,onClick:()=>applyCharacter(field,option.value)},[characterIcon(option),node("span",{text:option.label})]);
   }));
  }
 }
