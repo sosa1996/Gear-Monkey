@@ -38,7 +38,18 @@ function renderCharacter(){
  const choices=characterChoices(settings);
  for(const field of ["class","spec","race","faction"]){
   const group=choices[field];
-  $("character-"+field).replaceChildren(...group.choices.map(option=>{
+  const control=$("character-"+field);
+  if(field==="spec"||field==="race"){
+   options(control,group.choices.map(option=>[option.value,option.label]));
+   control.value=group.selected;
+   control.onchange=()=>{
+    const value=control.value;
+    control.value=group.selected;
+    applyCharacter(field,value);
+   };
+   continue;
+  }
+  control.replaceChildren(...group.choices.map(option=>{
    const selected=group.selected===option.value;
    const image=node("img",{class:"character-icon",src:"https://wow.zamimg.com/images/wow/icons/medium/"+option.icon+".jpg",alt:"",width:28,height:28,onerror:event=>{const img=event.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg";}}});
    return node("button",{type:"button",class:"character-choice"+(selected?" selected":""),"aria-pressed":selected,title:option.description?option.label+" · "+option.description:option.label,"data-value":option.value,onClick:()=>applyCharacter(field,option.value)},[image,node("span",{text:option.label})]);
@@ -58,7 +69,8 @@ function applyCharacter(field,value){
   settings.race=next.race;renderCharacter();changed();
  }
  // Keep keyboard focus in the updated control group.
- const selected=$("character-"+field).querySelector('[aria-pressed="true"]');
+ const control=$("character-"+field);
+ const selected=field==="spec"||field==="race"?control:control.querySelector('[aria-pressed="true"]');
  selected?.focus({preventScroll:true});
 }
 function configure(){
