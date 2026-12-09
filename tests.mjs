@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip} from "./engine.mjs";
 import {SEED,normalizeAll} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -8,7 +8,7 @@ test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);asser
 test("faction and class quest restrictions",()=>{assert.ok(eligibility(item(270275),p,f));assert.ok(!eligibility(item(19120),p,f));assert.ok(eligibility(item(19120),p,{...f,race:"Undead"}));const q=item(270275);assert.equal(eligibility({...q,routes:[{...q.routes[0],classNames:["Warrior"]}]},p,f),false)});
 test("rank, reputation, tier and talent filters",()=>{assert.ok(!eligibility(item(272578),p,{...f,race:"Undead",rank:2}));assert.ok(eligibility(item(272578),p,{...f,race:"Undead",rank:3}));assert.ok(!eligibility(item(19325),p,f));assert.ok(eligibility(item(19325),p,{...f,rep:5}));assert.ok(!eligibility(item(226975),p,{...f,avoidT05:true}));assert.ok(eligibility(item(22339),p,{...f,avoidT05:true}));assert.ok(!eligibility(item(22339),p,{...f,avoidT05Bosses:true}));assert.equal(hitCap(p,f),5);assert.equal(hitCap(p,{...f,race:"Dwarf"}),4)});
 test("raid-only quests and crafts cannot leak",()=>{const r=Object.keys(RAIDS)[0];for(const type of ["Raid","Quest","Crafted"]){const fake={...item(12640),routes:[{...item(12640).routes[0],type,questVerified:true,raidDependencies:[r]}]};assert.equal(eligibility(fake,p,f,future),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true,raids:[]},future),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true},Date.parse("2026-12-01")),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true},future),true)}});
-test("optimizer uses eligible gear, no repeated items",()=>{for(const race of Object.keys(p.races))for(const avoidT05 of [true,false]){const filter={...f,race,avoidT05};const result=optimize(SEED,p,filter);const picks=result.picks.filter(Boolean);assert.ok(picks.length>=12);assert.ok(picks.every(i=>eligibility(i,p,filter)));assert.equal(new Set(picks.map(i=>i.id)).size,picks.length);assert.ok(Number.isFinite(result.score));}});
+test("optimizer uses eligible gear without unique-equipped duplicates",()=>{for(const race of Object.keys(p.races))for(const avoidT05 of [true,false]){const filter={...f,race,avoidT05};const result=optimize(SEED,p,filter);const picks=result.picks.filter(Boolean);assert.ok(picks.length>=12);assert.ok(picks.every(i=>eligibility(i,p,filter)));const groups=picks.map(i=>equipmentGroup(i,p,filter)).filter(Boolean);assert.equal(new Set(groups).size,groups.length);assert.ok(Number.isFinite(result.score));}});
 
 test("full import discovers new IDs, not the original allowlist",()=>{
  const raw=(id,name,type,label,stats="+10 Strength",phase=1)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[phase],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>'+stats});
@@ -132,4 +132,35 @@ test("raw-stat optimizer uses neutral tie-breaks for equal-stat weapons",()=>{
  assert.equal(optimize([a,b],p,{...f,weaponRawStats:true},future).picks.find(Boolean).id,a.id);
  assert.equal(optimize([a,b],p,f,future).picks.find(Boolean).id,b.id);
  assert.equal(rankingPreferenceEnabled([a,b],p,{...f,weaponRawStats:true,trinketRawStats:true},future),true);
+});
+
+test("manual equip and Auto-fill allow repeatable non-unique rings",()=>{
+ const template=SEED.find(i=>i.slot==="Finger"&&i.routes.some(r=>r.type==="Dungeon"));
+ const ring={...template,id:994001,name:"Repeatable Ring",tooltip:"Repeatable Ring\nBinds when picked up",uniqueGroup:null,stats:{str:20},routes:template.routes.map(r=>({...r,type:"Dungeon"}))};
+ const first=p.slots.indexOf("Finger"),second=p.slots.lastIndexOf("Finger"),empty=p.slots.map(()=>null);
+ const plan=planEquip(ring,p,f,empty,first,future);assert.equal(plan.index,first);assert.equal(plan.status,"equip");
+ const duplicate=planEquip(ring,p,f,plan.picks,second,future);assert.equal(duplicate.status,"duplicate");assert.equal(duplicate.picks[first].id,ring.id);assert.equal(duplicate.picks[second].id,ring.id);
+ const all=optimize([ring],p,f,future).picks;assert.equal(all[first].id,ring.id);assert.equal(all[second].id,ring.id);
+ assert.equal(normalizeEquipped(all,p,f,future).filter(Boolean).length,2);
+});
+test("unique and quest-only rings are limited to one; explicit slots can move or swap",()=>{
+ const template=SEED.find(i=>i.slot==="Finger"&&i.routes.some(r=>r.type==="Dungeon"));
+ const one={...template,id:994002,name:"Unique Ring",uniqueGroup:"test group",stats:{str:15}};
+ const two={...template,id:994003,name:"Other Ring",tooltip:"Other Ring\nBinds when picked up",uniqueGroup:null,stats:{str:10}};
+ const competing={...one,id:994004,name:"Competing Ring"};
+ const first=p.slots.indexOf("Finger"),second=p.slots.lastIndexOf("Finger"),set=p.slots.map(()=>null);
+ set[first]=one;set[second]=two;
+ assert.equal(planEquip(one,p,f,set,null,future).status,"equipped");
+ const moved=planEquip(one,p,f,set,second,future);assert.equal(moved.status,"move");assert.equal(moved.picks[first].id,two.id);assert.equal(moved.picks[second].id,one.id);
+ const replaced=planEquip(competing,p,f,set,second,future);assert.equal(replaced.status,"replace");assert.equal(replaced.picks[first].id,two.id);assert.equal(replaced.picks[second].id,competing.id);
+ const all=optimize([one,competing,two],p,f,future).picks.filter(Boolean);assert.ok(all.filter(i=>i.uniqueGroup==="test group").length<=1);
+ const quest={...two,id:994005,name:"One-time quest ring",routes:[{...two.routes[0],type:"Quest",questVerified:true}]};
+ assert.equal(optimize([quest],p,f,future).picks.filter(Boolean).length,1);
+});
+test("blocked equipment reports source or cross-slot unique restriction",()=>{
+ const ring=SEED.find(i=>i.slot==="Finger"),trinket=SEED.find(i=>i.slot==="Trinket"),set=p.slots.map(()=>null);
+ const group="shared group";set[p.slots.indexOf("Finger")]={...ring,uniqueGroup:group};
+ const blocked=planEquip({...trinket,uniqueGroup:group},p,f,set,null,future);
+ assert.equal(blocked.status,"blocked");assert.ok(blocked.reason.includes("Unique-equipped conflict"));
+ assert.equal(planEquip({...trinket,approved:false},p,f,set,null,future).status,"unavailable");
 });

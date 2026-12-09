@@ -1,4 +1,4 @@
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip} from "./engine.mjs";
 import {SEED,REVIEWED_AT} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
@@ -20,7 +20,8 @@ function load(){
 function save(){if(pendingIds)return;try{localStorage.setItem("gm-build-v1",JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}))}catch{}}
 function eligible(i){return eligibility(i,profile(),settings)}
 function normalizePicks(){
- let groups=new Set(),ids=new Set();picks=profile().slots.map((s,index)=>{let i=catalog.find(x=>x.id===picks[index]?.id);if(!i||i.slot!==s||!eligible(i)||ids.has(i.id)||i.uniqueGroup&&groups.has(i.uniqueGroup))return null;ids.add(i.id);if(i.uniqueGroup)groups.add(i.uniqueGroup);return i});
+ const byId=new Map(catalog.map(i=>[i.id,i]));
+ picks=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings);
 }
 function configure(){
  const p=profile();
@@ -75,23 +76,18 @@ function render(){
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>!i.approved&&canBrowse(i,p,settings)&&!i.raidHints&&(i.sourceTypes?.some(t=>settings.types.includes(t))||i.sourceTypes?.includes("Other"))):pool;
  const matches=candidates.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
- function candidate(i){
-   const inds=p.slots.map((x,j)=>x===i.slot?j:-1).filter(j=>j>=0);
-   if(picks.some(x=>x?.id===i.id))return {value:0,index:-1};
-   let best={value:-Infinity,index:-1};for(const j of inds){
-    if(activeIndex!==null&&p.slots[activeIndex]===i.slot&&j!==activeIndex)continue;
-    if(i.uniqueGroup&&picks.some((x,k)=>k!==j&&x?.uniqueGroup===i.uniqueGroup))continue;
-    let test=picks.slice();test[j]=i;const v=score(p,settings,test).score-s.score;if(v>best.value)best={value:v,index:j};
-   }return best;
- }
+ function candidate(i){return planEquip(i,p,settings,picks,activeIndex);}
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,slot,sort));
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
- $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index})=>{
-  const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":research?"Unverified":"Equip",onClick:()=>{if(index>=0&&eligible(i)){pendingIds=null;picks[index]=i;render()}}});b.disabled=research||equipped||index<0;
+ $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason})=>{
+  const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
+  const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
+  const why=research?"Acquisition requirements are unverified.":reason;
+  const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{const plan=planEquip(i,profile(),settings,picks,activeIndex);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
-  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
+  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;save();

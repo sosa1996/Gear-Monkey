@@ -120,12 +120,67 @@ export function score(p,f,items){
 }
 // Compress same-slot options by capped hit/expertise and cross-slot uniqueness before
 // dynamic programming. For the same state only the best additive score can win.
+// Repeatable non-unique drops can occupy both matching slots. A quest-only
+// reward is treated as one copy unless a separate repeatable route is known.
+export function equipmentGroup(item,p,f,now=Date.now()){
+ if(!item)return null;
+ if(item.uniqueGroup)return item.uniqueGroup;
+ if(/\bUnique(?:-Equipped)?\b(?=\s|:|$)/i.test((item.tooltip||"").split("\n").slice(1).join("\n")))return String(item.id);
+ const routes=item.routes||[];
+ if(routes.length&&!routes.some(r=>r.type!=="Quest"&&eligibility({...item,routes:[r]},p,f,now)))return String(item.id);
+ return null;
+}
+export function normalizeEquipped(items,p,f,now=Date.now()){
+ const groups=new Set();
+ return p.slots.map((slot,j)=>{
+  const i=items[j];
+  if(!i||i.slot!==slot||!eligibility(i,p,f,now))return null;
+  const g=equipmentGroup(i,p,f,now);
+  if(g&&groups.has(g))return null;
+  if(g)groups.add(g);
+  return i;
+ });
+}
+export function planEquip(item,p,f,items,activeIndex=null,now=Date.now()){
+ const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
+ if(!eligibility(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
+ const current=p.slots.map((_,j)=>items[j]||null);
+ const indices=p.slots.map((slot,j)=>slot===item.slot?j:-1).filter(j=>j>=0);
+ if(!indices.length)return fail("No compatible equipment slot.");
+ const group=equipmentGroup(item,p,f,now),copies=current.filter(i=>i?.id===item.id).length;
+ const explicit=Number.isInteger(activeIndex)&&indices.includes(activeIndex);
+ if(!explicit&&group&&copies)return {...fail("Already equipped.","equipped"),value:0};
+ if(explicit&&current[activeIndex]?.id===item.id||!explicit&&indices.every(j=>current[j]?.id===item.id))return {...fail("Already equipped in this slot.","equipped"),value:0};
+ let best=null,blockedReason="";
+ const before=score(p,f,current).score;
+ for(const j of explicit?[activeIndex]:indices){
+  if(current[j]?.id===item.id)continue;
+  const conflicts=group?current.map((i,k)=>k!==j&&i&&equipmentGroup(i,p,f,now)===group?k:-1).filter(k=>k>=0):[];
+  if(conflicts.some(k=>p.slots[k]!==p.slots[j])){
+   blockedReason="Unique-equipped conflict with "+conflicts.map(k=>current[k].name).join(", ")+". Remove the conflicting item first.";
+   continue;
+  }
+  if(conflicts.length>1){blockedReason="Remove the conflicting duplicate items first.";continue;}
+  const next=current.slice(),old=next[j],other=conflicts[0];
+  if(other!==undefined)next[other]=old||null; // swap within the two matching slots
+  next[j]=item;
+  const valid=normalizeEquipped(next,p,f,now);
+  if(valid.some((i,k)=>i!==next[k])){blockedReason="The resulting set would violate an equipment restriction.";continue;}
+  const value=score(p,f,next).score-before;
+  const status=other!==undefined?(current[other].id===item.id?"move":"replace"):copies&&!group?"duplicate":"equip";
+  const reason=other!==undefined?(status==="move"?"Move "+item.name+" to the selected slot.":"Replace conflicting "+current[other].name+".")+(old?" Swap the current slot item to the other slot.":""):(status==="duplicate"?"Equip another copy of this non-unique item.":"Equip in "+item.slot+".");
+  if(!best||value>best.value)best={value,index:j,picks:next,status,reason};
+ }
+ return best||fail(blockedReason||"No compatible slot is available.");
+}
 export function optimize(items,p,f,now=Date.now()){
  const pool=items.filter(i=>eligibility(i,p,f,now));
  const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100),E=Math.round(expCap(p,f)*100);
  const allSlots=[...new Set(p.slots)],groupSlots=new Map();
- for(const i of pool)if(i.uniqueGroup){if(!groupSlots.has(i.uniqueGroup))groupSlots.set(i.uniqueGroup,new Set());groupSlots.get(i.uniqueGroup).add(i.slot);}
- const cross=i=>i.uniqueGroup&&groupSlots.get(i.uniqueGroup)?.size>1?i.uniqueGroup:null;
+ const groupsById=new Map(pool.map(i=>[i.id,equipmentGroup(i,p,f,now)]));
+ const groupOf=i=>groupsById.get(i.id);
+ for(const i of pool){const g=groupOf(i);if(g){if(!groupSlots.has(g))groupSlots.set(g,new Set());groupSlots.get(g).add(i.slot);}}
+ const cross=i=>{const g=groupOf(i);return g&&groupSlots.get(g)?.size>1?g:null;};
  const weaponTypes=[...new Set(pool.filter(i=>i.slot==="Two-Hand").map(i=>i.weapon))];
  const guideEnabled=rankingPreferenceEnabled(pool,p,f,now),bonuses=p.setBonuses||[];
  const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.priority>b.priority));
@@ -147,7 +202,7 @@ export function optimize(items,p,f,now=Date.now()){
    if(slot!=="Two-Hand"||!weapon)add(Array(count).fill(null));
    for(let a=0;a<list.length;a++){
     add([list[a],...Array(count-1).fill(null)]);
-    if(count===2)for(let b=a+1;b<list.length;b++)if(list[a].id!==list[b].id&&(!list[a].uniqueGroup||list[a].uniqueGroup!==list[b].uniqueGroup))add([list[a],list[b]]);
+    if(count===2)for(let b=a;b<list.length;b++)if(!groupOf(list[a])||groupOf(list[a])!==groupOf(list[b]))add([list[a],list[b]]);
    }
    const next=new Map();
    for(const st of states.values())for(const op of opts.values()){
