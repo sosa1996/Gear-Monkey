@@ -1,7 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,defenseTotal,bonusAvoidance,expertiseValue,tankPreset} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -425,13 +425,17 @@ test("Protection has a distinct guide-based tank profile and balanced default",(
 test("tank avoidance counts block only for shield-capable tanks with block enabled",()=>{
  const prot=PROFILES["paladin-prot"],s=defaults(prot);
  assert.equal(s.excludeBlockFromAvoidance,false);
- assert.ok(Math.abs(bonusAvoidance(prot,s,{})-3.2)<1e-8);
- const stats={dodge:1.5,parry:2,agi:20,def:10,block:9,armor:2100};
- assert.ok(Math.abs(bonusAvoidance(prot,s,stats)-18.3)<1e-8);
+ assert.ok(Math.abs(avoidanceBreakdown(prot,s,{}).total-3.2)<1e-8);
+ const stats={dodge:1.5,parry:2,agi:20,def:10,block:9,blockValue:45,armor:2100};
+ const breakdown=avoidanceBreakdown(prot,s,stats);
+ for(const [stat,value] of Object.entries({dodge:3.7,parry:3.2,miss:1.2,block:10.2,total:18.3})){
+  assert.ok(Math.abs(breakdown[stat]-value)<1e-8);
+ }
+ assert.equal(breakdown.blockValue,45);
  const withoutBlock={...s,excludeBlockFromAvoidance:true};
- assert.ok(Math.abs(bonusAvoidance(prot,withoutBlock,stats)-8.1)<1e-8);
- assert.ok(Math.abs(bonusAvoidance({...prot,offhandWeapons:[]},s,stats)-8.1)<1e-8);
- assert.equal(bonusAvoidance(prot,{...withoutBlock,bonusDefense:0},{armor:2100,block:9}),0);
+ assert.deepEqual(avoidanceBreakdown(prot,withoutBlock,stats),{...breakdown,total:breakdown.dodge+breakdown.parry+breakdown.miss});
+ assert.equal(avoidanceBreakdown({...prot,offhandWeapons:[]},s,stats).block,0);
+ assert.equal(avoidanceBreakdown(prot,{...withoutBlock,bonusDefense:0},{armor:2100,block:9}).total,0);
  assert.equal(resetGearFilters(withoutBlock).excludeBlockFromAvoidance,true);
  assert.equal(score(prot,s,[{stats}]).score,score(prot,withoutBlock,[{stats}]).score);
  const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,s,future));

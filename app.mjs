@@ -1,5 +1,5 @@
 import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,stepWeight} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,meleeHitTarget,defenseTotal,bonusAvoidance,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,meleeHitTarget,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -147,7 +147,20 @@ function render(){
  if(p.role==="tank"){
   const canCountBlock=canBlock(p);
   const includeBlock=canCountBlock&&!settings.excludeBlockFromAvoidance;
-  const avoidance=metric("Avoidance",fmt(bonusAvoidance(p,settings,s.stats))+"%","Bonus dodge + parry + miss"+(includeBlock?" + block":""));
+  const breakdown=avoidanceBreakdown(p,settings,s.stats);
+  const avoidance=metric("Avoidance",fmt(breakdown.total)+"%","Bonus dodge + parry + miss"+(includeBlock?" + block":""));
+  avoidance.classList.add("avoidance-metric");
+  avoidance.tabIndex=0;
+  avoidance.setAttribute("aria-describedby","avoidance-breakdown");
+  const lines=[
+   ["Dodge",fmt(breakdown.dodge)+"%"],
+   ["Parry",fmt(breakdown.parry)+"%"],
+   ["Miss",fmt(breakdown.miss)+"%"]
+  ];
+  if(canCountBlock)lines.push([includeBlock?"Block":"Block (excluded)",fmt(breakdown.block)+"%"],["Gear block value",fmt(breakdown.blockValue)]);
+  avoidance.append(node("dl",{class:"raw-help avoidance-help",id:"avoidance-breakdown",role:"tooltip"},lines.flatMap(([label,value])=>[
+   node("dt",{text:label}),node("dd",{text:value})
+  ])));
   if(canCountBlock){
    const checkbox=node("input",{type:"checkbox",id:"avoidance-exclude-block",onChange:event=>{
     settings.excludeBlockFromAvoidance=event.currentTarget.checked;

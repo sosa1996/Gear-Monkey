@@ -167,11 +167,14 @@ export function eligibility(item,p,f,now=Date.now()){
 }
 const n=(stats,k)=>Number(stats?.[k])||0;
 export function canBlock(p){return p.offhandWeapons?.includes("Shield")??false;}
-export function bonusAvoidance(p,f,stats){
+export function avoidanceBreakdown(p,f,stats){
  // Defense above base contributes 0.04 percentage points to each outcome.
- const defensePerOutcome=(defenseTotal(p,f,stats)-(p.baseDefense||0))*.04;
- const block=canBlock(p)&&!f.excludeBlockFromAvoidance?n(stats,"block")+defensePerOutcome:0;
- return n(stats,"dodge")+n(stats,"parry")+n(stats,"agi")*(p.dodgePerAgility||0)+3*defensePerOutcome+block;
+ const miss=(defenseTotal(p,f,stats)-(p.baseDefense||0))*.04;
+ const dodge=n(stats,"dodge")+n(stats,"agi")*(p.dodgePerAgility||0)+miss;
+ const parry=n(stats,"parry")+miss;
+ const block=canBlock(p)?n(stats,"block")+miss:0;
+ const total=dodge+parry+miss+(f.excludeBlockFromAvoidance?0:block);
+ return {total,dodge,parry,miss,block,blockValue:n(stats,"blockValue")};
 }
 export function bonusHit(p,f){return f.talent*p.talent.hitPerPoint+p.races[f.race].hit+f.extraHit}
 export function spellGearCap(p,f){return f.hitMode==="world"?hitCap(p,f):Math.max(0,(p.spellHit??p.meleeHit)-bonusHit(p,f));}
