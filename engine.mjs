@@ -27,7 +27,7 @@ export const PROFILES = {
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:"paladin-ret",race:Object.keys(profile.races)[0],talent:3,extraHit:0,rank:8,rep:3,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...profile.armor],
-    front:false,quality:2,requiredStat:"",expertAssist:true};
+    front:false,quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false};
 }
 export function hitCap(p,f){return Math.max(0,p.meleeHit-f.talent*p.talent.hitPerPoint-p.races[f.race].hit-f.extraHit)}
 export function expCap(p,f){return f.front?p.expertiseFront:p.expertiseBehind}
@@ -80,10 +80,32 @@ export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&ite
 
 
 export function guidePreferenceEnabled(items,p,f,now=Date.now()){
- return f.expertAssist!==false&&p.className==="Paladin"&&p.name==="Retribution"&&!items.some(i=>i.routes?.some(r=>r.raidDependencies?.length&&eligibility({...i,routes:[r]},p,f,now)));
+ return p.className==="Paladin"&&p.name==="Retribution"&&!items.some(i=>i.routes?.some(r=>r.raidDependencies?.length&&eligibility({...i,routes:[r]},p,f,now)));
 }
-export function guidePreference(i,p,enabled){
- return enabled&&["Two-Hand","Trinket","Relic"].includes(i.slot)?(i.expertRank||0):0;
+const WEAPON_SLOTS=["Two-Hand","One-Hand","Main Hand","Off Hand","Ranged"];
+export function rawStatsOnly(i,f={}){
+ return !!(f.weaponRawStats&&WEAPON_SLOTS.includes(i.slot)||f.trinketRawStats&&i.slot==="Trinket");
+}
+export function guideTieRank(i,f={}){
+ return rawStatsOnly(i,f)?0:(i.expertRank||0);
+}
+export function guidePreference(i,p,enabled,f={}){
+ return enabled&&([...WEAPON_SLOTS,"Trinket","Relic"].includes(i.slot))?guideTieRank(i,f):0;
+}
+// The item browser and optimizer must both respect the independent raw-stat overrides.
+// AP remains the passive-stat score; expert tiers are ranking preferences, not invented proc AP.
+export function compareCandidates(a,b,p,f,enabled,slot,sort="score"){
+ const delta=b.value-a.value;
+ const byName=()=>a.i.name.localeCompare(b.i.name)||a.i.id-b.i.id;
+ const guideOrder=guideTieRank(b.i,f)-guideTieRank(a.i,f);
+ if(sort==="name")return byName();
+ if(sort==="expert")return guideOrder||delta||byName();
+ if(sort==="score"){
+  const specialOrder=slot?guidePreference(b.i,p,enabled,f)-guidePreference(a.i,p,enabled,f):0;
+  const speedOrder=WEAPON_SLOTS.includes(a.i.slot)&&a.i.slot===b.i.slot&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(b.i.speed||0)-(a.i.speed||0):0;
+  return specialOrder||delta||guideOrder||speedOrder||byName();
+ }
+ return (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||delta||byName();
 }
 function activeSetStats(p,items){
  const s={};
@@ -118,8 +140,8 @@ export function optimize(items,p,f,now=Date.now()){
     const chosen=group.filter(Boolean),groups=chosen.map(cross).filter(Boolean).sort();
     if(new Set(groups).size!==groups.length)return;
     const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
-    const b=chosen.reduce((a,i)=>a+base(p,i,weapon),0),filled=chosen.length,expert=chosen.reduce((a,i)=>a+(i.expertRank||0),0);
-    const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+guidePreference(i,p,guideEnabled),0);
+    const b=chosen.reduce((a,i)=>a+base(p,i,weapon),0),filled=chosen.length,expert=chosen.reduce((a,i)=>a+guideTieRank(i,f),0);
+    const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+guidePreference(i,p,guideEnabled,f),0);
     const key=[h,e,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,b,filled,expert,groups,picks:group,sets,guide};
     if(prefer(op,old))opts.set(key,op);
    }

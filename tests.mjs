@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,guidePreferenceEnabled,guidePreference,rawStatsOnly,compareCandidates} from "./engine.mjs";
 import {SEED,normalizeAll} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -43,8 +43,8 @@ test("recipe tooltips and obsolete Soulforge copies cannot become equipment",()=
 test("expert-assisted special slots prioritize guide evidence without fabricating AP",()=>{
  const template=SEED.find(i=>i.slot==="Two-Hand");
  const a={...template,id:999989,name:"Guide weapon",expertRank:5,stats:{dps:40}},b={...template,id:999990,name:"Higher passive AP",expertRank:0,stats:{dps:90}};
- assert.equal(optimize([a,b],p,{...f,expertAssist:true},future).picks.find(Boolean).id,a.id);
- assert.equal(optimize([a,b],p,{...f,expertAssist:false},future).picks.find(Boolean).id,b.id);
+ assert.equal(optimize([a,b],p,f,future).picks.find(Boolean).id,a.id);
+ assert.equal(optimize([a,b],p,{...f,weaponRawStats:true},future).picks.find(Boolean).id,b.id);
 });
 test("static Soulforge six-piece spell power is counted only at six pieces",()=>{
  const a=Array.from({length:6},()=>({stats:{},setKey:"soulforge"}));
@@ -93,4 +93,44 @@ test("world epic metadata is derived from source and binding, not quality alone"
  const raw=(id,name,quality,bind,type,label)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q'+quality+'">'+name+'</b><br>Item Level 60<br>'+bind+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
  const rows=normalizeAll([raw(990010,"Epic world helm",4,"Binds when equipped","Drop","World drops"),raw(990011,"Blue world helm",3,"Binds when equipped","Drop","World drops"),raw(990012,"Epic dungeon helm",4,"Binds when equipped","Dungeon","Scholomance")]);
  assert.equal(rows[0].routes[0].boeWorldEpic,true);assert.equal(rows[1].routes[0].boeWorldEpic,false);assert.equal(rows[2].routes[0].boeWorldEpic,false);
+});
+
+test("raw-stat overrides default off and independently affect Auto-fill",()=>{
+ assert.equal(f.weaponRawStats,false);assert.equal(f.trinketRawStats,false);
+ const w=SEED.find(i=>i.slot==="Two-Hand"),tr=SEED.find(i=>i.slot==="Trinket"),rel=SEED.find(i=>i.slot==="Relic");
+ const mk=(template,id,rank,stats)=>({...template,id,name:"Test "+id,uniqueGroup:String(id),expertRank:rank,stats});
+ const wg=mk(w,991001,5,{dps:40}),wr=mk(w,991002,0,{dps:70});
+ const tg1=mk(tr,991003,5,{ap:1}),tg2=mk(tr,991004,4,{ap:2}),tr1=mk(tr,991005,0,{ap:100}),tr2=mk(tr,991006,0,{ap:90});
+ const rg=mk(rel,991007,5,{ap:1}),rr=mk(rel,991008,0,{ap:100});
+ const pool=[wg,wr,tg1,tg2,tr1,tr2,rg,rr];
+ for(const weaponRawStats of [false,true])for(const trinketRawStats of [false,true]){
+  const settings={...f,weaponRawStats,trinketRawStats},result=optimize(pool,p,settings,future),picked=result.picks.filter(Boolean).map(i=>i.id);
+  assert.ok(picked.includes(weaponRawStats?wr.id:wg.id));
+  assert.ok(picked.includes(trinketRawStats?tr1.id:tg1.id));assert.ok(picked.includes(trinketRawStats?tr2.id:tg2.id));
+  assert.ok(picked.includes(rg.id));assert.ok(!picked.includes(rr.id));
+  assert.ok(Math.abs(result.score-score(p,settings,result.picks).score)<1e-7);
+ }
+});
+test("raw-stat overrides remove expert preference and expert/speed tie-breaks in item browser",()=>{
+ const w=SEED.find(i=>i.slot==="Two-Hand"),tr=SEED.find(i=>i.slot==="Trinket"),rel=SEED.find(i=>i.slot==="Relic");
+ const pair=template=>[{i:{...template,id:991101,name:"Guide pick",expertRank:5,speed:4},value:10},{i:{...template,id:991102,name:"Raw pick",expertRank:0,speed:2},value:30}];
+ for(const [template,key,other] of [[w,"weaponRawStats","trinketRawStats"],[tr,"trinketRawStats","weaponRawStats"]]){
+  const [guide,raw]=pair(template),slot=template.slot;
+  assert.ok(compareCandidates(guide,raw,p,f,true,slot)<0);
+  assert.ok(compareCandidates(guide,raw,p,{...f,[other]:true},true,slot)<0);
+  const settings={...f,[key]:true};
+  assert.equal(rawStatsOnly(guide.i,settings),true);assert.equal(guidePreference(guide.i,p,true,settings),0);
+  assert.ok(compareCandidates(guide,raw,p,settings,true,slot)>0);
+  assert.ok(compareCandidates(guide,raw,p,settings,true,slot,"expert")>0);
+  const tied={...raw,value:10,i:{...raw.i,name:"A raw pick"}};
+  assert.ok(compareCandidates(guide,tied,p,settings,true,slot)>0);
+ }
+ assert.equal(guidePreference({...rel,expertRank:5},p,true,{...f,weaponRawStats:true,trinketRawStats:true}),5);
+});
+test("raw-stat optimizer does not use expert rank for equal-stat weapon ties",()=>{
+ const w=SEED.find(i=>i.slot==="Two-Hand");
+ const a={...w,id:991201,name:"First raw weapon",expertRank:0,stats:{dps:50}},b={...w,id:991202,name:"Expert weapon",expertRank:5,stats:{dps:50}};
+ assert.equal(optimize([a,b],p,{...f,weaponRawStats:true},future).picks.find(Boolean).id,a.id);
+ assert.equal(optimize([a,b],p,f,future).picks.find(Boolean).id,b.id);
+ assert.equal(guidePreferenceEnabled([a,b],p,{...f,weaponRawStats:true,trinketRawStats:true},future),true);
 });
