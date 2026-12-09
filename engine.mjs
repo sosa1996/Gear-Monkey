@@ -29,9 +29,9 @@ export const PROFILES = {
 export const TANK_PRESETS=["defensive","balanced","offensive"];
 const protThreat={sp:1,hit:21,overcapHit:9,exp:15,overcapExp:7.5,crit:12,haste:7,pen:0};
 const protPresets={
- defensive:{...protThreat,sta:4,def:3.2,overcapDefense:2.56,armor:.12,agi:1.1,block:16,parry:14,dodge:12,blockValue:.6,str:.6,int:.15,ap:.12,dps:2,mp5:.25,weaponSkill:3,spirit:0},
- balanced:{...protThreat,sta:2,def:1.5,overcapDefense:1.2,armor:.05,agi:.5,block:8,parry:7,dodge:6,blockValue:.3,str:.4,int:.1,ap:.15,dps:3,mp5:.2,weaponSkill:4,spirit:0},
- offensive:{...protThreat,sta:.8,def:.5,overcapDefense:.4,armor:.02,agi:.25,block:3,parry:2,dodge:1.8,blockValue:.12,str:.4,int:.1,ap:.2,dps:3,mp5:.15,weaponSkill:4,spirit:0}
+ defensive:{...protThreat,sta:4,def:3.2,overcapDefense:2.56,agi:1.1,block:16,parry:14,dodge:12,blockValue:.6,str:.6,int:.15,ap:.12,dps:2,mp5:.25,weaponSkill:3,spirit:0},
+ balanced:{...protThreat,sta:2,def:1.5,overcapDefense:1.2,agi:.5,block:8,parry:7,dodge:6,blockValue:.3,str:.4,int:.1,ap:.15,dps:3,mp5:.2,weaponSkill:4,spirit:0},
+ offensive:{...protThreat,sta:.8,def:.5,overcapDefense:.4,agi:.25,block:3,parry:2,dodge:1.8,blockValue:.12,str:.4,int:.1,ap:.2,dps:3,mp5:.15,weaponSkill:4,spirit:0}
 };
 PROFILES["paladin-ret"].role="dps";
 PROFILES["paladin-prot"]={
@@ -39,7 +39,7 @@ PROFILES["paladin-prot"]={
  slots:PROFILES["paladin-ret"].slots.flatMap(s=>s==="Two-Hand"?["Main Hand","Off Hand"]:[s]),
  weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield"],tankPresets:protPresets,
  source:"https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
- scoreUnit:"SP eq.",baseDefense:300,defenseCap:440,defaultBonusDefense:20,
+ scoreUnit:"SP eq.",baseDefense:300,defenseCap:440,defaultBonusDefense:20,dodgePerAgility:1/20,
  weights:{},hitWeight:21,overcapHitWeight:9,expertiseWeight:15,overcapExpWeight:7.5,weaponSkillWeight:4,
  setBonuses:[{key:"soulforge",pieces:3,stats:{mp5:8}},{key:"soulforge",pieces:6,stats:{sp:23}},
  {key:"deathbone",pieces:2,stats:{def:3}},{key:"deathbone",pieces:5,stats:{exp:2}}]
@@ -166,6 +166,11 @@ export function eligibility(item,p,f,now=Date.now()){
   });
 }
 const n=(stats,k)=>Number(stats?.[k])||0;
+export function bonusAvoidance(p,f,stats){
+ // Each point of Defense above base adds 0.04 percentage points each to dodge, parry and miss.
+ const defenseBonus=defenseTotal(p,f,stats)-(p.baseDefense||0);
+ return n(stats,"dodge")+n(stats,"parry")+n(stats,"agi")*(p.dodgePerAgility||0)+defenseBonus*.12;
+}
 export function bonusHit(p,f){return f.talent*p.talent.hitPerPoint+p.races[f.race].hit+f.extraHit}
 export function spellGearCap(p,f){return f.hitMode==="world"?hitCap(p,f):Math.max(0,(p.spellHit??p.meleeHit)-bonusHit(p,f));}
 export function hitValue(p,f,h){

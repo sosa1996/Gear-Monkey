@@ -1,7 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,defenseTotal,expertiseValue,tankPreset} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,defenseTotal,bonusAvoidance,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -417,9 +417,24 @@ test("Protection has a distinct guide-based tank profile and balanced default",(
  assert.equal(characterChoices(f).spec.choices.find(x=>x.value==="paladin-prot").label,"Protection");
  const bal=effectiveStatWeights(prot,s),def=effectiveStatWeights(prot,{...s,tankPreset:"defensive"}),off=effectiveStatWeights(prot,{...s,tankPreset:"offensive"});
  assert.equal(bal.hit,21);assert.equal(bal.overcapHit,9);assert.equal(bal.exp,15);assert.equal(bal.overcapExp,7.5);assert.equal(bal.crit,12);assert.equal(bal.haste,7);
- assert.ok(def.sta>bal.sta&&bal.sta>off.sta);assert.ok(def.armor>bal.armor&&bal.armor>off.armor);
+ assert.ok(def.sta>bal.sta&&bal.sta>off.sta);assert.ok(def.dodge>bal.dodge&&bal.dodge>off.dodge);assert.ok(def.parry>bal.parry&&bal.parry>off.parry);
+ assert.ok([def,bal,off].every(weights=>!Object.hasOwn(weights,"armor")));
  assert.equal(expertiseValue(prot,s,6.5),97.5);assert.equal(expertiseValue(prot,s,14),153.75);assert.equal(expertiseValue(prot,s,20),153.75);
  assert.equal(resetGearFilters({...s,tankPreset:"defensive",customWeights:{sta:5}}).tankPreset,"defensive");
+});
+test("tank avoidance includes gear dodge, parry, agility and Defense bonuses",()=>{
+ const prot=PROFILES["paladin-prot"],s=defaults(prot);
+ assert.equal(bonusAvoidance(prot,s,{}),2.4);
+ const stats={dodge:1.5,parry:2,agi:20,def:10,block:9,armor:2100};
+ assert.ok(Math.abs(bonusAvoidance(prot,s,stats)-8.1)<1e-8);
+ assert.equal(bonusAvoidance(prot,{...s,bonusDefense:0},{armor:2100,block:9}),0);
+ const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,s,future));
+ const armor={...helm,id:997031,stats:{armor:2100}},dodge={...helm,id:997032,stats:{dodge:1}};
+ for(const tankPreset of ["defensive","balanced","offensive"]){
+  const f={...s,tankPreset,customWeights:{armor:10}};
+  assert.equal(score(prot,f,[armor]).score,0);
+  assert.equal(optimize([armor,dodge],prot,f,future).picks[prot.slots.indexOf("Head")],dodge);
+ }
 });
 test("Protection parses shields, one-hand weapons and defensive stats from Forever tooltips",()=>{
  const prot=PROFILES["paladin-prot"],s=defaults(prot);
