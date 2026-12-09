@@ -1,4 +1,4 @@
-import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,stepWeight} from "./ui.mjs";
+import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
@@ -538,4 +538,17 @@ test("Forever cache keeps guide evidence and weapon skill for Fury gear",()=>{
  assert.ok(eligibility(gloves,fury,furyDefaults,future));
  assert.deepEqual(gloves.stats,{"skill:Axe":1,"skill:Dagger":1,"skill:Sword":1});
  assert.ok(gloves.routes.some(route=>route.evidence.includes("/warrior/fury/")));
+});
+
+test("equipped set bonuses use distinct pieces and show each active effect once",()=>{
+ const main=FURY_SEED.find(i=>i.id===12940),off=FURY_SEED.find(i=>i.id===12939);
+ assert.deepEqual(equippedSetBonuses([null,main]),[]);
+ assert.deepEqual(equippedSetBonuses([main,{...main,id:997129}]),[]);
+ assert.deepEqual(equippedSetBonuses([main,off]),[
+  {name:"Dal'Rend's Arms",bonuses:[{pieces:2,text:"+50 Attack Power."}]}
+ ]);
+ const sample="Example Set (0/3) Helm\nBoots\nChest\n(2) Set : +10 Strength.\n(2) Set : Improves your chance to hit by 1%.\n(3) Set : +5 Stamina.";
+ assert.deepEqual(equippedSetBonuses([{name:"Helm",tooltip:sample},{name:"Boots",tooltip:sample}]),[
+  {name:"Example Set",bonuses:[{pieces:2,text:"+10 Strength."},{pieces:2,text:"Improves your chance to hit by 1%."}]}
+ ]);
 });

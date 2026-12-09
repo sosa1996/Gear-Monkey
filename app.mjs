@@ -1,4 +1,4 @@
-import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,stepWeight} from "./ui.mjs";
+import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -207,6 +207,12 @@ function render(){
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
   return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":"")+(locked?" locked-slot":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:locked?"Waiting for saved item":selected?"Click again to show all":"Choose item"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }));
+ const activeSets=equippedSetBonuses(picks);
+ $("gear-set-bonuses").hidden=activeSets.length===0;
+ $("gear-set-bonuses-list").replaceChildren(...activeSets.map(set=>node("div",{class:"gear-set-bonus"},[
+  node("strong",{text:set.name}),
+  node("ul",{},set.bonuses.map(bonus=>node("li",{text:bonus.pieces+"-piece · "+bonus.text})))
+ ])));
  $("slot").value=slot;
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;

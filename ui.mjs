@@ -44,6 +44,30 @@ export function formatItemStats(item,names,format=String,weaponOnly=false){
  return stats.join(" · ")||(weaponOnly?"":"Special effect (unscored)");
 }
 
+export function equippedSetBonuses(items){
+ const sets=new Map();
+ for(const item of items){
+  if(!item?.tooltip)continue;
+  const header=/^([^\n]+?)[ \t]+\(\d+\/([1-9]\d*)\)(?:[ \t]|$)/m.exec(item.tooltip);
+  if(!header)continue;
+  const name=header[1].trim();
+  if(!sets.has(name))sets.set(name,{pieces:new Set(),bonuses:new Map()});
+  const set=sets.get(name);
+  set.pieces.add(item.name);
+  const effects=item.tooltip.slice(header.index+header[0].length);
+  for(const match of effects.matchAll(/^[ \t]*\(([1-9]\d*)\)[ \t]*Set[ \t]*:[ \t]*(.+)$/gim)){
+   const pieces=Number(match[1]),text=match[2].trim();
+   if(text&&pieces<=Number(header[2]))set.bonuses.set(pieces+" "+text,{pieces,text});
+  }
+ }
+ const active=[];
+ for(const [name,set] of sets){
+  const bonuses=[...set.bonuses.values()].filter(bonus=>bonus.pieces<=set.pieces.size).sort((a,b)=>a.pieces-b.pieces);
+  if(bonuses.length)active.push({name,bonuses});
+ }
+ return active;
+}
+
 export function formatTooltipStats(text){
  return String(text).replace(/(^|[\s:])\+(?=\d)/g,"$1");
 }
