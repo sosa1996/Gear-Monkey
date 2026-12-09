@@ -1,4 +1,4 @@
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
@@ -23,10 +23,33 @@ function normalizePicks(){
  const byId=new Map(catalog.map(i=>[i.id,i]));
  picks=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings);
 }
+function renderCharacter(){
+ const choices=characterChoices(settings);
+ for(const field of ["class","spec","race","faction"]){
+  const group=choices[field];
+  $("character-"+field).replaceChildren(...group.choices.map(option=>{
+   const selected=group.selected===option.value;
+   const image=node("img",{class:"character-icon",src:"https://wow.zamimg.com/images/wow/icons/medium/"+option.icon+".jpg",alt:"",width:28,height:28,onerror:event=>{const img=event.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg";}}});
+   return node("button",{type:"button",class:"character-choice"+(selected?" selected":""),"aria-pressed":selected,title:option.description?option.label+" · "+option.description:option.label,"data-value":option.value,onClick:()=>applyCharacter(field,option.value)},[image,node("span",{text:option.label})]);
+  }));
+ }
+}
+function applyCharacter(field,value){
+ const next=selectCharacter(settings,field,value);
+ if(!next||next.profile===settings.profile&&next.race===settings.race)return;
+ if(next.profile!==settings.profile){
+  settings={...defaults(PROFILES[next.profile]),...next};pendingIds=null;picks=[];slot="";activeIndex=null;
+  configure();changed();refresh(true);
+ }else{
+  settings.race=next.race;renderCharacter();changed();
+ }
+ // Keep keyboard focus in the updated control group.
+ const selected=$("character-"+field).querySelector('[aria-pressed="true"]');
+ selected?.focus({preventScroll:true});
+}
 function configure(){
  const p=profile();
- options($("profile"),Object.entries(PROFILES).map(([k,v])=>[k,v.className+" · "+v.name]));$("profile").value=settings.profile;
- options($("race"),Object.entries(p.races).map(([r,v])=>[r,r+" · "+v.faction]));$("race").value=settings.race;
+ renderCharacter();
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
  for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
  $("talent").max=p.talent.max;
@@ -98,18 +121,17 @@ function changed(){visibleLimit=100;hideTip();render()}
 load();configure();normalizePicks();
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
 for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
-for(const k of ["race","quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
-$("profile").addEventListener("change",()=>{settings=defaults(PROFILES[$("profile").value]);settings.profile=$("profile").value;picks=[];slot="";activeIndex=null;configure();render()});
+for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>{slot=$("slot").value;activeIndex=null;changed()});
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});
-$("reset").addEventListener("click",()=>{settings=defaults();slot="";activeIndex=null;search="";$("query").value="";configure();render()});
+$("reset").addEventListener("click",()=>{settings=resetGearFilters(settings);slot="";activeIndex=null;search="";$("query").value="";configure();render()});
 $("clear").addEventListener("click",()=>{pendingIds=null;picks=[];render()});
 $("autofill").addEventListener("click",()=>{pendingIds=null;picks=optimize(catalog,profile(),settings).picks;slot="";activeIndex=null;$("slot").value="";render()});
 $("share").addEventListener("click",async()=>{let url=new URL(location.href);url.hash=encodeURIComponent(JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}));try{await navigator.clipboard.writeText(url.href);$("share").textContent="Link copied!";setTimeout(()=>$("share").textContent="Copy build link",1800)}catch{location.hash=url.hash;prompt("Copy this build link",url.href)}});
 async function refresh(manual=false){
  if(refreshing)return;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=3"+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=3&profile="+encodeURIComponent(settings.profile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");

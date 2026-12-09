@@ -8,8 +8,8 @@ export const TYPES = ["Dungeon","Quest","Crafted","Vendor","Drop","Reputation","
 export const REPS = ["No reputation grind","Neutral","Friendly","Honored","Revered","Exalted"];
 export const PROFILES = {
   "paladin-ret": {
-    className:"Paladin", name:"Retribution", level:60,
-    races:{Human:{faction:"Alliance",hit:0},Dwarf:{faction:"Alliance",hit:1},Undead:{faction:"Horde",hit:0}},
+    className:"Paladin", name:"Retribution", level:60, classIcon:"classicon_paladin", specIcon:"spell_holy_auraoflight",
+    races:{Human:{faction:"Alliance",hit:0,icon:"achievement_character_human_male"},Dwarf:{faction:"Alliance",hit:1,icon:"achievement_character_dwarf_male"},Undead:{faction:"Horde",hit:0,icon:"achievement_character_undead_male"}},
     armor:["Cloth","Leather","Mail","Plate"],
     slots:["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Two-Hand","Relic"],
     weapons:["Axe","Mace","Sword","Polearm"], talent:{name:"Precision",max:3,hitPerPoint:1},
@@ -24,11 +24,50 @@ export const PROFILES = {
     setBonuses:[{key:"soulforge",pieces:6,stats:{sp:23}}]
   }
 };
+const factionIcons={Alliance:"inv_bannerpvp_02",Horde:"inv_bannerpvp_01"};
+// Character choices are generated from implemented profiles rather than a second
+// hard-coded list of classes or specs that may not have a scoring model.
+export function characterChoices(settings,profiles=PROFILES){
+ const p=profiles[settings.profile],className=p.className;
+ const race=p.races[settings.race]?settings.race:Object.keys(p.races)[0];
+ const faction=p.races[race].faction;
+ const classes=new Map();
+ for(const v of Object.values(profiles))if(!classes.has(v.className))classes.set(v.className,{value:v.className,label:v.className,icon:v.classIcon||"classicon_"+v.className.toLowerCase().replace(/\s+/g,"")});
+ const spec=Object.entries(profiles).filter(([,v])=>v.className===className).map(([id,v])=>({value:id,label:v.name,icon:v.specIcon||"inv_misc_questionmark"}));
+ const races=Object.entries(p.races).map(([name,v])=>({value:name,label:name,icon:v.icon||"inv_misc_questionmark",description:v.faction}));
+ const factions=[...new Set(races.map(v=>v.description))].map(v=>({value:v,label:v,icon:factionIcons[v]||"inv_misc_questionmark"}));
+ return {class:{selected:className,choices:[...classes.values()]},spec:{selected:settings.profile,choices:spec},race:{selected:race,choices:races},faction:{selected:faction,choices:factions}};
+}
+export function selectCharacter(settings,field,value,profiles=PROFILES){
+ const p=profiles[settings.profile];if(!p)return null;
+ const oldFaction=p.races[settings.race]?.faction;
+ let id=settings.profile,race=settings.race;
+ if(field==="class"){
+  if(value===p.className)return {profile:id,race};
+  id=Object.keys(profiles).find(k=>profiles[k].className===value);
+ }else if(field==="spec"){
+  if(profiles[value]?.className!==p.className)return null;
+  id=value;
+ }else if(field==="race"){
+  if(!Object.hasOwn(p.races,value))return null;
+  race=value;
+ }else if(field==="faction"){
+  if(oldFaction===value)return {profile:id,race};
+  race=Object.keys(p.races).find(k=>p.races[k].faction===value);
+  if(!race)return null;
+ }else return null;
+ if(!id||!Object.hasOwn(profiles,id))return null;
+ const next=profiles[id];
+ if(!Object.hasOwn(next.races,race))race=Object.keys(next.races).find(k=>next.races[k].faction===oldFaction)||Object.keys(next.races)[0];
+ if(!race)return null;
+ return {profile:id,race};
+}
 export function defaults(profile=PROFILES["paladin-ret"]){
-  return {profile:"paladin-ret",race:Object.keys(profile.races)[0],talent:3,extraHit:0,rank:8,rep:3,
+  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:3,extraHit:0,rank:8,rep:3,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:false,quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false};
 }
+export function resetGearFilters(settings){return {...defaults(PROFILES[settings.profile]),profile:settings.profile,race:settings.race};}
 export function hitCap(p,f){return Math.max(0,p.meleeHit-f.talent*p.talent.hitPerPoint-p.races[f.race].hit-f.extraHit)}
 export function expCap(p,f){return f.front?p.expertiseFront:p.expertiseBehind}
 // Separate acquisition filters. Old cache/seed records may only have item-level flags.

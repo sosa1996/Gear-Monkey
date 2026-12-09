@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -209,4 +209,43 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
   state=toggleSlotSelection(p,state.activeIndex,second);
   assert.equal(state.slot,"");assert.equal(state.activeIndex,null);
  }
+});
+
+test("character bar lists supported choices with classic icon identifiers",()=>{
+ const groups=characterChoices(f);
+ assert.equal(groups.class.choices.length,1);
+ assert.equal(groups.class.choices[0].icon,"classicon_paladin");
+ assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
+ assert.equal(groups.race.choices.length,3);
+ assert.equal(groups.faction.choices.length,2);
+ assert.equal(groups.faction.selected,"Alliance");
+ assert.equal(groups.faction.choices.find(x=>x.value==="Alliance").icon,"inv_bannerpvp_02");
+ assert.equal(groups.faction.choices.find(x=>x.value==="Horde").icon,"inv_bannerpvp_01");
+ for(const group of Object.values(groups))for(const choice of group.choices)assert.ok(choice.icon&&choice.icon!=="inv_misc_questionmark");
+});
+test("faction and race remain synchronized without invalid combinations",()=>{
+ const h=selectCharacter(f,"faction","Horde");
+ assert.equal(h.race,"Undead");
+ assert.equal(characterChoices({...f,...h}).faction.selected,"Horde");
+ const d=selectCharacter({...f,...h},"race","Dwarf");
+ assert.equal(d.race,"Dwarf");
+ assert.equal(characterChoices({...f,...d}).faction.selected,"Alliance");
+ assert.equal(selectCharacter({...f,race:"Dwarf"},"faction","Alliance").race,"Dwarf");
+ assert.equal(selectCharacter(f,"race","Orc"),null);
+ assert.equal(selectCharacter(f,"faction","Neutral"),null);
+ assert.equal(selectCharacter(f,"class","Mage"),null);
+});
+test("character choices extend from new implemented profiles",()=>{
+ const extra={...p,className:"Warrior",name:"Arms",classIcon:"classicon_warrior",specIcon:"ability_warrior_savageblow",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
+ const profiles={...PROFILES,"warrior-arms":extra};
+ assert.equal(characterChoices(f,profiles).class.choices.length,2);
+ const w=selectCharacter(f,"class","Warrior",profiles);
+ assert.equal(w.profile,"warrior-arms");assert.equal(w.race,"Orc");
+ assert.equal(characterChoices({...f,...w},profiles).spec.choices[0].label,"Arms");
+});
+test("reset filters preserves selected race and profile",()=>{
+ const settings={...f,race:"Undead",avoidT05:true,quality:4,weaponRawStats:true};
+ const next=resetGearFilters(settings);
+ assert.equal(next.profile,settings.profile);assert.equal(next.race,"Undead");
+ assert.equal(next.avoidT05,f.avoidT05);assert.equal(next.quality,f.quality);assert.equal(next.weaponRawStats,f.weaponRawStats);
 });
