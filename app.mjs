@@ -42,25 +42,25 @@ function renderCharacter(){
  for(const field of ["class","spec","race","faction"]){
   const group=choices[field];
   const control=$("character-"+field);
-  if(field==="spec"||field==="race"){
-   options(control,group.choices.map(option=>[option.value,option.label]));
-   control.value=group.selected;
+  const trigger=control.querySelector("summary");
+  const list=trigger?control.querySelector(".character-picker-options"):control;
+  if(trigger){
    const selected=group.choices.find(option=>option.value===group.selected);
-   $("character-"+field+"-icon").replaceChildren(characterIcon(selected));
-   control.onchange=()=>{
-    const value=control.value;
-    control.value=group.selected;
-    applyCharacter(field,value);
-   };
-   continue;
+   trigger.replaceChildren(characterIcon(selected),node("span",{id:"character-"+field+"-value",text:selected.label}));
   }
-  control.replaceChildren(...group.choices.map(option=>{
+  list.replaceChildren(...group.choices.map(option=>{
    const selected=group.selected===option.value;
    return node("button",{type:"button",class:"character-choice"+(selected?" selected":""),"aria-pressed":selected,title:option.description?option.label+" · "+option.description:option.label,"data-value":option.value,onClick:()=>applyCharacter(field,option.value)},[characterIcon(option),node("span",{text:option.label})]);
   }));
  }
 }
 function applyCharacter(field,value){
+ const control=$("character-"+field);
+ const trigger=control.querySelector("summary");
+ if(trigger){
+  trigger.focus({preventScroll:true});
+  control.open=false;
+ }
  const next=selectCharacter(settings,field,value);
  if(!next||next.profile===settings.profile&&next.race===settings.race)return;
  if(locks.length&&(unresolvedLocks()||next.profile!==settings.profile||locks.some(j=>!lockedItemAllowed(picks[j],PROFILES[next.profile],{...settings,...next})))){
@@ -73,9 +73,7 @@ function applyCharacter(field,value){
   settings.race=next.race;renderCharacter();changed();
  }
  // Keep keyboard focus in the updated control group.
- const control=$("character-"+field);
- const selected=field==="spec"||field==="race"?control:control.querySelector('[aria-pressed="true"]');
- selected?.focus({preventScroll:true});
+ if(!trigger)control.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
 }
 function configure(){
  const p=profile();
@@ -188,6 +186,35 @@ function setSlotFilter(next){
  slot=next.slot;activeIndex=next.activeIndex;
  changed();$("results").scrollTop=0;
 }
+const characterPickers=document.querySelectorAll(".character-picker");
+for(const picker of characterPickers){
+ const trigger=picker.querySelector("summary");
+ picker.addEventListener("focusout",event=>{
+  if(event.relatedTarget&&!picker.contains(event.relatedTarget))picker.open=false;
+ });
+ picker.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&picker.open){
+   event.preventDefault();
+   trigger.focus({preventScroll:true});
+   picker.open=false;
+   return;
+  }
+  if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
+  event.preventDefault();
+  const options=[...picker.querySelectorAll(".character-picker-options button")];
+  const current=options.indexOf(event.target);
+  const next=current===-1
+   ?options.indexOf(picker.querySelector('[aria-pressed="true"]'))
+   :current+(event.key==="ArrowDown"?1:-1);
+  picker.open=true;
+  options[Math.max(0,Math.min(options.length-1,next))]?.focus();
+ });
+}
+document.addEventListener("click",event=>{
+ for(const picker of characterPickers){
+  if(picker.open&&!picker.contains(event.target))picker.open=false;
+ }
+});
 load();configure();normalizePicks();
 bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activeIndex,index)),index=>{
  if(isLocked(index)||unresolvedLocks())return;

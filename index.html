@@ -34,10 +34,12 @@ h3{font-size:13px;letter-spacing:.09em;color:#dfbf84}
 .panel,.character-bar{position:relative;border:2px solid #97794c;border-radius:3px;background-color:var(--panel);background-image:linear-gradient(150deg,#ffffff08,transparent 40%),repeating-linear-gradient(135deg,#0000000b 0px,#0000000b 1px,transparent 1px,transparent 5px);box-shadow:inset 0 0 0 1px #171b1b,inset 0 0 0 3px #b4935f22,0 7px 14px #0008}
 .character-bar{padding:13px 16px}
 .character-field h3{font-size:11px;color:#dbc49c}
-.character-select-wrap{position:relative;align-self:flex-start;max-width:100%}
-select.character-select{display:block;width:auto;max-width:100%;padding-left:39px;cursor:pointer}
-.character-select-icon{position:absolute;top:50%;left:5px;transform:translateY(-50%);pointer-events:none}
-.character-select-icon .character-icon{border-color:var(--gold)}
+.character-picker{position:relative;align-self:flex-start;max-width:100%}
+.character-picker-trigger{cursor:pointer;list-style:none}
+.character-picker-trigger::-webkit-details-marker{display:none}
+.character-picker-trigger::after{content:"";width:5px;height:5px;margin:0 1px 3px 2px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
+.character-picker-options{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:5;display:grid;gap:5px;min-width:100%;width:max-content;max-height:min(18rem,45vh);overflow:auto;padding:5px;border:1px solid #a38553;border-radius:3px;background:linear-gradient(180deg,#343832,#1a1f1e);box-shadow:0 7px 14px #0009}
+.character-picker-options .character-choice{width:100%;text-align:left}
 .panelhead{background:linear-gradient(180deg,#4b5353 0%,#343d40 12%,#252d30 86%,#171c1e 100%);border-bottom:2px solid #907145;box-shadow:inset 0 1px #d4b57c55,0 2px 5px #0005}
 .filterblock{border-bottom-color:#77613e}
 .notice{border-color:#95774b;background:linear-gradient(110deg,#3c3022,#29281f);color:#e5d0ac;border-radius:3px;box-shadow:inset 0 0 0 1px #141617,0 2px 6px #0006}
@@ -91,8 +93,14 @@ footer.bottom{padding:12px 15px;border-top:1px solid #78613c}
 <div class="shell"><header class="top"><div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" width="46" height="46" focusable="false"><path d="M32 3 56 13v22c0 12-9 21-24 27C17 56 8 47 8 35V13z" fill="#202b31" stroke="#c4a06b" stroke-width="2"/><path d="M32 8 51 16v19c0 10-8 18-19 23C21 53 13 45 13 35V16z" fill="none" stroke="#725638"/><path d="M19 16h26l-4 7H23zM29 22h6v26l-3 5-3-5zM21 30h22v5H21z" fill="#d6b478" stroke="#4a3420" stroke-width="1.4"/><path d="M18 19l-4 6 4 6 4-6zM46 19l-4 6 4 6 4-6z" fill="#668e9f"/></svg></div><div><div class="eyebrow">World of Warcraft: Forever</div><h1>Gear Monkey</h1><small>Gear planner · Level 60 · Forever-only item data</small></div></div><div class="actions"><button id="refresh">↻ Refresh data</button><button id="share">Copy build link</button><button id="autofill" class="primary">✦ Auto-fill best gear</button></div></header>
 <section class="character-bar" aria-label="Character selection">
  <div class="character-field"><h3 id="character-class-label">Class</h3><div class="character-choices" id="character-class" role="group" aria-labelledby="character-class-label"></div></div>
- <div class="character-field"><h3 id="character-spec-label">Specialization</h3><div class="character-select-wrap"><select class="character-choice selected character-select" id="character-spec" aria-labelledby="character-spec-label"></select><span class="character-select-icon" id="character-spec-icon" aria-hidden="true"></span></div></div>
- <div class="character-field"><h3 id="character-race-label">Race</h3><div class="character-select-wrap"><select class="character-choice selected character-select" id="character-race" aria-labelledby="character-race-label"></select><span class="character-select-icon" id="character-race-icon" aria-hidden="true"></span></div></div>
+ <div class="character-field"><h3 id="character-spec-label">Specialization</h3><details class="character-picker" name="character-picker" id="character-spec">
+  <summary class="character-choice selected character-picker-trigger" aria-labelledby="character-spec-label character-spec-value"></summary>
+  <div class="character-picker-options" role="group" aria-labelledby="character-spec-label"></div>
+ </details></div>
+ <div class="character-field"><h3 id="character-race-label">Race</h3><details class="character-picker" name="character-picker" id="character-race">
+  <summary class="character-choice selected character-picker-trigger" aria-labelledby="character-race-label character-race-value"></summary>
+  <div class="character-picker-options" role="group" aria-labelledby="character-race-label"></div>
+ </details></div>
  <div class="character-field"><h3 id="character-faction-label">Faction</h3><div class="character-choices" id="character-faction" role="group" aria-labelledby="character-faction-label"></div></div>
 </section>
 <div class="notice"><strong>Early access catalog.</strong> WoW Forever only. Refresh imports high-level gear from a Wowhead Forever data cache. Test, placeholder and unavailable items are excluded. Only supported acquisition routes can be equipped; research mode shows named source leads with unconfirmed requirements. Passive stats and supported set bonuses are scored. Weapon Raw stats and Trinket Raw stats independently limit ranking to weighted passive stats. Proc uptime and other set bonuses are not fully simulated.</div>
