@@ -55,12 +55,12 @@ PROFILES["warrior-fury"]={
   Dwarf:{faction:"Alliance",hit:1,icon:"achievement_character_dwarf_male"},
   "Night Elf":{faction:"Alliance",hit:0,icon:"achievement_character_nightelf_male"},
   Gnome:{faction:"Alliance",hit:0,icon:"achievement_character_gnome_male"},
-  "High Order Skyborne":{faction:"Alliance",hit:0,icon:"ability_mount_gryphon_01"},
+  "High Order Skyborne":{faction:"Alliance",hit:0,icon:"achievement_character_bloodelf_male"},
   Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"},
   Undead:{faction:"Horde",hit:0,icon:"achievement_character_undead_male"},
   Tauren:{faction:"Horde",hit:0,icon:"achievement_character_tauren_male"},
   Troll:{faction:"Horde",hit:0,icon:"achievement_character_troll_male"},
-  "Windshaper Skyborne":{faction:"Horde",hit:0,icon:"ability_mount_gryphon_01"}
+  "Windshaper Skyborne":{faction:"Horde",hit:0,icon:"achievement_character_bloodelf_male"}
  },
  armor:[...PROFILES["paladin-ret"].armor],
  slots:PROFILES["paladin-ret"].slots.flatMap(slot=>slot==="Two-Hand"?["Main Hand","Off Hand"]:slot==="Relic"?["Ranged"]:[slot]),
