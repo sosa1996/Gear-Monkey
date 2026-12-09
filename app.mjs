@@ -1,4 +1,4 @@
-import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats} from "./ui.mjs";
+import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,stepWeight} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -80,10 +80,19 @@ function renderWeightControls(){
   node("span",{text:statNames[k]||k}),node("b",{text:fmt(v),class:v!==defaults[k]?"custom-weight":""})
  ]));
  $("weight-mode").textContent=custom?" · Custom":"";
- $("weight-fields").replaceChildren(...entries.map(([k,v])=>node("label",{class:"weight-field",for:"weight-"+k},[
-  node("span",{text:statNames[k]||k}),
-  node("input",{type:"number",id:"weight-"+k,"data-weight-key":k,value:v,min:0,max:MAX_STAT_WEIGHT,step:"any",required:"","aria-label":(statNames[k]||k)+" weight",title:"Default: "+defaults[k]})
- ])));
+ $("weight-fields").replaceChildren(...entries.map(([k,v])=>{
+  const name=statNames[k]||k,id="weight-"+k;
+  const input=node("input",{type:"number",id,"data-weight-key":k,value:v,min:0,max:MAX_STAT_WEIGHT,step:"any",required:"","aria-label":name+" weight",title:"Default: "+defaults[k]});
+  const adjust=direction=>{input.value=String(stepWeight(input.valueAsNumber,direction,MAX_STAT_WEIGHT));};
+  input.addEventListener("keydown",event=>{
+   if(event.key==="ArrowUp"||event.key==="ArrowDown"){event.preventDefault();adjust(event.key==="ArrowUp"?1:-1);}
+  });
+  const arrow=(direction)=>node("button",{type:"button",class:"weight-arrow",text:direction===1?"▴":"▾","aria-label":(direction===1?"Increase ":"Decrease ")+name+" weight by 0.1",title:direction===1?"Increase by 0.1":"Decrease by 0.1",onClick:()=>adjust(direction)});
+  return node("div",{class:"weight-field"},[
+   node("label",{for:id,text:name}),
+   node("div",{class:"weight-stepper"},[input,node("div",{class:"weight-arrows"},[arrow(1),arrow(-1)])])
+  ]);
+ }));
  $("weight-reset").disabled=!custom;
  $("weight-feedback").textContent=custom?"Custom weights active.":"Default weights active.";
 }

@@ -1,4 +1,4 @@
-import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats} from "./ui.mjs";
+import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT} from "./engine.mjs";
@@ -388,4 +388,16 @@ test("filter reset retains manually applied weights for the current character",(
  const custom={...f,race:"Dwarf",avoidT05:true,customWeights:{hit:30,agi:0}};
  const next=resetGearFilters(custom);
  assert.equal(next.race,"Dwarf");assert.equal(next.avoidT05,false);assert.equal(next.customWeights.hit,30);assert.equal(next.customWeights.agi,0);
+});
+
+test("weight arrows adjust by one tenth without rounding existing decimal weights",()=>{
+ assert.equal(stepWeight(2.4,1,MAX_STAT_WEIGHT),2.5);
+ assert.equal(stepWeight(2.4,-1,MAX_STAT_WEIGHT),2.3);
+ assert.equal(stepWeight(14.28,1,MAX_STAT_WEIGHT),14.38);
+ assert.equal(stepWeight(14.28,-1,MAX_STAT_WEIGHT),14.18);
+ assert.equal(stepWeight(0,-1,MAX_STAT_WEIGHT),0);
+ assert.equal(stepWeight(MAX_STAT_WEIGHT,1,MAX_STAT_WEIGHT),MAX_STAT_WEIGHT);
+ assert.equal(stepWeight(NaN,1,MAX_STAT_WEIGHT),0.1);
+ let v=0;for(let j=0;j<10;j++)v=stepWeight(v,1,MAX_STAT_WEIGHT);
+ assert.equal(v,1);
 });

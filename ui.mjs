@@ -47,3 +47,9 @@ export function formatItemStats(item,names,format=String,weaponOnly=false){
 export function formatTooltipStats(text){
  return String(text).replace(/(^|[\s:])\+(?=\d)/g,"$1");
 }
+
+// Keep arbitrary decimal input valid while the arrows adjust by exactly 0.1.
+export function stepWeight(value,direction,max){
+ const n=Number.isFinite(value)?value:0;
+ return Math.min(max,Math.max(0,Number((n+Math.sign(direction)*0.1).toPrecision(15))));
+}
