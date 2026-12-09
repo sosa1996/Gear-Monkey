@@ -90,7 +90,7 @@ function render(){
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index})=>{
   const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":research?"Unverified":"Equip",onClick:()=>{if(index>=0&&eligible(i)){pendingIds=null;picks[index]=i;render()}}});b.disabled=research||equipped||index<0;
-  const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});const evidence=i.evidence?.[0];if(evidence)source.append(node("a",{href:evidence,target:"_blank",rel:"noopener noreferrer",text:"Evidence ↗"}));
+  const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
   return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only · guide and effects ignored"})]:i.expertLabel?[node("div",{class:"source",text:"Guide: "+i.expertLabel+(i.expertNote?" · passive AP excludes unmodeled effects":"")})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
