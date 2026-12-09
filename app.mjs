@@ -187,7 +187,7 @@ function render(){
   }
   tankMetrics.push(metric("Defense",fmt(defenseTotal(p,settings,s.stats)),p.defenseCap+" target · "+fmt(s.stats.def||0)+" gear"),avoidance);
  }
- const hitMetric=metric(fury?"Hit":"Total melee hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%"+(fury&&settings.hitMode!=="world"?" modeled target":""),Math.min(100,totalHit/target*100));
+ const hitMetric=metric("Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%"+(fury&&settings.hitMode!=="world"?" modeled target":""),Math.min(100,totalHit/target*100));
  if(fury){
   const autoHit=(current,target)=>fmt(current)+"% / "+fmt(target)+"%";
   const lines=[
