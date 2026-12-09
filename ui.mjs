@@ -10,3 +10,20 @@ export function createNode(tag,props={},children=[],doc=document){
  for(const child of children)element.append(child);
  return element;
 }
+
+// One persistent listener handles the entire row, including blank space and children.
+// Replacing rows during a render does not replace the listener.
+export function bindGearSlots(gear,onToggle,onRemove){
+ gear.addEventListener("click",event=>{
+  const target=event.target?.closest?event.target:event.target?.parentElement;
+  const row=target?.closest("[data-gear-slot]");
+  if(!row||!gear.contains(row))return;
+  const index=Number(row.getAttribute("data-gear-slot"));
+  if(!Number.isSafeInteger(index)||index<0)return;
+  if(target.closest("[data-slot-remove]")){
+   event.preventDefault();event.stopPropagation();onRemove(index);return;
+  }
+  if(target.closest("a"))return;
+  event.preventDefault();event.stopPropagation();onToggle(index);
+ });
+}

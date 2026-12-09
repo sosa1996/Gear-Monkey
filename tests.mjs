@@ -1,4 +1,4 @@
-import {createNode} from "./ui.mjs";
+import {createNode,bindGearSlots} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
@@ -258,4 +258,24 @@ test("DOM helper registers browser click and error event names",()=>{
  const button=createNode("button",{class:"character-choice",text:"Human","aria-pressed":true,onClick:()=>clicks++,onerror:()=>errors++},["icon"],fake);
  assert.equal(button.className,"character-choice");assert.equal(attrs["aria-pressed"],"true");assert.equal(children[0],"icon");
  assert.equal(listeners.Click,undefined);listeners.click();listeners.error();assert.equal(clicks,1);assert.equal(errors,1);
+});
+
+test("gear row delegation filters and deselects even after rows are replaced",()=>{
+ let listener,activeIndex=null,slot="",removed=null,toggles=0;
+ const gear={addEventListener:(name,fn)=>{assert.equal(name,"click");listener=fn},contains:row=>row.inside};
+ bindGearSlots(gear,index=>{({slot,activeIndex}=toggleSlotSelection(p,activeIndex,index));toggles++;},index=>{removed=index;});
+ const click=(index,kind="space",inside=true)=>{
+  const row={inside,getAttribute:()=>String(index)};
+  const target={closest:selector=>selector==="[data-gear-slot]"?row:selector==="[data-slot-remove]"&&kind==="remove"?target:selector==="a"&&kind==="link"?target:null};
+  listener({target,preventDefault(){},stopPropagation(){}});
+ };
+ const head=p.slots.indexOf("Head"),chest=p.slots.indexOf("Chest");
+ click(head);assert.equal(slot,"Head");assert.equal(activeIndex,head);
+ click(head,"button");assert.equal(slot,"");assert.equal(activeIndex,null);
+ click(chest,"button");assert.equal(slot,"Chest");
+ click(head);assert.equal(slot,"Head");
+ click(head,"link");assert.equal(toggles,4);assert.equal(slot,"Head");
+ click(head,"remove");assert.equal(removed,head);assert.equal(slot,"Head");assert.equal(toggles,4);
+ click(head,"space",false);assert.equal(toggles,4);
+ click(head);assert.equal(slot,"");assert.equal(activeIndex,null);assert.equal(toggles,5);
 });

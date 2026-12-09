@@ -1,4 +1,4 @@
-import {createNode as node} from "./ui.mjs";
+import {createNode as node,bindGearSlots} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -95,10 +95,13 @@ function render(){
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const selected=activeIndex===index;
-  const browse=e=>{e.stopPropagation();const next=toggleSlotSelection(p,activeIndex,index);slot=next.slot;activeIndex=next.activeIndex;$("slot").value=slot;changed()};
   const browseLabel=selected?"Show all slots":"Browse "+label;
-  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":""),title:browseLabel,onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:selected?"Show all":"Choose item","aria-pressed":selected,"aria-label":browseLabel,onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();pendingIds=null;picks[index]=null;render()}}):node("button",{text:selected?"‹":"›","aria-pressed":selected,"aria-label":browseLabel,onClick:browse})]);
+  const actions=[node("button",{type:"button",class:"slot-toggle",text:selected?"✓":"›","aria-pressed":selected,"aria-label":browseLabel,title:browseLabel})];
+  if(i)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
+  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("span",{class:"slot-prompt",text:selected?"Click again to show all":"Choose item"})]),node("div",{class:"slot-actions"},actions)]);
  }));
+ $("browser-title").textContent=slot?"Item browser · "+slot:"Item browser";
+ $("slot").value=slot;
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
  const matches=candidates.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
@@ -113,17 +116,24 @@ function render(){
   const why=research?"Named source in the data; exact acquisition requirements are not confirmed.":reason;
   const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{const plan=planEquip(i,profile(),settings,picks,activeIndex);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
-  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow","data-item-slot":i.slot},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;save();
 }
 function changed(){visibleLimit=100;hideTip();render()}
+function setSlotFilter(next){
+ slot=next.slot;activeIndex=next.activeIndex;
+ changed();$("results").scrollTop=0;
+}
 load();configure();normalizePicks();
+bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activeIndex,index)),index=>{
+ pendingIds=null;picks[index]=null;hideTip();render();
+});
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
 for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
-$("slot").addEventListener("change",()=>{slot=$("slot").value;activeIndex=null;changed()});
+$("slot").addEventListener("change",()=>setSlotFilter({slot:$("slot").value,activeIndex:null}));
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});
 $("reset").addEventListener("click",()=>{settings=resetGearFilters(settings);slot="";activeIndex=null;search="";$("query").value="";configure();render()});
 $("clear").addEventListener("click",()=>{pendingIds=null;picks=[];render()});
