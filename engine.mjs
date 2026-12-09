@@ -141,6 +141,11 @@ export function normalizeEquipped(items,p,f,now=Date.now()){
   return i;
  });
 }
+// Toggle the exact equipment position, not just its slot type (rings/trinkets have two).
+export function toggleSlotSelection(p,activeIndex,index){
+ if(!Number.isInteger(index)||index<0||index>=p.slots.length||activeIndex===index)return {slot:"",activeIndex:null};
+ return {slot:p.slots[index],activeIndex:index};
+}
 export function planEquip(item,p,f,items,activeIndex=null,now=Date.now()){
  const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
  if(!eligibility(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");

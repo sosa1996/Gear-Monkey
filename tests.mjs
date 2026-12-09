@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -188,4 +188,25 @@ test("generic acquisition categories cannot masquerade as confirmed named resear
  const make=(id,type,label)=>({itemId:id,name:"Generic Helm "+id,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q4">Generic Helm '+id+'</b><br>Item Level 65<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 60<br>+20 Strength'});
  const rows=normalizeAll([make(990051,"Other","Unknown source"),make(990052,"Quest","Quest Rewards"),make(990053,"Drop","Drops"),make(990054,"Vendor","Vendors"),make(990055,"PvP","PvP"),make(990056,"Crafted","Blacksmithing")]);
  assert.equal(rows.filter(isPublishedGear).length,1);assert.equal(rows.filter(isResearchCandidate)[0].id,990056);
+});
+
+test("clicking a gear slot selects it; clicking again restores all slots",()=>{
+ const head=p.slots.indexOf("Head");
+ let state=toggleSlotSelection(p,null,head);
+ assert.equal(state.slot,"Head");assert.equal(state.activeIndex,head);
+ assert.ok(SEED.filter(i=>!state.slot||i.slot===state.slot).every(i=>i.slot==="Head"));
+ state=toggleSlotSelection(p,state.activeIndex,head);
+ assert.equal(state.slot,"");assert.equal(state.activeIndex,null);
+ assert.equal(SEED.filter(i=>!state.slot||i.slot===state.slot).length,SEED.length);
+});
+test("switching gear slots selects the new exact ring or trinket position",()=>{
+ for(const slot of ["Finger","Trinket"]){
+  const first=p.slots.indexOf(slot),second=p.slots.lastIndexOf(slot);
+  let state=toggleSlotSelection(p,null,first);
+  assert.equal(state.slot,slot);assert.equal(state.activeIndex,first);
+  state=toggleSlotSelection(p,state.activeIndex,second);
+  assert.equal(state.slot,slot);assert.equal(state.activeIndex,second);
+  state=toggleSlotSelection(p,state.activeIndex,second);
+  assert.equal(state.slot,"");assert.equal(state.activeIndex,null);
+ }
 });

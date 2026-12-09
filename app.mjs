@@ -1,4 +1,4 @@
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
@@ -55,7 +55,7 @@ function hideTip(){$("tooltip").style.display="none"}
 function itemLink(i,icon=false){
  const a=node("a",{href:"https://www.wowhead.com/forever/item="+i.id,target:"_blank",rel:"noopener noreferrer",class:icon?"":"itemname q"+i.quality,"aria-label":i.name+" on Wowhead Forever"});
  if(icon){const img=node("img",{class:"icon q"+i.quality,src:"https://wow.zamimg.com/images/wow/icons/medium/"+i.icon+".jpg",alt:i.name,loading:"lazy"});a.append(img)}else a.textContent=i.name;
- a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
+ a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
  return i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
@@ -70,8 +70,10 @@ function render(){
  $("summary").replaceChildren(metric("Weighted score",fmt(s.score),"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),metric("Total melee hit",fmt(hit+bonusHit(p,settings))+"%",fmt(hit)+"% gear + "+fmt(bonusHit(p,settings))+"% other · "+fmt(Math.max(0,need-hit))+"% short",Math.min(100,(hit+bonusHit(p,settings))/p.meleeHit*100)),metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100));
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
-  const browse=()=>{slot=name;activeIndex=index;$("slot").value=slot;render()};
-  return node("div",{class:"slot"+(!i?" empty":"")+(activeIndex===index?" active":""),onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:"Choose item",onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();pendingIds=null;picks[index]=null;render()}}):node("button",{text:"›","aria-label":"Browse "+label,onClick:browse})]);
+  const selected=activeIndex===index;
+  const browse=e=>{e.stopPropagation();const next=toggleSlotSelection(p,activeIndex,index);slot=next.slot;activeIndex=next.activeIndex;$("slot").value=slot;changed()};
+  const browseLabel=selected?"Show all slots":"Browse "+label;
+  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":""),title:browseLabel,onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:selected?"Show all":"Choose item","aria-pressed":selected,"aria-label":browseLabel,onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();pendingIds=null;picks[index]=null;render()}}):node("button",{text:selected?"‹":"›","aria-pressed":selected,"aria-label":browseLabel,onClick:browse})]);
  }));
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
