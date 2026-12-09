@@ -1,3 +1,4 @@
+import {createNode as node} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -5,7 +6,7 @@ const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
-const node=(tag,props={},children=[])=>{let e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==="text")e.textContent=v;else if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==null&&v!==undefined)e.setAttribute(k,String(v));}for(const child of children)e.append(child);return e};
+
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null;
 function profile(){return PROFILES[settings.profile]}
@@ -129,18 +130,18 @@ $("clear").addEventListener("click",()=>{pendingIds=null;picks=[];render()});
 $("autofill").addEventListener("click",()=>{pendingIds=null;picks=optimize(catalog,profile(),settings).picks;slot="";activeIndex=null;$("slot").value="";render()});
 $("share").addEventListener("click",async()=>{let url=new URL(location.href);url.hash=encodeURIComponent(JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}));try{await navigator.clipboard.writeText(url.href);$("share").textContent="Link copied!";setTimeout(()=>$("share").textContent="Copy build link",1800)}catch{location.hash=url.hash;prompt("Copy this build link",url.href)}});
 async function refresh(manual=false){
- if(refreshing)return;refreshing=true;status="Checking Forever data…";render();
+ if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=3&profile="+encodeURIComponent(settings.profile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=3&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
-  const data=await res.json();
+  const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
   const next=data.items.filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
   if(!next.length)throw new Error("Empty gear database");catalog=next;
   if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
   status="Checked "+new Date(data.checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
  }catch(err){status="Refresh unavailable · retaining "+(catalog.length>SEED.length?"last loaded catalog":"offline seed only ("+REVIEWED_AT+")");}
- finally{refreshing=false;render()}
+ finally{refreshing=false;if(requestedProfile!==settings.profile)refresh(true);else render()}
 }
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});
 $("more").addEventListener("click",()=>{visibleLimit+=100;render()});

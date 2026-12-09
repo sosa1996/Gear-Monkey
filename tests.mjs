@@ -1,3 +1,4 @@
+import {createNode} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
@@ -248,4 +249,13 @@ test("reset filters preserves selected race and profile",()=>{
  const next=resetGearFilters(settings);
  assert.equal(next.profile,settings.profile);assert.equal(next.race,"Undead");
  assert.equal(next.avoidT05,f.avoidT05);assert.equal(next.quality,f.quality);assert.equal(next.weaponRawStats,f.weaponRawStats);
+});
+
+test("DOM helper registers browser click and error event names",()=>{
+ const listeners={},attrs={},children=[];
+ const fake={createElement:tag=>({tag,addEventListener:(name,fn)=>{listeners[name]=fn},setAttribute:(key,value)=>{attrs[key]=value},append:child=>children.push(child)})};
+ let clicks=0,errors=0;
+ const button=createNode("button",{class:"character-choice",text:"Human","aria-pressed":true,onClick:()=>clicks++,onerror:()=>errors++},["icon"],fake);
+ assert.equal(button.className,"character-choice");assert.equal(attrs["aria-pressed"],"true");assert.equal(children[0],"icon");
+ assert.equal(listeners.Click,undefined);listeners.click();listeners.error();assert.equal(clicks,1);assert.equal(errors,1);
 });
