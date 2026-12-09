@@ -144,6 +144,14 @@ function itemLink(i,icon=false){
 function sourceText(i){
  return i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
 }
+function attachMetricTooltip(card,id,lines){
+ card.classList.add("metric-with-tooltip");
+ card.tabIndex=0;
+ card.setAttribute("aria-describedby",id);
+ card.append(node("dl",{class:"raw-help metric-tooltip",id,role:"tooltip"},lines.flatMap(([label,value])=>[
+  node("dt",{text:label}),node("dd",{text:value})
+ ])));
+}
 function render(){
  normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
@@ -161,18 +169,13 @@ function render(){
   const shieldEquipped=picks.some(item=>item?.weapon==="Shield");
   const breakdown=avoidanceBreakdown(p,settings,s.stats,shieldEquipped);
   const avoidance=metric("Avoidance",fmt(breakdown.total)+"%","Passive melee vs. level "+p.level);
-  avoidance.classList.add("avoidance-metric");
-  avoidance.tabIndex=0;
-  avoidance.setAttribute("aria-describedby","avoidance-breakdown");
   const lines=[
    ["Dodge",fmt(breakdown.dodge)+"%"],
    ["Parry",fmt(breakdown.parry)+"%"],
    ["Miss",fmt(breakdown.miss)+"%"]
   ];
   if(showBlock)lines.push([shieldEquipped?"Block":"Block (no shield)",fmt(breakdown.block)+"%"],["Gear block value",fmt(breakdown.blockValue)]);
-  avoidance.append(node("dl",{class:"raw-help avoidance-help",id:"avoidance-breakdown",role:"tooltip"},lines.flatMap(([label,value])=>[
-   node("dt",{text:label}),node("dd",{text:value})
-  ])));
+  attachMetricTooltip(avoidance,"avoidance-breakdown",lines);
   if(canCountBlock){
    const checkbox=node("input",{type:"checkbox",id:"avoidance-exclude-block",onChange:event=>{
     settings.excludeBlockFromAvoidance=event.currentTarget.checked;
@@ -184,16 +187,18 @@ function render(){
   }
   tankMetrics.push(metric("Defense",fmt(defenseTotal(p,settings,s.stats)),p.defenseCap+" target · "+fmt(s.stats.def||0)+" gear"),avoidance);
  }
- const hitMetrics=[metric(fury?"Ability hit":"Total melee hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%"+(fury&&settings.hitMode!=="world"?" modeled target":""),Math.min(100,totalHit/target*100))];
+ const hitMetric=metric(fury?"Hit":"Total melee hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%"+(fury&&settings.hitMode!=="world"?" modeled target":""),Math.min(100,totalHit/target*100));
  if(fury){
-  const skillNote=skill=>fmt(p.level*5+skill)+" skill";
-  hitMetrics.push(
-   metric("Main-hand auto hit",fmt(totalHit)+"%",fmt(fury.mainAuto)+"% dual-wield target · "+skillNote(fury.mainSkill)),
-   metric("Off-hand auto hit",fury.offhandEquipped?fmt(totalHit+fury.talentHit)+"%":"—",fury.offhandEquipped?fmt(fury.offAuto)+"% target · "+skillNote(fury.offSkill):"Equip an off-hand weapon")
-  );
-  hitMetrics[0].title="Modeled raid hit targets account for matching main-hand weapon skill.";
+  const autoHit=(current,target)=>fmt(current)+"% / "+fmt(target)+"%";
+  const lines=[
+   ["Main-hand auto hit",autoHit(totalHit,fury.mainAuto)],
+   ["Main-hand weapon skill",fmt(p.level*5+fury.mainSkill)],
+   ["Off-hand auto hit",fury.offhandEquipped?autoHit(totalHit+fury.talentHit,fury.offAuto):"No weapon"]
+  ];
+  if(fury.offhandEquipped)lines.push(["Off-hand weapon skill",fmt(p.level*5+fury.offSkill)]);
+  attachMetricTooltip(hitMetric,"warrior-hit-breakdown",lines);
  }
- $("summary").replaceChildren(metric("Weighted score",fmt(s.score),p.role==="tank"?"Tank score (SP eq.)":"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),...hitMetrics,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
+ $("summary").replaceChildren(metric("Weighted score",fmt(s.score),p.role==="tank"?"Tank score (SP eq.)":"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),hitMetric,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const selected=activeIndex===index,locked=isLocked(index);
