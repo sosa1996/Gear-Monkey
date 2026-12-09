@@ -1,0 +1,3 @@
+# Gear Monkey — WoW Forever
+
+Retribution Paladin gear planner, strict Forever-only reviewed acquisition allowlist. No Classic Era fallback. Run `npm test` or `npm run build`; deploy on Vercel. `engine.mjs` contains profile and source eligibility logic. `catalog.mjs` contains the reviewed acquisition records and parser for the Forever-only cache. `api/catalog.js` fetches the current cache on demand; the browser refreshes on load and every six hours, with a manual refresh. New IDs are deliberately excluded until sources, class/faction, reputation, rank and raid dependencies have been reviewed. Raid-material crafts are excluded for now. The model uses weighted stats, not set-bonus, weapon skill or proc simulation. Data review date: 2026-12-09.

@@ -1,0 +1,10 @@
+{
+  "name": "gear-monkey",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests.mjs",
+    "build": "node --test tests.mjs && node build.mjs"
+  }
+}
