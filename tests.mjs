@@ -440,3 +440,15 @@ test("tank defense breakpoint, custom preset weights and fixed slots agree with 
  assert.equal(result.picks[prot.slots.indexOf("Head")],first);assert.equal(defenseTotal(prot,s,actual.stats),445);assert.ok(Math.abs(result.score-actual.score)<1e-7);
  assert.equal(actual.score,120*4+5+5*21+6.5*15+2*7.5);
 });
+
+test("large tank candidate pools use bounded search while preserving locks and hit target",()=>{
+ const prot=PROFILES["paladin-prot"],settings={...defaults(prot),hitMode:"world"};
+ const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,settings,future));
+ const chest=SEED.find(i=>i.slot==="Chest"&&eligibility(i,prot,settings,future));
+ const fixed=prot.slots.map(()=>null),j=prot.slots.indexOf("Chest");
+ fixed[j]={...chest,id:998000,stats:{hit:1,sta:10},uniqueGroup:"locked-chest"};
+ const rows=Array.from({length:100},(_,k)=>({...helm,id:998100+k,uniqueGroup:null,stats:{hit:k%2,def:k%23,sta:k%17,exp:k%5,armor:400+k}}));
+ const result=optimize(rows,prot,settings,future,fixed);
+ assert.equal(result.picks[j],fixed[j]);assert.equal(score(prot,settings,result.picks).stats.hit,2);
+ assert.ok(Math.abs(result.score-score(prot,settings,result.picks).score)<1e-7);
+});

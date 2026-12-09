@@ -97,7 +97,7 @@ addGuide(["Outrider's Plate Legguards"],"Reputation","Warsong Outriders · Exalt
 function addProtGuide(names,type,label,extra={}){for(const name of names)if(!guideRoutes.has(name))guideRoutes.set(name,{type,label,evidence:PROT_GUIDE,...extra});}
 addProtGuide(["Sageblade","Enriched Thorium Helm","Enriched Thorium Breastplate","Enriched Thorium Leggings","Warder's Pauldrons","Warder's Wristguards","Warder's Gloves","Warder's Sabatons","Blessed Plate Bracers","Stronghold Gauntlets"],"Crafted","Blacksmithing");
 addProtGuide(["Ring of Awareness","Defender's Grip Stabilizer"],"Vendor","Pix Xizzix · Tarnished Undermine Real");
-addProtGuide(["Hand of Edward the Odd","Flurry Axe","Stockade Pauldrons","Medallion of Grand Marshal Morris","The Lion Horn of Stormwind","Blackskull Shield","Skullflame Shield","Libram of Fervor"],"Drop","World drop · bind on equip");
+addProtGuide(["Hand of Edward the Odd","Flurry Axe","Stockade Pauldrons","Medallion of Grand Marshal Morris","The Lion Horn of Stormwind","Blackskull Shield","Skullflame Shield"],"Drop","World drop · bind on equip");
 addProtGuide(["The Immovable Object"],"Reputation","Stormpike Guard / Frostwolf Clan · Exalted",{rep:5,faction:"Both"});
 addProtGuide(["Soulforge Wristguards"],"Quest","An Earnest Proposition",{questVerified:true,classNames:["Paladin"]});
 addProtGuide(["Soulforge Waistguard","Soulforge Handguards"],"Quest","Just Compensation",{questVerified:true,classNames:["Paladin"]});

@@ -314,6 +314,31 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
  const fixedWeapon=fixed[p.slots.indexOf(mainSlot)];
  const weaponTypes=fixedWeapon?[fixedWeapon.weapon]:[...new Set(pool.filter(i=>slotFits(i,mainSlot,p)).map(i=>i.weapon))];
  const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=p.setBonuses||[];
+ const stateLimit=p.role==="tank"&&pool.length>80?640:Infinity;
+ const hitTargetUnits=Math.round(hitCap(p,f)*100),prioritizeHit=lockedIndices.length>0||f.hitMode==="world";
+ let bounded=false;
+ const partialValue=st=>st.b+hitValue(p,f,st.h/100)+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
+  const progress=Math.min(1,st.sets[j]/b.pieces);
+  return v+progress*(base(p,{stats:b.stats})+n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
+ },0);
+ function trimStates(next){
+  if(next.size<=stateLimit)return next;
+  bounded=true;
+  const ranked=[...next].map(([k,st])=>({k,st,value:partialValue(st)})).sort((a,b)=>b.value-a.value||b.st.filled-a.st.filled);
+  const keep=new Map(),buckets=new Set();
+  const add=x=>keep.set(x.k,x.st);
+  for(const x of ranked.slice(0,Math.floor(stateLimit*.60)))add(x);
+  // Reserve diverse hit, expertise, defense and set progress. Preserve the highest-hit
+  // states as well, so a lock or the 5% mode doesn't discard all cap-reaching paths.
+  if(prioritizeHit)for(const x of [...ranked].sort((a,b)=>Math.min(hitTargetUnits,b.st.h)-Math.min(hitTargetUnits,a.st.h)||b.value-a.value).slice(0,Math.floor(stateLimit*.15)))add(x);
+  for(const x of ranked){
+   const st=x.st,bucket=[Math.floor(Math.min(hitTargetUnits,st.h)/50),Math.floor(st.e/150),Math.floor(st.d/20),st.sets.join("|")].join(",");
+   if(!buckets.has(bucket)){buckets.add(bucket);add(x);}
+   if(keep.size>=stateLimit)break;
+  }
+  for(const x of ranked){if(keep.size>=stateLimit)break;add(x);}
+  return keep;
+ }
  const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.priority>b.priority));
  let overall=null;
  for(const weapon of weaponTypes.length?[...weaponTypes]:[null]){
@@ -345,7 +370,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
     const groups=[...st.groups,...op.groups].sort(),sets=st.sets.map((v,j)=>Math.min(bonuses[j].pieces,v+op.sets[j])),guide=st.guide+op.guide,k=[h,e,d,groups.join("|"),sets.join("|")].join(","),old=next.get(k),candidate={h,e,d,b,filled,priority,groups,picks:st.picks.concat(op.picks),sets,guide};
     if(prefer(candidate,old))next.set(k,candidate);
    }
-   states=next;
+   states=trimStates(next);
   }
   for(const st of states.values()){
    const bonusStats={};bonuses.forEach((bonus,j)=>{if(st.sets[j]>=bonus.pieces)for(const [k,v] of Object.entries(bonus.stats))bonusStats[k]=(bonusStats[k]||0)+v;});
@@ -354,7 +379,6 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
    // With locks, meet the melee hit target whenever feasible; if it cannot be
    // reached, minimize the shortfall before comparing the existing ranking objective.
    const hitTarget=Math.min(Math.round(totalHit*100),Math.round(hitCap(p,f)*100));
-   const prioritizeHit=lockedIndices.length>0||f.hitMode==="world";
    const betterHit=prioritizeHit&&overall&&hitTarget>overall.hitTarget;
    const sameHit=!prioritizeHit||!overall||hitTarget===overall.hitTarget;
    if(!overall||betterHit||sameHit&&prefer({...st,b:value},{...overall,b:overall.score})){
@@ -363,5 +387,5 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
    }
   }
  }
- return overall||{picks:fixed,score:score(p,f,fixed).score};
+ return {...(overall||{picks:fixed,score:score(p,f,fixed).score}),bounded};
 }

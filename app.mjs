@@ -207,6 +207,7 @@ $("autofill").addEventListener("click",()=>{
   pendingIds=null;picks=result.picks;
   const short=Math.max(0,hitCap(p,settings)-(score(p,settings,picks).stats.hit||0));
   lockNotice=locks.length||settings.hitMode==="world"?(short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+meleeHitTarget(p,settings)+"% target.":"Melee hit target reached."+(locks.length?" Locked items preserved.":"")):"";
+  if(result.bounded)lockNotice+=(lockNotice?" ":"")+"Tank set optimized with a bounded search.";
   slot="";activeIndex=null;$("slot").value="";render();
  }catch(err){lockNotice=err.message;render();}
 });
@@ -214,7 +215,7 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=5&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=6&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
