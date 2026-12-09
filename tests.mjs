@@ -1,7 +1,7 @@
-import {createNode,bindGearSlots} from "./ui.mjs";
+import {createNode,bindGearSlots,formatItemStats,weaponSpeed} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -278,4 +278,66 @@ test("gear row delegation filters and deselects even after rows are replaced",()
  click(head,"remove");assert.equal(removed,head);assert.equal(slot,"Head");assert.equal(toggles,4);
  click(head,"space",false);assert.equal(toggles,4);
  click(head);assert.equal(slot,"");assert.equal(activeIndex,null);assert.equal(toggles,5);
+});
+
+test("locked gear stays in its exact slot and counts toward reaching the melee cap",()=>{
+ const head=SEED.find(i=>i.slot==="Head"&&eligibility(i,p,f,future)),chest=SEED.find(i=>i.slot==="Chest"&&eligibility(i,p,f,future));
+ const fixed=p.slots.map(()=>null),j=p.slots.indexOf("Head");
+ const locked={...head,id:995001,name:"Locked helm",stats:{hit:2},priorityRank:0};
+ const better={...head,id:995002,name:"Other helm",stats:{hit:5,ap:1000},priorityRank:0};
+ const hitChest={...chest,id:995003,name:"Hit chest",stats:{hit:3},priorityRank:0},apChest={...chest,id:995004,name:"AP chest",stats:{ap:1000},priorityRank:0};
+ fixed[j]=locked;
+ const result=optimize([better,hitChest,apChest],p,f,future,fixed);
+ assert.equal(result.picks[j],locked);assert.equal(result.picks[p.slots.indexOf("Chest")],hitChest);
+ assert.equal(score(p,f,result.picks).stats.hit,5);
+ assert.ok(Math.abs(result.score-score(p,f,result.picks).score)<1e-7);
+ const unreachable=optimize([apChest],p,f,future,fixed);
+ assert.equal(unreachable.picks[j],locked);assert.equal(score(p,f,unreachable.picks).stats.hit,2);
+});
+test("locked second ring, unique restrictions and manual replacement remain protected",()=>{
+ const template=SEED.find(i=>i.slot==="Finger"&&eligibility(i,p,f,future)),first=p.slots.indexOf("Finger"),second=p.slots.lastIndexOf("Finger");
+ const locked={...template,id:995011,uniqueGroup:"locked-group",name:"Locked second ring",stats:{hit:2}},conflict={...locked,id:995012,name:"Conflicting ring",stats:{hit:5,ap:1000}},other={...template,id:995013,uniqueGroup:"other-group",name:"Other ring",stats:{hit:3}};
+ const fixed=p.slots.map(()=>null);fixed[second]=locked;
+ const result=optimize([locked,conflict,other],p,f,future,fixed);
+ assert.equal(result.picks[second],locked);assert.equal(result.picks[first],other);
+ assert.equal(planEquip(other,p,f,fixed,second,future,[second]).status,"blocked");
+ assert.ok(planEquip(conflict,p,f,fixed,first,future,[second]).reason.includes("locked"));
+ assert.equal(planEquip(other,p,f,fixed,null,future,[second]).index,first);
+ assert.equal(planEquip(other,p,f,fixed,second,future,[]).index,second);
+});
+test("owned locked equipment survives acquisition filters but not incompatible character changes",()=>{
+ const helm=item(12640),j=p.slots.indexOf("Head"),fixed=p.slots.map(()=>null);fixed[j]=helm;
+ const filters={...f,types:[],armor:["Cloth"],requiredStat:"int",quality:4};
+ assert.ok(!eligibility(helm,p,filters,future));assert.ok(lockedItemAllowed(helm,p,filters,future));
+ assert.equal(normalizeEquipped(fixed,p,filters,future,[j])[j],helm);
+ assert.equal(normalizeEquipped(fixed,p,filters,future)[j],null);
+ assert.equal(optimize([],p,filters,future,fixed).picks[j],helm);
+ assert.ok(!lockedItemAllowed({...helm,classes:["Mage"]},p,filters,future));
+});
+test("locked weapon determines weapon skill and keeps the score consistent",()=>{
+ const w=SEED.find(i=>i.slot==="Two-Hand"&&eligibility(i,p,f,future)),h=SEED.find(i=>i.slot==="Head"&&eligibility(i,p,f,future));
+ const weapon={...w,id:995021,weapon:"Sword",stats:{dps:60},priorityRank:0},axe={...w,id:995022,weapon:"Axe",stats:{dps:200},priorityRank:0};
+ const swordSkill={...h,id:995023,stats:{"skill:Sword":3,hit:5},priorityRank:0},axeSkill={...h,id:995024,stats:{"skill:Axe":20,hit:5},priorityRank:0};
+ const fixed=p.slots.map(()=>null);fixed[p.slots.indexOf("Two-Hand")]=weapon;
+ const result=optimize([axe,swordSkill,axeSkill],p,f,future,fixed);
+ assert.equal(result.picks[p.slots.indexOf("Two-Hand")],weapon);
+ assert.equal(result.picks[p.slots.indexOf("Head")],swordSkill);
+ assert.ok(Math.abs(result.score-score(p,f,result.picks).score)<1e-7);
+});
+test("gear padlock clicks do not select or remove slots",()=>{
+ let listener,selected=0,removed=0,locked=-1;
+ const row={getAttribute:()=> "2"},gear={contains:r=>r===row,addEventListener:(_,fn)=>listener=fn};
+ bindGearSlots(gear,()=>selected++,()=>removed++,j=>locked=j);
+ const target={closest:s=>s==="[data-gear-slot]"?row:s==="[data-slot-lock]"?target:null};
+ listener({target,preventDefault(){},stopPropagation(){}});
+ assert.equal(locked,2);assert.equal(selected,0);assert.equal(removed,0);
+});
+test("weapon DPS displays without a plus sign and speed comes from actual item data",()=>{
+ const names={dps:"Weapon DPS",str:"Strength",hit:"Hit %"};
+ const w={stats:{dps:65.5,str:10,hit:1},speed:3.8,tooltip:"Speed 3.70"};
+ assert.equal(formatItemStats(w,names),"65.5 Weapon DPS · +10 Strength · 1% Hit · 3.80 Weapon speed");
+ assert.equal(formatItemStats(w,names,String,true),"65.5 Weapon DPS · 3.80 Weapon speed");
+ assert.equal(weaponSpeed({tooltip:"Speed 3.60"}),3.6);
+ assert.equal(weaponSpeed({tooltip:"No weapon speed"}),0);
+ assert.equal(formatItemStats({stats:{str:10}},names),"+10 Strength");
 });

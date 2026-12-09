@@ -1,5 +1,5 @@
-import {createNode as node,bindGearSlots} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters} from "./engine.mjs";
+import {createNode as node,bindGearSlots,formatItemStats} from "./ui.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
@@ -8,7 +8,7 @@ const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Serg
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
-let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null;
+let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 function profile(){return PROFILES[settings.profile]}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
 function load(){
@@ -16,13 +16,23 @@ function load(){
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
- pendingIds=Array.isArray(saved.picks)?saved.picks.slice():null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
+ pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
+ locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
 }
-function save(){if(pendingIds)return;try{localStorage.setItem("gm-build-v1",JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}))}catch{}}
+function buildData(){return {settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks]};}
+function save(){try{localStorage.setItem("gm-build-v1",JSON.stringify(buildData()))}catch{}}
+function unresolvedLocks(){return !!pendingIds&&locks.some(j=>!picks[j]);}
+function isLocked(j){return locks.includes(j);}
+function fixedItems(){return picks.map((i,j)=>isLocked(j)?i:null);}
 function eligible(i){return eligibility(i,profile(),settings)}
 function normalizePicks(){
  const byId=new Map(catalog.map(i=>[i.id,i]));
- picks=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings);
+ const next=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings,Date.now(),locks);
+ if(!pendingIds){
+  const lost=locks.filter(j=>!next[j]);
+  if(lost.length){lockNotice="Removed "+lost.length+" locked item(s) no longer valid in the current catalog or character.";locks=locks.filter(j=>next[j]);}
+ }
+ picks=next;
 }
 function renderCharacter(){
  const choices=characterChoices(settings);
@@ -38,8 +48,11 @@ function renderCharacter(){
 function applyCharacter(field,value){
  const next=selectCharacter(settings,field,value);
  if(!next||next.profile===settings.profile&&next.race===settings.race)return;
+ if(locks.length&&(unresolvedLocks()||next.profile!==settings.profile||locks.some(j=>!lockedItemAllowed(picks[j],PROFILES[next.profile],{...settings,...next})))){
+  lockNotice="Unlock incompatible or unresolved items before changing character.";render();return;
+ }
  if(next.profile!==settings.profile){
-  settings={...defaults(PROFILES[next.profile]),...next};pendingIds=null;picks=[];slot="";activeIndex=null;
+  settings={...defaults(PROFILES[next.profile]),...next};pendingIds=null;picks=[];locks=[];lockNotice="";slot="";activeIndex=null;
   configure();changed();refresh(true);
  }else{
   settings.race=next.race;renderCharacter();changed();
@@ -67,9 +80,7 @@ function raidControls(){
   return node("div",{},[node("label",{class:"check"},[input,document.createTextNode(raid)]),node("div",{class:"lock",text:unlocked?"Unlocked · only known eligible loot":"Scheduled unlock: "+new Date(date).toLocaleString()})]);
  }));
 }
-function details(i){
- return Object.entries(i.stats).filter(([k,v])=>v!==0).map(([k,v])=>(["hit","exp","crit","haste"].includes(k)?fmt(v)+"% "+statNames[k].replace(" %",""):"+"+fmt(v)+" "+(statNames[k]||k))).join(" · ")||"Special effect (unscored)";
-}
+function details(i){return formatItemStats(i,statNames,fmt);}
 function showTip(e,i){
  const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{text:i.tooltip.replace(i.name,"").trim()}),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
  const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
@@ -94,17 +105,22 @@ function render(){
  $("summary").replaceChildren(metric("Weighted score",fmt(s.score),"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),metric("Total melee hit",fmt(hit+bonusHit(p,settings))+"%",fmt(hit)+"% gear + "+fmt(bonusHit(p,settings))+"% other · "+fmt(Math.max(0,need-hit))+"% short",Math.min(100,(hit+bonusHit(p,settings))/p.meleeHit*100)),metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100));
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
-  const selected=activeIndex===index;
+  const selected=activeIndex===index,locked=isLocked(index);
   const browseLabel=selected?"Show all slots":"Browse "+label;
   const actions=[node("button",{type:"button",class:"slot-toggle",text:selected?"✓":"›","aria-pressed":selected,"aria-label":browseLabel,title:browseLabel})];
-  if(i)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
-  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("span",{class:"slot-prompt",text:selected?"Click again to show all":"Choose item"})]),node("div",{class:"slot-actions"},actions)]);
+  if(i||locked){
+   const lockLabel=(locked?"Unlock ":"Lock ")+label;
+   actions.push(node("button",{type:"button",class:"slot-lock"+(locked?" is-locked":""),text:locked?"🔒":"🔓","data-slot-lock":"","aria-pressed":locked,"aria-label":lockLabel,title:locked?"Unlock "+label+" to allow changes":"Lock "+label+" — keep this item during Auto-fill"}));
+  }
+  if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
+  const weaponDetails=i?.weapon&&formatItemStats(i,statNames,fmt,true);
+  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":"")+(locked?" locked-slot":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:locked?"Waiting for saved item":selected?"Click again to show all":"Choose item"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }));
  $("slot").value=slot;
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
  const matches=candidates.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
- function candidate(i){return planEquip(i,p,settings,picks,activeIndex);}
+ function candidate(i){return unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,activeIndex,Date.now(),locks);}
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,slot,sort));
@@ -113,12 +129,16 @@ function render(){
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?"Named source in the data; exact acquisition requirements are not confirmed.":reason;
-  const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{const plan=planEquip(i,profile(),settings,picks,activeIndex);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
+  const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,activeIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
   return node("div",{class:"itemrow","data-item-slot":i.slot},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
- $("refresh").disabled=refreshing;save();
+ $("refresh").disabled=refreshing;
+ $("autofill").disabled=unresolvedLocks();$("clear").disabled=unresolvedLocks();
+ $("unlock-all").disabled=locks.length===0;
+ $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Auto-fill.");
+ save();
 }
 function changed(){visibleLimit=100;hideTip();render()}
 function setSlotFilter(next){
@@ -127,7 +147,12 @@ function setSlotFilter(next){
 }
 load();configure();normalizePicks();
 bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activeIndex,index)),index=>{
- pendingIds=null;picks[index]=null;hideTip();render();
+ if(isLocked(index)||unresolvedLocks())return;
+ pendingIds=null;picks[index]=null;lockNotice="";hideTip();render();
+},index=>{
+ if(isLocked(index))locks=locks.filter(j=>j!==index);
+ else if(picks[index])locks=[...locks,index];
+ lockNotice="";hideTip();render();
 });
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
 for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
@@ -135,9 +160,19 @@ for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{se
 $("slot").addEventListener("change",()=>setSlotFilter({slot:$("slot").value,activeIndex:null}));
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});
 $("reset").addEventListener("click",()=>{settings=resetGearFilters(settings);slot="";activeIndex=null;search="";$("query").value="";configure();render()});
-$("clear").addEventListener("click",()=>{pendingIds=null;picks=[];render()});
-$("autofill").addEventListener("click",()=>{pendingIds=null;picks=optimize(catalog,profile(),settings).picks;slot="";activeIndex=null;$("slot").value="";render()});
-$("share").addEventListener("click",async()=>{let url=new URL(location.href);url.hash=encodeURIComponent(JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}));try{await navigator.clipboard.writeText(url.href);$("share").textContent="Link copied!";setTimeout(()=>$("share").textContent="Copy build link",1800)}catch{location.hash=url.hash;prompt("Copy this build link",url.href)}});
+$("unlock-all").addEventListener("click",()=>{locks=[];lockNotice="All slots unlocked.";render()});
+$("clear").addEventListener("click",()=>{if(unresolvedLocks())return;pendingIds=null;picks=fixedItems();lockNotice=locks.length?"Cleared unlocked slots.":"";render()});
+$("autofill").addEventListener("click",()=>{
+ if(unresolvedLocks())return;
+ try{
+  const p=profile(),result=optimize(catalog,p,settings,Date.now(),fixedItems());
+  pendingIds=null;picks=result.picks;
+  const short=Math.max(0,hitCap(p,settings)-(score(p,settings,picks).stats.hit||0));
+  lockNotice=locks.length?(short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+p.meleeHit+"% cap with these locks and filters.":"Melee hit cap reached; locked items preserved."):"";
+  slot="";activeIndex=null;$("slot").value="";render();
+ }catch(err){lockNotice=err.message;render();}
+});
+$("share").addEventListener("click",async()=>{let url=new URL(location.href);url.hash=encodeURIComponent(JSON.stringify(buildData()));try{await navigator.clipboard.writeText(url.href);$("share").textContent="Link copied!";setTimeout(()=>$("share").textContent="Copy build link",1800)}catch{location.hash=url.hash;prompt("Copy this build link",url.href)}});
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{

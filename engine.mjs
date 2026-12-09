@@ -161,34 +161,43 @@ export function score(p,f,items){
 // dynamic programming. For the same state only the best additive score can win.
 // Repeatable non-unique drops can occupy both matching slots. A quest-only
 // reward is treated as one copy unless a separate repeatable route is known.
+// Acquisition filters constrain new gear, not already-owned locked equipment.
+function ownedFilters(p,f){
+ return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...p.armor],quality:2,requiredStat:""};
+}
+export function lockedItemAllowed(item,p,f,now=Date.now()){
+ return eligibility(item,p,ownedFilters(p,f),now);
+}
 export function equipmentGroup(item,p,f,now=Date.now()){
  if(!item)return null;
  if(item.uniqueGroup)return item.uniqueGroup;
  if(/\bUnique(?:-Equipped)?\b(?=\s|:|$)/i.test((item.tooltip||"").split("\n").slice(1).join("\n")))return String(item.id);
  const routes=item.routes||[];
- if(routes.length&&!routes.some(r=>r.type!=="Quest"&&eligibility({...item,routes:[r]},p,f,now)))return String(item.id);
+ if(routes.length&&!routes.some(r=>r.type!=="Quest"&&lockedItemAllowed({...item,routes:[r]},p,f,now)))return String(item.id);
  return null;
 }
-export function normalizeEquipped(items,p,f,now=Date.now()){
- const groups=new Set();
- return p.slots.map((slot,j)=>{
-  const i=items[j];
-  if(!i||i.slot!==slot||!eligibility(i,p,f,now))return null;
+export function normalizeEquipped(items,p,f,now=Date.now(),lockedIndices=[]){
+ const groups=new Set(),locks=new Set(lockedIndices),result=p.slots.map(()=>null);
+ const indices=p.slots.map((_,j)=>j).sort((a,b)=>Number(locks.has(b))-Number(locks.has(a)));
+ for(const j of indices){
+  const i=items[j],allowed=locks.has(j)?lockedItemAllowed:eligibility;
+  if(!i||i.slot!==p.slots[j]||!allowed(i,p,f,now))continue;
   const g=equipmentGroup(i,p,f,now);
-  if(g&&groups.has(g))return null;
+  if(g&&groups.has(g))continue;
   if(g)groups.add(g);
-  return i;
- });
+  result[j]=i;
+ }
+ return result;
 }
 // Toggle the exact equipment position, not just its slot type (rings/trinkets have two).
 export function toggleSlotSelection(p,activeIndex,index){
  if(!Number.isInteger(index)||index<0||index>=p.slots.length||activeIndex===index)return {slot:"",activeIndex:null};
  return {slot:p.slots[index],activeIndex:index};
 }
-export function planEquip(item,p,f,items,activeIndex=null,now=Date.now()){
+export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedIndices=[]){
  const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
  if(!eligibility(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
- const current=p.slots.map((_,j)=>items[j]||null);
+ const locks=new Set(lockedIndices),current=p.slots.map((_,j)=>items[j]||null);
  const indices=p.slots.map((slot,j)=>slot===item.slot?j:-1).filter(j=>j>=0);
  if(!indices.length)return fail("No compatible equipment slot.");
  const group=equipmentGroup(item,p,f,now),copies=current.filter(i=>i?.id===item.id).length;
@@ -199,7 +208,11 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now()){
  const before=score(p,f,current).score;
  for(const j of explicit?[activeIndex]:indices){
   if(current[j]?.id===item.id)continue;
+  if(locks.has(j)){blockedReason="This slot is locked. Unlock it to replace its item.";continue;}
   const conflicts=group?current.map((i,k)=>k!==j&&i&&equipmentGroup(i,p,f,now)===group?k:-1).filter(k=>k>=0):[];
+  if(conflicts.some(k=>locks.has(k))){
+   blockedReason="Unique-equipped conflict with a locked item. Unlock the conflicting slot first.";continue;
+  }
   if(conflicts.some(k=>p.slots[k]!==p.slots[j])){
    blockedReason="Unique-equipped conflict with "+conflicts.map(k=>current[k].name).join(", ")+". Remove the conflicting item first.";
    continue;
@@ -208,7 +221,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now()){
   const next=current.slice(),old=next[j],other=conflicts[0];
   if(other!==undefined)next[other]=old||null; // swap within the two matching slots
   next[j]=item;
-  const valid=normalizeEquipped(next,p,f,now);
+  const valid=normalizeEquipped(next,p,f,now,lockedIndices);
   if(valid.some((i,k)=>i!==next[k])){blockedReason="The resulting set would violate an equipment restriction.";continue;}
   const value=score(p,f,next).score-before;
   const status=other!==undefined?(current[other].id===item.id?"move":"replace"):copies&&!group?"duplicate":"equip";
@@ -217,34 +230,43 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now()){
  }
  return best||fail(blockedReason||"No compatible slot is available.");
 }
-export function optimize(items,p,f,now=Date.now()){
- const pool=items.filter(i=>eligibility(i,p,f,now));
+export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
+ const fixed=p.slots.map((_,j)=>fixedItems[j]||null),lockedIndices=fixed.flatMap((i,j)=>i?[j]:[]);
+ const normalized=normalizeEquipped(fixed,p,f,now,lockedIndices);
+ if(fixed.some((i,j)=>i!==normalized[j]))throw Error("A locked item no longer meets equipment restrictions.");
+ const lockedGroups=new Set(fixed.filter(Boolean).map(i=>equipmentGroup(i,p,f,now)).filter(Boolean));
+ const pool=items.filter(i=>eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
  const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100),E=Math.round(expCap(p,f)*100);
- const allSlots=[...new Set(p.slots)],groupSlots=new Map();
- const groupsById=new Map(pool.map(i=>[i.id,equipmentGroup(i,p,f,now)]));
+ const allSlots=[...new Set(p.slots)],groupSlots=new Map(),allItems=[...pool,...fixed.filter(Boolean)];
+ const slotIndices=slot=>p.slots.flatMap((s,j)=>s===slot?[j]:[]);
+ const orderedIndices=allSlots.flatMap(slotIndices);
+ const groupsById=new Map(allItems.map(i=>[i.id,equipmentGroup(i,p,f,now)]));
  const groupOf=i=>groupsById.get(i.id);
- for(const i of pool){const g=groupOf(i);if(g){if(!groupSlots.has(g))groupSlots.set(g,new Set());groupSlots.get(g).add(i.slot);}}
+ for(const i of allItems){const g=groupOf(i);if(g){if(!groupSlots.has(g))groupSlots.set(g,new Set());groupSlots.get(g).add(i.slot);}}
  const cross=i=>{const g=groupOf(i);return g&&groupSlots.get(g)?.size>1?g:null;};
- const weaponTypes=[...new Set(pool.filter(i=>i.slot==="Two-Hand").map(i=>i.weapon))];
- const guideEnabled=rankingPreferenceEnabled(pool,p,f,now),bonuses=p.setBonuses||[];
+ const fixedWeapon=fixed.find(i=>i?.slot==="Two-Hand");
+ const weaponTypes=fixedWeapon?[fixedWeapon.weapon]:[...new Set(pool.filter(i=>i.slot==="Two-Hand").map(i=>i.weapon))];
+ const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=p.setBonuses||[];
  const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.priority>b.priority));
  let overall=null;
  for(const weapon of weaponTypes.length?[...weaponTypes]:[null]){
   let states=new Map([["start",{h:0,e:0,b:0,groups:[],picks:[],filled:0,priority:0,guide:0,sets:bonuses.map(()=>0)}]]);
   for(const slot of allSlots){
-   const count=p.slots.filter(s=>s===slot).length,list=pool.filter(i=>i.slot===slot&&(slot!=="Two-Hand"||!weapon||i.weapon===weapon));
+   const fixedGroup=slotIndices(slot).map(j=>fixed[j]),count=fixedGroup.filter(i=>!i).length,list=pool.filter(i=>i.slot===slot&&(slot!=="Two-Hand"||!weapon||i.weapon===weapon));
+   if(slot==="Two-Hand"&&fixedGroup.some(i=>i&&i.weapon!==weapon)){states.clear();break;}
    const opts=new Map();
-   function add(group){
-    const chosen=group.filter(Boolean),groups=chosen.map(cross).filter(Boolean).sort();
-    if(new Set(groups).size!==groups.length)return;
+   function add(open){
+    let k=0;const group=fixedGroup.map(i=>i||open[k++]||null);
+    const chosen=group.filter(Boolean),allGroups=chosen.map(groupOf).filter(Boolean),groups=chosen.map(cross).filter(Boolean).sort();
+    if(new Set(allGroups).size!==allGroups.length)return;
     const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
     const b=chosen.reduce((a,i)=>a+base(p,i,weapon),0),filled=chosen.length,priority=chosen.reduce((a,i)=>a+rankingTieRank(i,f),0);
     const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
     const key=[h,e,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,b,filled,priority,groups,picks:group,sets,guide};
     if(prefer(op,old))opts.set(key,op);
    }
-   if(slot!=="Two-Hand"||!weapon)add(Array(count).fill(null));
-   for(let a=0;a<list.length;a++){
+   if(count===0||slot!=="Two-Hand"||!weapon)add(Array(count).fill(null));
+   if(count>0)for(let a=0;a<list.length;a++){
     add([list[a],...Array(count-1).fill(null)]);
     if(count===2)for(let b=a;b<list.length;b++)if(!groupOf(list[a])||groupOf(list[a])!==groupOf(list[b]))add([list[a],list[b]]);
    }
@@ -259,8 +281,16 @@ export function optimize(items,p,f,now=Date.now()){
   }
   for(const st of states.values()){
    const value=st.b+hitValue(p,f,st.h/100)+p.expertiseWeight*st.e/100+bonuses.reduce((a,b,j)=>a+(st.sets[j]>=b.pieces?base(p,{stats:b.stats},weapon):0),0);
-   if(!overall||prefer({...st,b:value},{...overall,b:overall.score}))overall={picks:st.picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide};
+   // With locks, meet the melee hit target whenever feasible; if it cannot be
+   // reached, minimize the shortfall before comparing the existing ranking objective.
+   const hitTarget=Math.min(st.h,Math.round(hitCap(p,f)*100));
+   const betterHit=lockedIndices.length&&overall&&hitTarget>overall.hitTarget;
+   const sameHit=!lockedIndices.length||!overall||hitTarget===overall.hitTarget;
+   if(!overall||betterHit||sameHit&&prefer({...st,b:value},{...overall,b:overall.score})){
+    const picks=p.slots.map(()=>null);orderedIndices.forEach((j,k)=>picks[j]=st.picks[k]);
+    overall={picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide,hitTarget};
+   }
   }
  }
- return overall||{picks:p.slots.map(()=>null),score:0};
+ return overall||{picks:fixed,score:score(p,f,fixed).score};
 }
