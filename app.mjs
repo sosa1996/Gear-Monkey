@@ -1,13 +1,13 @@
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse} from "./engine.mjs";
 import {SEED,REVIEWED_AT} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
-const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit"};
+const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 const node=(tag,props={},children=[])=>{let e=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==="text")e.textContent=v;else if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==null&&v!==undefined)e.setAttribute(k,String(v));}for(const child of children)e.append(child);return e};
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
-let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score";
+let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null;
 function profile(){return PROFILES[settings.profile]}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
 function load(){
@@ -15,9 +15,9 @@ function load(){
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
- picks=Array.isArray(saved.picks)?saved.picks.map(id=>catalog.find(i=>i.id===id)||null):[];
+ pendingIds=Array.isArray(saved.picks)?saved.picks.slice():null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
 }
-function save(){try{localStorage.setItem("gm-build-v1",JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}))}catch{}}
+function save(){if(pendingIds)return;try{localStorage.setItem("gm-build-v1",JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}))}catch{}}
 function eligible(i){return eligibility(i,profile(),settings)}
 function normalizePicks(){
  let groups=new Set(),ids=new Set();picks=profile().slots.map((s,index)=>{let i=catalog.find(x=>x.id===picks[index]?.id);if(!i||i.slot!==s||!eligible(i)||ids.has(i.id)||i.uniqueGroup&&groups.has(i.uniqueGroup))return null;ids.add(i.id);if(i.uniqueGroup)groups.add(i.uniqueGroup);return i});
@@ -33,20 +33,20 @@ function configure(){
  checks("types",TYPES,"types");checks("armor",p.armor,"armor");
  options($("requiredStat"),[["","Any stat"],...Object.entries(statNames)]);$("requiredStat").value=settings.requiredStat;
  options($("slot"),[["","All slots"],...[...new Set(p.slots)].map(x=>[x,x])]);$("slot").value=slot;
- $("weights").replaceChildren(...Object.entries({...p.weights,hit:p.hitWeight,exp:p.expertiseWeight}).flatMap(([k,v])=>[node("span",{text:statNames[k]||k}),node("b",{text:fmt(v)})]));
+ $("weights").replaceChildren(...Object.entries({...p.weights,hit:p.hitWeight,exp:p.expertiseWeight,weaponSkill:p.weaponSkillWeight,overcapHit:p.overcapHitWeight}).flatMap(([k,v])=>[node("span",{text:statNames[k]||k}),node("b",{text:fmt(v)})]));
 }
 function raidControls(){
  $("raids").replaceChildren(...Object.entries(RAIDS).map(([raid,date])=>{
   const unlocked=Date.now()>=Date.parse(date),input=node("input",{type:"checkbox"});input.checked=settings.raids.includes(raid);input.disabled=!settings.raidsEnabled;
   input.addEventListener("change",()=>{settings.raids=input.checked?[...new Set([...settings.raids,raid])]:settings.raids.filter(r=>r!==raid);changed()});
-  return node("div",{},[node("label",{class:"check"},[input,document.createTextNode(raid)]),node("div",{class:"lock",text:unlocked?"Scheduled unlock passed · awaiting reviewed loot":"Scheduled unlock: "+new Date(date).toLocaleString()})]);
+  return node("div",{},[node("label",{class:"check"},[input,document.createTextNode(raid)]),node("div",{class:"lock",text:unlocked?"Unlocked · only known eligible loot":"Scheduled unlock: "+new Date(date).toLocaleString()})]);
  }));
 }
 function details(i){
  return Object.entries(i.stats).filter(([k,v])=>v!==0).map(([k,v])=>(["hit","exp","crit","haste"].includes(k)?fmt(v)+"% "+statNames[k].replace(" %",""):"+"+fmt(v)+" "+(statNames[k]||k))).join(" · ")||"Special effect (unscored)";
 }
 function showTip(e,i){
- const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{text:i.tooltip.replace(i.name,"").trim()}),node("div",{class:"extra",text:i.routes.map(r=>r.label).join("\n")}));t.style.display="block";
+ const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{text:i.tooltip.replace(i.name,"").trim()}),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
  const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
  t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";
 }
@@ -66,13 +66,15 @@ function render(){
  $("rankVal").textContent="Rank "+settings.rank+" · "+(p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank];
  $("repVal").textContent=REPS[settings.rep];raidControls();
  const metric=(label,value,sub,bar)=>node("div",{class:"metric"},[node("small",{text:label}),node("strong",{text:value}),node("small",{text:sub}),...(bar===undefined?[]:[node("div",{class:"meter"},[node("i",{style:"width:"+Math.min(100,bar)+"%"})])])]);
- $("summary").replaceChildren(metric("Weighted score",fmt(s.score),"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),metric("Gear hit",fmt(hit)+"%",fmt(need)+"% required · "+fmt(Math.max(0,need-hit))+"% short",need?hit/need*100:100),metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100));
+ $("summary").replaceChildren(metric("Weighted score",fmt(s.score),"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),metric("Total melee hit",fmt(hit+bonusHit(p,settings))+"%",fmt(hit)+"% gear + "+fmt(bonusHit(p,settings))+"% other · "+fmt(Math.max(0,need-hit))+"% short",Math.min(100,(hit+bonusHit(p,settings))/p.meleeHit*100)),metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100));
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const browse=()=>{slot=name;activeIndex=index;$("slot").value=slot;render()};
   return node("div",{class:"slot"+(!i?" empty":"")+(activeIndex===index?" active":""),onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:"Choose item",onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();picks[index]=null;render()}}):node("button",{text:"›","aria-label":"Browse "+label,onClick:browse})]);
  }));
- const pool=catalog.filter(eligible),matches=pool.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+details(i)).toLowerCase().includes(search)));
+ const pool=catalog.filter(eligible);
+ const candidates=research?catalog.filter(i=>!i.approved&&canBrowse(i,p,settings)&&!i.raidHints&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
+ const matches=candidates.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
  function candidate(i){
    const inds=p.slots.map((x,j)=>x===i.slot?j:-1).filter(j=>j>=0);
    if(picks.some(x=>x?.id===i.id))return {value:0,index:-1};
@@ -82,27 +84,27 @@ function render(){
     let test=picks.slice();test[j]=i;const v=score(p,settings,test).score-s.score;if(v>best.value)best={value:v,index:j};
    }return best;
  }
- const evaluated=matches.map(i=>({i,...candidate(i)}));evaluated.sort((a,b)=>sort==="name"?a.i.name.localeCompare(b.i.name):sort==="score"?b.value-a.value:(b.i.stats[sort]||0)-(a.i.stats[sort]||0)||b.value-a.value);
- $("count").textContent=matches.length+" / "+pool.length+" eligible";
- $("results").replaceChildren(...(evaluated.length?evaluated.map(({i,value,index})=>{
-  const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":"Equip",onClick:()=>{if(index>=0&&eligible(i)){picks[index]=i;render()}}});b.disabled=equipped||index<0;
-  const source=node("div",{class:"source",text:sourceText(i)+" "});const evidence=i.evidence?.[0];if(evidence)source.append(node("a",{href:evidence,target:"_blank",rel:"noopener noreferrer",text:"Evidence ↗"}));
-  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)})]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
- }):[node("div",{class:"blank",text:"No reviewed items match these filters. Try widening your source, faction, quality or reputation limits."})]));
- $("status").textContent=status+" · "+catalog.length+" reviewed items";
+ const evaluated=matches.map(i=>({i,...candidate(i)}));const guideOrder=(a,b)=>(b.i.expertRank||0)-(a.i.expertRank||0);evaluated.sort((a,b)=>sort==="name"?a.i.name.localeCompare(b.i.name):sort==="expert"?guideOrder(a,b)||b.value-a.value:sort==="score"?b.value-a.value||guideOrder(a,b)||((b.i.slot==="Two-Hand"&&a.i.slot==="Two-Hand")?b.i.speed-a.i.speed:0): (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||b.value-a.value);
+ $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
+ $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index})=>{
+  const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":research?"Unverified":"Equip",onClick:()=>{if(index>=0&&eligible(i)){picks[index]=i;render()}}});b.disabled=research||equipped||index<0;
+  const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});const evidence=i.evidence?.[0];if(evidence)source.append(node("a",{href:evidence,target:"_blank",rel:"noopener noreferrer",text:"Evidence ↗"}));
+  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(i.expertLabel?[node("div",{class:"source",text:"Guide: "+i.expertLabel+(i.expertNote?" · special effects may change ranking":"")})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
+ }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
+ $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;save();
 }
-function changed(){hideTip();render()}
+function changed(){visibleLimit=100;hideTip();render()}
 load();configure();normalizePicks();
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
 for(const k of ["front","avoidT05","raidsEnabled"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["race","quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("profile").addEventListener("change",()=>{settings=defaults(PROFILES[$("profile").value]);settings.profile=$("profile").value;picks=[];slot="";activeIndex=null;configure();render()});
-$("slot").addEventListener("change",()=>{slot=$("slot").value;activeIndex=null;render()});
-$("sort").addEventListener("change",()=>{sort=$("sort").value;render()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();render()});
+$("slot").addEventListener("change",()=>{slot=$("slot").value;activeIndex=null;changed()});
+$("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});
 $("reset").addEventListener("click",()=>{settings=defaults();slot="";activeIndex=null;search="";$("query").value="";configure();render()});
-$("clear").addEventListener("click",()=>{picks=[];render()});
-$("autofill").addEventListener("click",()=>{picks=optimize(catalog,profile(),settings).picks;slot="";activeIndex=null;$("slot").value="";render()});
+$("clear").addEventListener("click",()=>{pendingIds=null;picks=[];render()});
+$("autofill").addEventListener("click",()=>{pendingIds=null;picks=optimize(catalog,profile(),settings).picks;slot="";activeIndex=null;$("slot").value="";render()});
 $("share").addEventListener("click",async()=>{let url=new URL(location.href);url.hash=encodeURIComponent(JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}));try{await navigator.clipboard.writeText(url.href);$("share").textContent="Link copied!";setTimeout(()=>$("share").textContent="Copy build link",1800)}catch{location.hash=url.hash;prompt("Copy this build link",url.href)}});
 async function refresh(manual=false){
  if(refreshing)return;refreshing=true;status="Checking Forever data…";render();
@@ -111,12 +113,14 @@ async function refresh(manual=false){
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
-  const approved=new Set(SEED.map(i=>i.id));
-  catalog=data.items.filter(i=>approved.has(i.id)&&i.version==="Forever"&&i.approved===true);
-  if(!catalog.length)throw new Error("No approved items");
+  const next=data.items.filter(i=>i.version==="Forever"&&Array.isArray(i.routes)&&i.stats);
+  if(!next.length)throw new Error("Empty gear database");catalog=next;
+  if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
   status="Checked "+new Date(data.checkedAt).toLocaleString()+" · source snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
- }catch(err){status="Refresh unavailable · using reviewed snapshot "+REVIEWED_AT;catalog=SEED.slice();}
+ }catch(err){status="Refresh unavailable · retaining "+(catalog.length>SEED.length?"last loaded catalog":"offline seed only ("+REVIEWED_AT+")");}
  finally{refreshing=false;render()}
 }
+$("research").addEventListener("change",()=>{research=$("research").checked;changed()});
+$("more").addEventListener("click",()=>{visibleLimit+=100;render()});
 $("refresh").addEventListener("click",()=>refresh(true));
 render();refresh();setInterval(()=>refresh(),6*60*60*1000);
