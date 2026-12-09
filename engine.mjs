@@ -9,7 +9,7 @@ export const REPS = ["No reputation grind","Neutral","Friendly","Honored","Rever
 export const PROFILES = {
   "paladin-ret": {
     className:"Paladin", name:"Retribution", level:60, classIcon:"classicon_paladin", specIcon:"spell_holy_auraoflight",
-    races:{Human:{faction:"Alliance",hit:0,icon:"achievement_character_human_male"},Dwarf:{faction:"Alliance",hit:1,icon:"achievement_character_dwarf_male"},Undead:{faction:"Horde",hit:0,icon:"achievement_character_undead_male"}},
+    races:{Human:{faction:"Alliance",hit:0,baseAgility:65,icon:"achievement_character_human_male"},Dwarf:{faction:"Alliance",hit:1,baseAgility:61,icon:"achievement_character_dwarf_male"},Undead:{faction:"Horde",hit:0,baseAgility:63,icon:"achievement_character_undead_male"}},
     armor:["Cloth","Leather","Mail","Plate"],
     slots:["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Two-Hand","Relic"],
     weapons:["Axe","Mace","Sword","Polearm"], talent:{name:"Precision",max:3,hitPerPoint:1},
@@ -39,7 +39,9 @@ PROFILES["paladin-prot"]={
  slots:PROFILES["paladin-ret"].slots.flatMap(s=>s==="Two-Hand"?["Main Hand","Off Hand"]:[s]),
  weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield"],tankPresets:protPresets,
  source:"https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
- scoreUnit:"SP eq.",baseDefense:300,defenseCap:440,defaultBonusDefense:20,dodgePerAgility:1/20,
+ scoreUnit:"SP eq.",baseDefense:300,defenseCap:440,defaultBonusDefense:20,
+ // Same-level melee and level-60 Paladin baselines: https://github.com/wowsims/forever/blob/master/sim/core/base_stats.go
+ baseAvoidance:{dodge:.7,parry:5,miss:5,block:5},dodgePerAgility:.0506,
  weights:{},hitWeight:21,overcapHitWeight:9,expertiseWeight:15,overcapExpWeight:7.5,weaponSkillWeight:4,
  setBonuses:[{key:"soulforge",pieces:3,stats:{mp5:8}},{key:"soulforge",pieces:6,stats:{sp:23}},
  {key:"deathbone",pieces:2,stats:{def:3}},{key:"deathbone",pieces:5,stats:{exp:2}}]
@@ -167,12 +169,15 @@ export function eligibility(item,p,f,now=Date.now()){
 }
 const n=(stats,k)=>Number(stats?.[k])||0;
 export function canBlock(p){return p.offhandWeapons?.includes("Shield")??false;}
-export function avoidanceBreakdown(p,f,stats){
+export function avoidanceBreakdown(p,f,stats,shieldEquipped=false){
  // Defense above base contributes 0.04 percentage points to each outcome.
- const miss=(defenseTotal(p,f,stats)-(p.baseDefense||0))*.04;
- const dodge=n(stats,"dodge")+n(stats,"agi")*(p.dodgePerAgility||0)+miss;
- const parry=n(stats,"parry")+miss;
- const block=canBlock(p)?n(stats,"block")+miss:0;
+ const defenseBonus=(defenseTotal(p,f,stats)-(p.baseDefense||0))*.04;
+ const base=p.baseAvoidance||{};
+ const agility=(p.races[f.race]?.baseAgility||0)+n(stats,"agi");
+ const dodge=n(base,"dodge")+n(stats,"dodge")+agility*(p.dodgePerAgility||0)+defenseBonus;
+ const parry=n(base,"parry")+n(stats,"parry")+defenseBonus;
+ const miss=n(base,"miss")+defenseBonus;
+ const block=canBlock(p)&&shieldEquipped?n(base,"block")+n(stats,"block")+defenseBonus:0;
  const total=dodge+parry+miss+(f.excludeBlockFromAvoidance?0:block);
  return {total,dodge,parry,miss,block,blockValue:n(stats,"blockValue")};
 }

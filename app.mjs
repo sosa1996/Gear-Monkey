@@ -146,9 +146,10 @@ function render(){
  const tankMetrics=[];
  if(p.role==="tank"){
   const canCountBlock=canBlock(p);
-  const includeBlock=canCountBlock&&!settings.excludeBlockFromAvoidance;
-  const breakdown=avoidanceBreakdown(p,settings,s.stats);
-  const avoidance=metric("Avoidance",fmt(breakdown.total)+"%","Bonus dodge + parry + miss"+(includeBlock?" + block":""));
+  const showBlock=canCountBlock&&!settings.excludeBlockFromAvoidance;
+  const shieldEquipped=picks.some(item=>item?.weapon==="Shield");
+  const breakdown=avoidanceBreakdown(p,settings,s.stats,shieldEquipped);
+  const avoidance=metric("Avoidance",fmt(breakdown.total)+"%","Passive melee vs. level "+p.level);
   avoidance.classList.add("avoidance-metric");
   avoidance.tabIndex=0;
   avoidance.setAttribute("aria-describedby","avoidance-breakdown");
@@ -157,7 +158,7 @@ function render(){
    ["Parry",fmt(breakdown.parry)+"%"],
    ["Miss",fmt(breakdown.miss)+"%"]
   ];
-  if(canCountBlock)lines.push([includeBlock?"Block":"Block (excluded)",fmt(breakdown.block)+"%"],["Gear block value",fmt(breakdown.blockValue)]);
+  if(showBlock)lines.push([shieldEquipped?"Block":"Block (no shield)",fmt(breakdown.block)+"%"],["Gear block value",fmt(breakdown.blockValue)]);
   avoidance.append(node("dl",{class:"raw-help avoidance-help",id:"avoidance-breakdown",role:"tooltip"},lines.flatMap(([label,value])=>[
    node("dt",{text:label}),node("dd",{text:value})
   ])));

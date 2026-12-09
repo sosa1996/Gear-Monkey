@@ -422,20 +422,25 @@ test("Protection has a distinct guide-based tank profile and balanced default",(
  assert.equal(expertiseValue(prot,s,6.5),97.5);assert.equal(expertiseValue(prot,s,14),153.75);assert.equal(expertiseValue(prot,s,20),153.75);
  assert.equal(resetGearFilters({...s,tankPreset:"defensive",customWeights:{sta:5}}).tankPreset,"defensive");
 });
-test("tank avoidance counts block only for shield-capable tanks with block enabled",()=>{
+test("tank avoidance totals include base stats and block requires a shield",()=>{
  const prot=PROFILES["paladin-prot"],s=defaults(prot);
  assert.equal(s.excludeBlockFromAvoidance,false);
- assert.ok(Math.abs(avoidanceBreakdown(prot,s,{}).total-3.2)<1e-8);
+ for(const [race,baseDodge] of Object.entries({Human:3.989,Dwarf:3.7866,Undead:3.8878})){
+  const base=avoidanceBreakdown(prot,{...s,race,bonusDefense:0},{});
+  assert.ok(Math.abs(base.dodge-baseDodge)<1e-8);
+  assert.equal(base.parry,5);assert.equal(base.miss,5);assert.equal(base.block,0);
+ }
  const stats={dodge:1.5,parry:2,agi:20,def:10,block:9,blockValue:45,armor:2100};
- const breakdown=avoidanceBreakdown(prot,s,stats);
- for(const [stat,value] of Object.entries({dodge:3.7,parry:3.2,miss:1.2,block:10.2,total:18.3})){
+ const breakdown=avoidanceBreakdown(prot,s,stats,true);
+ for(const [stat,value] of Object.entries({dodge:7.701,parry:8.2,miss:6.2,block:15.2,total:37.301})){
   assert.ok(Math.abs(breakdown[stat]-value)<1e-8);
  }
  assert.equal(breakdown.blockValue,45);
  const withoutBlock={...s,excludeBlockFromAvoidance:true};
- assert.deepEqual(avoidanceBreakdown(prot,withoutBlock,stats),{...breakdown,total:breakdown.dodge+breakdown.parry+breakdown.miss});
- assert.equal(avoidanceBreakdown({...prot,offhandWeapons:[]},s,stats).block,0);
- assert.equal(avoidanceBreakdown(prot,{...withoutBlock,bonusDefense:0},{armor:2100,block:9}).total,0);
+ const unshielded=avoidanceBreakdown(prot,s,stats);
+ assert.equal(unshielded.block,0);
+ assert.deepEqual(avoidanceBreakdown(prot,withoutBlock,stats,true),{...breakdown,total:unshielded.total});
+ assert.equal(avoidanceBreakdown({...prot,offhandWeapons:[]},s,stats,true).block,0);
  assert.equal(resetGearFilters(withoutBlock).excludeBlockFromAvoidance,true);
  assert.equal(score(prot,s,[{stats}]).score,score(prot,withoutBlock,[{stats}]).score);
  const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,s,future));
