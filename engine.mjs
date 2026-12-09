@@ -21,13 +21,13 @@ export const PROFILES = {
     // 20% residual hit is a tunable modeling assumption, not a published guide weight.
     source:"https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps",
     // Set bonuses/procs require separate verified simulation models. Do not invent AP values.
-    setBonuses:[]
+    setBonuses:[{key:"soulforge",pieces:6,stats:{sp:23}}]
   }
 };
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:"paladin-ret",race:Object.keys(profile.races)[0],talent:3,extraHit:0,rank:8,rep:3,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,types:[...TYPES],armor:[...profile.armor],
-    front:false,quality:2,requiredStat:""};
+    front:false,quality:2,requiredStat:"",expertAssist:true};
 }
 export function hitCap(p,f){return Math.max(0,p.meleeHit-f.talent*p.talent.hitPerPoint-p.races[f.race].hit-f.extraHit)}
 export function expCap(p,f){return f.front?p.expertiseFront:p.expertiseBehind}
@@ -60,11 +60,23 @@ export function hitValue(p,f,h){const melee=Math.min(hitCap(p,f),Math.max(0,h)),
 export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&item.classes?.includes(p.className)&&p.slots.includes(item.slot)&&(!item.armor||f.armor.includes(item.armor))&&(item.slot!=="Two-Hand"||p.weapons.includes(item.weapon))&&item.quality>=f.quality&&(!f.avoidT05||!item.tier05&&!item.tier05Required)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
+export function guidePreferenceEnabled(items,p,f,now=Date.now()){
+ return f.expertAssist!==false&&p.className==="Paladin"&&p.name==="Retribution"&&!items.some(i=>i.routes?.some(r=>r.raidDependencies?.length&&eligibility({...i,routes:[r]},p,f,now)));
+}
+export function guidePreference(i,p,enabled){
+ return enabled&&["Two-Hand","Trinket","Relic"].includes(i.slot)?(i.expertRank||0):0;
+}
+function activeSetStats(p,items){
+ const s={};
+ for(const b of p.setBonuses||[])if(items.filter(i=>i.setKey===b.key).length>=b.pieces)for(const [k,v] of Object.entries(b.stats))s[k]=(s[k]||0)+v;
+ return s;
+}
 export const base=(p,i,weapon=null)=>Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*w,0)+(weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0);
 export function score(p,f,items){
  const equipped=items.filter(Boolean),weapon=equipped.find(i=>i.slot==="Two-Hand")?.weapon||null,s={};
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
- return {stats:s,score:equipped.reduce((a,i)=>a+base(p,i,weapon),0)+hitValue(p,f,n(s,"hit"))+p.expertiseWeight*Math.min(expCap(p,f),n(s,"exp"))};
+ const bonus=activeSetStats(p,equipped);for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
+ return {stats:s,score:equipped.reduce((a,i)=>a+base(p,i,weapon),0)+base(p,{stats:bonus},weapon)+hitValue(p,f,n(s,"hit"))+p.expertiseWeight*Math.min(expCap(p,f),n(s,"exp"))};
 }
 // Compress same-slot options by capped hit/expertise and cross-slot uniqueness before
 // dynamic programming. For the same state only the best additive score can win.
@@ -75,9 +87,11 @@ export function optimize(items,p,f,now=Date.now()){
  for(const i of pool)if(i.uniqueGroup){if(!groupSlots.has(i.uniqueGroup))groupSlots.set(i.uniqueGroup,new Set());groupSlots.get(i.uniqueGroup).add(i.slot);}
  const cross=i=>i.uniqueGroup&&groupSlots.get(i.uniqueGroup)?.size>1?i.uniqueGroup:null;
  const weaponTypes=[...new Set(pool.filter(i=>i.slot==="Two-Hand").map(i=>i.weapon))];
+ const guideEnabled=guidePreferenceEnabled(pool,p,f,now),bonuses=p.setBonuses||[];
+ const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.expert>b.expert));
  let overall=null;
  for(const weapon of weaponTypes.length?[...weaponTypes]:[null]){
-  let states=new Map([["0,0,",{h:0,e:0,b:0,groups:[],picks:[],filled:0,expert:0}]]);
+  let states=new Map([["start",{h:0,e:0,b:0,groups:[],picks:[],filled:0,expert:0,guide:0,sets:bonuses.map(()=>0)}]]);
   for(const slot of allSlots){
    const count=p.slots.filter(s=>s===slot).length,list=pool.filter(i=>i.slot===slot&&(slot!=="Two-Hand"||!weapon||i.weapon===weapon));
    const opts=new Map();
@@ -86,8 +100,9 @@ export function optimize(items,p,f,now=Date.now()){
     if(new Set(groups).size!==groups.length)return;
     const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
     const b=chosen.reduce((a,i)=>a+base(p,i,weapon),0),filled=chosen.length,expert=chosen.reduce((a,i)=>a+(i.expertRank||0),0);
-    const key=[h,e,groups.join("|")].join(","),old=opts.get(key);
-    if(!old||b>old.b+1e-8||Math.abs(b-old.b)<1e-8&&(filled>old.filled||filled===old.filled&&expert>old.expert))opts.set(key,{h,e,b,filled,expert,groups,picks:group});
+    const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+guidePreference(i,p,guideEnabled),0);
+    const key=[h,e,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,b,filled,expert,groups,picks:group,sets,guide};
+    if(prefer(op,old))opts.set(key,op);
    }
    if(slot!=="Two-Hand"||!weapon)add(Array(count).fill(null));
    for(let a=0;a<list.length;a++){
@@ -98,14 +113,14 @@ export function optimize(items,p,f,now=Date.now()){
    for(const st of states.values())for(const op of opts.values()){
     if(op.groups.some(g=>st.groups.includes(g)))continue;
     const h=Math.min(H,st.h+op.h),e=Math.min(E,st.e+op.e),b=st.b+op.b,filled=st.filled+op.filled,expert=st.expert+op.expert;
-    const groups=[...st.groups,...op.groups].sort(),k=[h,e,groups.join("|")].join(","),old=next.get(k);
-    if(!old||b>old.b+1e-8||Math.abs(b-old.b)<1e-8&&(filled>old.filled||filled===old.filled&&expert>old.expert))next.set(k,{h,e,b,filled,expert,groups,picks:st.picks.concat(op.picks)});
+    const groups=[...st.groups,...op.groups].sort(),sets=st.sets.map((v,j)=>Math.min(bonuses[j].pieces,v+op.sets[j])),guide=st.guide+op.guide,k=[h,e,groups.join("|"),sets.join("|")].join(","),old=next.get(k),candidate={h,e,b,filled,expert,groups,picks:st.picks.concat(op.picks),sets,guide};
+    if(prefer(candidate,old))next.set(k,candidate);
    }
    states=next;
   }
   for(const st of states.values()){
-   const value=st.b+hitValue(p,f,st.h/100)+p.expertiseWeight*st.e/100;
-   if(!overall||value>overall.score+1e-8||Math.abs(value-overall.score)<1e-8&&(st.filled>overall.filled||st.filled===overall.filled&&st.expert>overall.expert))overall={picks:st.picks,score:value,filled:st.filled,expert:st.expert};
+   const value=st.b+hitValue(p,f,st.h/100)+p.expertiseWeight*st.e/100+bonuses.reduce((a,b,j)=>a+(st.sets[j]>=b.pieces?base(p,{stats:b.stats},weapon):0),0);
+   if(!overall||prefer({...st,b:value},{...overall,b:overall.score}))overall={picks:st.picks,score:value,filled:st.filled,expert:st.expert,guide:st.guide};
   }
  }
  return overall||{picks:p.slots.map(()=>null),score:0};

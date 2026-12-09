@@ -42,6 +42,8 @@ const EQUIP_SLOTS=["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Wais
 const ARMOR=["Cloth","Leather","Mail","Plate"];
 const RAIDS_RX=/Barrow Deeps|Hyjal Summit|Onyxia(?:'s Lair)?|Molten Core|Blackwing Lair|Ahn.Qiraj|Naxxramas|Zul.Gurub|Malleable Essence of Nature|Justice Battlegear/i;
 const raidName=s=>/Barrow Deeps/i.test(s)?"The Barrow Deeps":/Hyjal Summit/i.test(s)?"Hyjal Summit":/Onyxia/i.test(s)?"Onyxia's Lair":null;
+// Current Soulforge IDs referenced by the Forever Ret guide, not identically named legacy items.
+const currentSoulforge=new Set([226969,226970,226971,226972,226973,226974,226975,226976]);
 const tierRX=/\bSoulforge\b|\bDarkmantle\b|\bBeastmaster\b|\bDeathmist\b|\bFeralheart\b|\bFive Thunders\b|\bHeroism\b|\bSorcerer.s\b|\bVirtuous\b/i;
 const summonRX=/Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos/i;
 const repLevels={"Neutral":1,"Friendly":2,"Honored":3,"Revered":4,"Exalted":5};
@@ -89,7 +91,7 @@ function parseStats(t){
  const stats={};
  // Item set lines, sell price and triggered/temporary effects are not passive stats.
  const passive=t.split(/(?:\(\d+\/\d+\)|\(\d+\)\s*Set\s*:|Sell Price:|Dropped by:)/i)[0];
- const s=passive.split("\n").filter(line=>!/\b(?:Use:|Chance on hit:|Chance on melee|chance to (?:gain|increase|grant)|for \d+ sec|when struck|on successful)\b/i.test(line)).join("\n");
+ const s=passive.split("\n").filter(line=>!/(?:\bUse:|\bChance on hit:|\bChance on melee|\bchance to (?:gain|increase|grant)|\bfor \d+ sec|\bwhen struck|\bon successful)/i.test(line)).join("\n");
  for(const [k,name] of Object.entries({str:"Strength",agi:"Agility",int:"Intellect",sta:"Stamina",spirit:"Spirit",ap:"Attack Power"})){
   const m=s.match(new RegExp("\\+(\\d+(?:\\.\\d+)?)\\s+"+name+"\\b","i"));if(m)stats[k]=+m[1];
  }
@@ -103,7 +105,8 @@ function parseStats(t){
 function parseItem(x){
  if(!x||x.itemExpansion!=="Forever"||!Number.isSafeInteger(x.itemId)||!x.name||!x.tooltipHtml||/^\[|test item|deprecated|unused|not obtainable/i.test(x.name))return null;
  // Recipes contain the tooltip of their product: never treat the recipe itself as equipment.
- if(x.sourceTypes?.includes("Recipe")&&x.sourceTypes.every(t=>t==="Recipe"))return null;
+ if(x.sourceTypes?.includes("Recipe")||/^(?:Formula|Pattern|Plans|Recipe|Schematic|Design):/i.test(x.name)||/^\d+\s+(?:Green|Blue|Purple|White|Orange)\b/i.test(x.name))return null;
+ if(/^Soulforge\b/i.test(x.name)&&!currentSoulforge.has(x.itemId))return null;
  const h=x.tooltipHtml,t=cleanTooltip(h),q=+(h.match(/<b class="q(\d)">/)||[])[1];
  if(!Number.isInteger(q)||q<2||q>5)return null;
  const m=h.match(/<table\s+width=["']100%["']>\s*<tr>\s*<td>([^<]+)<\/td>(?:\s*<th>[\s\S]*?<span class="q1">([^<]*)<\/span>[\s\S]*?<\/th>)?/i);
@@ -130,8 +133,8 @@ function parseItem(x){
  const rep=reqRep?repLevels[Object.keys(repLevels).find(k=>k.toLowerCase()===reqRep[2].toLowerCase())]:0;
  const evidence="https://www.wowhead.com/forever/item="+x.itemId;
  const expert=expertByName.get(x.name)||(/^Soulforge\b/.test(x.name)?{rank:4,label:"Set-dependent"}:null);
- const note=/\b(?:Chance on hit:|Use:|chance to|Set\s*:)\b/i.test(t)?"Special effects / set bonuses may change actual DPS; not fully simulated.":null;
- return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,expertRank:expert?.rank||0,expertLabel:expert?.label||"",expertNote:note,sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
+ const note=/(?:\bChance on hit:|\bUse:|\bchance to\b|\bSet\s*:)/i.test(t)?"Special effects / set bonuses may change actual DPS; not fully simulated.":null;
+ return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforge.has(x.itemId)?"soulforge":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,expertRank:expert?.rank||0,expertLabel:expert?.label||"",expertNote:note,sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
 }
 function makeRoute(i,type,label,extra={}){
  return {type,label,verified:true,rank:i.rank,rep:i.rep,faction:i.faction,raidDependencies:[],evidence:i.evidence[0],confidence:"database",...extra};
@@ -144,7 +147,7 @@ export function normalizeAll(raw){
   // All high-level equipment and lower-level trinkets/relics and guide picks.
   if(i.itemLevel<45&&i.requiredLevel<40&&!["Trinket","Relic"].includes(i.slot)&&!i.expertRank&&!reviewed.has(i.id))continue;
   const explicit=reviewed.get(i.id);
-  if(explicit){i.routes.push(...explicit.routes);i.faction=explicit.faction;i.tier05||=explicit.tier05;i.tier05Required||=explicit.tier05Required;i.uniqueGroup=explicit.uniqueGroup||i.uniqueGroup;i.stats={...explicit.stats,...i.stats};i.evidence=explicit.evidence;}
+  if(explicit){i.routes.push(...explicit.routes);i.faction=explicit.faction;i.tier05||=explicit.tier05;i.tier05Required||=explicit.tier05Required;i.uniqueGroup=i.uniqueGroup||explicit.uniqueGroup;i.stats={...explicit.stats,...i.stats};i.evidence=explicit.evidence;}
   const labels=x.sourceLabels||[],types=x.sourceTypes||[],phases=x.sourcePhases||[];
   const hasCurrent=phases.includes(1);
   const unknownRank=/Requires (?:Honor|PvP|Military) Rank/i.test(i.tooltip)&&!i.rank;

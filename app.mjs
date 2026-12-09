@@ -1,4 +1,4 @@
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,guidePreferenceEnabled,guidePreference} from "./engine.mjs";
 import {SEED,REVIEWED_AT} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
@@ -14,7 +14,7 @@ function load(){
  let saved;try{saved=JSON.parse(decodeURIComponent(location.hash.slice(1))||localStorage.getItem("gm-build-v1")||"null")}catch{}
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
- settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
+ settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,expertAssist:s.expertAssist!==false,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice():null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
 }
 function save(){if(pendingIds)return;try{localStorage.setItem("gm-build-v1",JSON.stringify({settings,picks:picks.map(i=>i?.id??null)}))}catch{}}
@@ -27,7 +27,7 @@ function configure(){
  options($("profile"),Object.entries(PROFILES).map(([k,v])=>[k,v.className+" · "+v.name]));$("profile").value=settings.profile;
  options($("race"),Object.entries(p.races).map(([r,v])=>[r,r+" · "+v.faction]));$("race").value=settings.race;
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
- for(const k of ["front","avoidT05","raidsEnabled"])$(k).checked=settings[k];
+ for(const k of ["front","avoidT05","raidsEnabled","expertAssist"])$(k).checked=settings[k];
  $("talent").max=p.talent.max;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
  checks("types",TYPES,"types");checks("armor",p.armor,"armor");
@@ -70,10 +70,10 @@ function render(){
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const browse=()=>{slot=name;activeIndex=index;$("slot").value=slot;render()};
-  return node("div",{class:"slot"+(!i?" empty":"")+(activeIndex===index?" active":""),onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:"Choose item",onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();picks[index]=null;render()}}):node("button",{text:"›","aria-label":"Browse "+label,onClick:browse})]);
+  return node("div",{class:"slot"+(!i?" empty":"")+(activeIndex===index?" active":""),onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:"Choose item",onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();pendingIds=null;picks[index]=null;render()}}):node("button",{text:"›","aria-label":"Browse "+label,onClick:browse})]);
  }));
  const pool=catalog.filter(eligible);
- const candidates=research?catalog.filter(i=>!i.approved&&canBrowse(i,p,settings)&&!i.raidHints&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
+ const candidates=research?catalog.filter(i=>!i.approved&&canBrowse(i,p,settings)&&!i.raidHints&&(i.sourceTypes?.some(t=>settings.types.includes(t))||i.sourceTypes?.includes("Other"))):pool;
  const matches=candidates.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
  function candidate(i){
    const inds=p.slots.map((x,j)=>x===i.slot?j:-1).filter(j=>j>=0);
@@ -84,12 +84,12 @@ function render(){
     let test=picks.slice();test[j]=i;const v=score(p,settings,test).score-s.score;if(v>best.value)best={value:v,index:j};
    }return best;
  }
- const evaluated=matches.map(i=>({i,...candidate(i)}));const guideOrder=(a,b)=>(b.i.expertRank||0)-(a.i.expertRank||0);evaluated.sort((a,b)=>sort==="name"?a.i.name.localeCompare(b.i.name):sort==="expert"?guideOrder(a,b)||b.value-a.value:sort==="score"?b.value-a.value||guideOrder(a,b)||((b.i.slot==="Two-Hand"&&a.i.slot==="Two-Hand")?b.i.speed-a.i.speed:0): (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||b.value-a.value);
+ const evaluated=matches.map(i=>({i,...candidate(i)}));const expertActive=guidePreferenceEnabled(pool,p,settings),guideOrder=(a,b)=>(b.i.expertRank||0)-(a.i.expertRank||0),specialOrder=(a,b)=>slot?guidePreference(b.i,p,expertActive)-guidePreference(a.i,p,expertActive):0;evaluated.sort((a,b)=>sort==="name"?a.i.name.localeCompare(b.i.name):sort==="expert"?guideOrder(a,b)||b.value-a.value:sort==="score"?specialOrder(a,b)||b.value-a.value||guideOrder(a,b)||((b.i.slot==="Two-Hand"&&a.i.slot==="Two-Hand")?b.i.speed-a.i.speed:0): (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||b.value-a.value);
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index})=>{
-  const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":research?"Unverified":"Equip",onClick:()=>{if(index>=0&&eligible(i)){picks[index]=i;render()}}});b.disabled=research||equipped||index<0;
+  const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":research?"Unverified":"Equip",onClick:()=>{if(index>=0&&eligible(i)){pendingIds=null;picks[index]=i;render()}}});b.disabled=research||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});const evidence=i.evidence?.[0];if(evidence)source.append(node("a",{href:evidence,target:"_blank",rel:"noopener noreferrer",text:"Evidence ↗"}));
-  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(i.expertLabel?[node("div",{class:"source",text:"Guide: "+i.expertLabel+(i.expertNote?" · special effects may change ranking":"")})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
+  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(i.expertLabel?[node("div",{class:"source",text:"Guide: "+i.expertLabel+(i.expertNote?" · passive AP excludes unmodeled effects":"")})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;save();
@@ -97,7 +97,7 @@ function render(){
 function changed(){visibleLimit=100;hideTip();render()}
 load();configure();normalizePicks();
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
-for(const k of ["front","avoidT05","raidsEnabled"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+for(const k of ["front","avoidT05","raidsEnabled","expertAssist"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["race","quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("profile").addEventListener("change",()=>{settings=defaults(PROFILES[$("profile").value]);settings.profile=$("profile").value;picks=[];slot="";activeIndex=null;configure();render()});
 $("slot").addEventListener("change",()=>{slot=$("slot").value;activeIndex=null;changed()});

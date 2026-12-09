@@ -35,3 +35,19 @@ test("optimizer and scorer agree on full-set score",()=>{
  const result=optimize(SEED,p,f,future);
  assert.ok(Math.abs(result.score-score(p,f,result.picks).score)<1e-7);
 });
+
+test("recipe tooltips and obsolete Soulforge copies cannot become equipment",()=>{
+ const raw=(id,name,types)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:types,sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
+ assert.equal(normalizeAll([raw(999991,"Pattern: Helm",["Dungeon","Recipe"]),raw(22093,"Soulforge Spaulders",["Quest"]),raw(999992,"63 Green Frost Belt",["Dungeon"])]).length,0);
+});
+test("expert-assisted special slots prioritize guide evidence without fabricating AP",()=>{
+ const template=SEED.find(i=>i.slot==="Two-Hand");
+ const a={...template,id:999989,name:"Guide weapon",expertRank:5,stats:{dps:40}},b={...template,id:999990,name:"Higher passive AP",expertRank:0,stats:{dps:90}};
+ assert.equal(optimize([a,b],p,{...f,expertAssist:true},future).picks.find(Boolean).id,a.id);
+ assert.equal(optimize([a,b],p,{...f,expertAssist:false},future).picks.find(Boolean).id,b.id);
+});
+test("static Soulforge six-piece spell power is counted only at six pieces",()=>{
+ const a=Array.from({length:6},()=>({stats:{},setKey:"soulforge"}));
+ assert.equal(score(p,f,a.slice(0,5)).score,0);
+ assert.ok(Math.abs(score(p,f,a).score-23*p.weights.sp)<1e-8);
+});
