@@ -45,6 +45,10 @@ const RAIDS_RX=/Barrow Deeps|Hyjal Summit|Onyxia(?:'s Lair)?|Molten Core|Blackwi
 const raidName=s=>/Barrow Deeps/i.test(s)?"The Barrow Deeps":/Hyjal Summit/i.test(s)?"Hyjal Summit":/Onyxia/i.test(s)?"Onyxia's Lair":null;
 // Current Soulforge IDs referenced by the Forever Ret guide, not identically named legacy items.
 const currentSoulforge=new Set([226969,226970,226971,226972,226973,226974,226975,226976]);
+// Tank variants have distinct current Forever names; do not reinstate the old Classic IDs.
+const tankSoulforge=new Set(["Soulforge Wristguards","Soulforge Waistguard","Soulforge Pauldrons","Soulforge Legguards","Soulforge Faceguard","Soulforge Handguards","Soulforge Sabatons","Soulforge Chestguards"]);
+const currentSoulforgeItem=(id,name)=>currentSoulforge.has(id)||tankSoulforge.has(name)&&id>=226984&&id<=226991;
+const PROT_GUIDE="https://www.wowhead.com/forever/guide/classes/paladin/protection/bis-gear";
 const tierRX=/\bSoulforge\b|\bDarkmantle\b|\bBeastmaster\b|\bDeathmist\b|\bFeralheart\b|\bFive Thunders\b|\bHeroism\b|\bSorcerer.s\b|\bVirtuous\b/i;
 const summonRX=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
 const questRewardRX=/^Beads of Ogre (?:Might|Mojo)$/i;
@@ -90,6 +94,17 @@ addGuide(["Defiler's Lamellar Greaves"],"Reputation","The Defilers · Revered",{
 addGuide(["Sentinel's Lamellar Legguards"],"Reputation","Silverwing Sentinels · Exalted",{rep:5,faction:"Alliance"});
 addGuide(["Outrider's Plate Legguards"],"Reputation","Warsong Outriders · Exalted",{rep:5,faction:"Horde"});
 
+function addProtGuide(names,type,label,extra={}){for(const name of names)if(!guideRoutes.has(name))guideRoutes.set(name,{type,label,evidence:PROT_GUIDE,...extra});}
+addProtGuide(["Sageblade","Enriched Thorium Helm","Enriched Thorium Breastplate","Enriched Thorium Leggings","Warder's Pauldrons","Warder's Wristguards","Warder's Gloves","Warder's Sabatons","Blessed Plate Bracers","Stronghold Gauntlets"],"Crafted","Blacksmithing");
+addProtGuide(["Ring of Awareness","Defender's Grip Stabilizer"],"Vendor","Pix Xizzix · Tarnished Undermine Real");
+addProtGuide(["Hand of Edward the Odd","Flurry Axe","Stockade Pauldrons","Medallion of Grand Marshal Morris","The Lion Horn of Stormwind","Blackskull Shield","Skullflame Shield","Libram of Fervor"],"Drop","World drop · bind on equip");
+addProtGuide(["The Immovable Object"],"Reputation","Stormpike Guard / Frostwolf Clan · Exalted",{rep:5,faction:"Both"});
+addProtGuide(["Soulforge Wristguards"],"Quest","An Earnest Proposition",{questVerified:true,classNames:["Paladin"]});
+addProtGuide(["Soulforge Waistguard","Soulforge Handguards"],"Quest","Just Compensation",{questVerified:true,classNames:["Paladin"]});
+addProtGuide(["Soulforge Legguards","Soulforge Pauldrons","Soulforge Sabatons"],"Quest","Anthion's Parting Words",{questVerified:true,classNames:["Paladin"]});
+addProtGuide(["Soulforge Faceguard","Soulforge Chestguards"],"Quest","Saving the Best for Last",{questVerified:true,classNames:["Paladin"]});
+addProtGuide(["Steadfast Libram","Tenets of the Silver Hand"],"Crafted","Enchanting");
+
 function parseStats(t){
  const stats={};
  // Item set lines, sell price and triggered/temporary effects are not passive stats.
@@ -103,6 +118,15 @@ function parseStats(t){
  for(const m of s.matchAll(/(?:Increases your skill (?:in|with)|Increases (?:your )?)\s*(?:two-handed\s+)?(axes|swords|maces|polearms|daggers|staves|fist weapons)(?:\s+skill)?\s+by\s+([\d.]+)/gi)){
   const type={axes:"Axe",swords:"Sword",maces:"Mace",polearms:"Polearm",daggers:"Dagger",staves:"Staff","fist weapons":"Fist Weapon"}[m[1].toLowerCase()];if(type)stats["skill:"+type]=+m[2];
  }
+ // Passive mitigation and resource stats, never count set or proc lines.
+ const armor=[...s.matchAll(/(?:^|\n|[ \t])([+\-−]?\d+(?:\.\d+)?)\s+Armor\b/gi)].map(m=>Number(m[1].replace("−","-")));
+ if(armor.length)stats.armor=armor.reduce((a,b)=>a+b,0);
+ const tankPatterns={def:/Increased Defen[cs]e\s*([+\-−]?\d+(?:\.\d+)?)|([+\-−]\d+(?:\.\d+)?)\s+Defen[cs]e\b/i,block:/Increases your chance to Block(?: attacks with a shield)? by\s+([\d.]+)%/i,dodge:/Increases your chance to Dodge(?: an attack)? by\s+([\d.]+)%/i,parry:/Increases your chance to Parry(?: an attack)? by\s+([\d.]+)%/i,mp5:/Restores\s+\+?([\d.]+)\s+mana per\s+5\s+sec/i};
+ for(const [k,re] of Object.entries(tankPatterns)){const m=s.match(re);if(m){const v=Number((m[1]||m[2]).replace("−","-"));if(Number.isFinite(v))stats[k]=v;}}
+ const blockValues=[...s.matchAll(/(?:^|\n|[ \t])([+\-−]?\d+(?:\.\d+)?)\s+Block(?: Value)?(?=\s|\.|$)/gi)].map(m=>Number(m[1].replace("−","-")));
+ if(blockValues.length)stats.blockValue=blockValues.reduce((a,b)=>a+b,0);
+ const healing=s.match(/Increases healing done by up to\s+([\d.]+)\s+and damage done by up to\s+([\d.]+)/i);
+ if(healing){stats.healing=+healing[1];stats.sp=+healing[2];}
  return stats;
 }
 // A tooltip in a client database does not prove an item is obtainable.
@@ -151,12 +175,12 @@ function parseItem(x){
  if(!x||x.itemExpansion!=="Forever")return null;
  // Recipes contain the tooltip of their product: never treat the recipe itself as equipment.
  if(x.sourceTypes?.includes("Recipe")||/^(?:Formula|Pattern|Plans|Recipe|Schematic|Design):/i.test(x.name)||/^\d+\s+(?:Green|Blue|Purple|White|Orange)\b/i.test(x.name))return null;
- if(/^Soulforge\b/i.test(x.name)&&!currentSoulforge.has(x.itemId))return null;
+ if(/^Soulforge\b/i.test(x.name)&&!currentSoulforgeItem(x.itemId,x.name))return null;
  const h=x.tooltipHtml,t=cleanTooltip(h),q=+(h.match(/<b class="q(\d)">/)||[])[1];
  if(!Number.isInteger(q)||q<2||q>5)return null;
  const m=h.match(/<table\s+width=["']100%["']>\s*<tr>\s*<td>([^<]+)<\/td>(?:\s*<th>[\s\S]*?<span class="q1">([^<]*)<\/span>[\s\S]*?<\/th>)?/i);
  if(!m)return null;
- let slot=m[1].trim(),sub=(m[2]||"").trim();if(slot==="Robe")slot="Chest";if(["Libram","Totem","Idol"].includes(slot)){sub=slot;slot="Relic";}
+ let slot=m[1].trim(),sub=(m[2]||"").trim();if(slot==="Robe")slot="Chest";if(slot==="Shield"){slot="Off Hand";sub="Shield";}if(slot==="Off Hand"&&/^Shields?$/i.test(sub))sub="Shield";if(["Libram","Totem","Idol"].includes(slot)){sub=slot;slot="Relic";}
  if(!EQUIP_SLOTS.includes(slot))return null;
  const requiredLevel=+(t.match(/Requires Level\s+(\d+)/i)||[])[1]||0,itemLevel=+(t.match(/Item Level\s+(\d+)/i)||[])[1]||0;
  if(requiredLevel>60)return null;
@@ -178,7 +202,7 @@ function parseItem(x){
  const rep=reqRep?repLevels[Object.keys(repLevels).find(k=>k.toLowerCase()===reqRep[2].toLowerCase())]:0;
  const evidence="https://www.wowhead.com/forever/item="+x.itemId;
  const priorityRank=priorityByName.get(x.name)||(/^Soulforge\b/.test(x.name)?4:0);
- return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforge.has(x.itemId)?"soulforge":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,priorityRank,wowheadUrl:evidence,dataOrigin:"wowhead-forever-cache",sourceLead:hasConcreteSource(x),sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
+ return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforgeItem(x.itemId,x.name)?"soulforge":/^Deathbone (?:Chestplate|Girdle|Gauntlets|Legguards|Sabatons)$/.test(x.name)?"deathbone":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,priorityRank,wowheadUrl:evidence,dataOrigin:"wowhead-forever-cache",sourceLead:hasConcreteSource(x),sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
 }
 function makeRoute(i,type,label,extra={}){
  return {type,label,verified:true,rank:i.rank,rep:i.rep,faction:i.faction,raidDependencies:[],evidence:i.evidence[0],confidence:"database",...extra};
@@ -214,7 +238,7 @@ export function normalizeAll(raw,registry=null,audit=null){
    }
    const g=guideRoutes.get(i.name);
    if(hasCurrent&&g&&!i.raidHints&&i.classes.includes("Paladin")){
-    const route=makeRoute(i,g.type,g.label,{...g,evidence:GUIDE,confidence:"guide",rank:i.rank,rep:Math.max(i.rep,g.rep||0),faction:g.faction||i.faction});
+    const route=makeRoute(i,g.type,g.label,{...g,evidence:g.evidence||GUIDE,confidence:"guide",rank:i.rank,rep:Math.max(i.rep,g.rep||0),faction:g.faction||i.faction});
     i.routes.push(route);
    }
   }

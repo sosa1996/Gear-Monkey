@@ -1,7 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,defenseTotal,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -400,4 +400,43 @@ test("weight arrows adjust by one tenth without rounding existing decimal weight
  assert.equal(stepWeight(NaN,1,MAX_STAT_WEIGHT),0.1);
  let v=0;for(let j=0;j<10;j++)v=stepWeight(v,1,MAX_STAT_WEIGHT);
  assert.equal(v,1);
+});
+
+test("5% mode counts talent and racial hit and gives no value past the target",()=>{
+ const mode={...f,hitMode:"world",customWeights:{overcapHit:999}};
+ assert.equal(meleeHitTarget(p,f),8);assert.equal(meleeHitTarget(p,mode),5);
+ assert.equal(hitCap(p,mode),2);assert.equal(hitCap(p,{...mode,race:"Dwarf"}),1);
+ assert.equal(hitValue(p,mode,2),hitValue(p,mode,10));
+ const h=SEED.find(i=>i.slot==="Head"&&eligibility(i,p,f,future));
+ const a={...h,id:997001,stats:{hit:2,str:10}},b={...h,id:997002,stats:{hit:5,str:9}};
+ assert.equal(optimize([a,b],p,mode,future).picks[p.slots.indexOf("Head")],a);
+});
+test("Protection has a distinct guide-based tank profile and balanced default",()=>{
+ const prot=PROFILES["paladin-prot"],s=defaults(prot);
+ assert.equal(s.profile,"paladin-prot");assert.equal(s.tankPreset,"balanced");assert.equal(s.front,true);
+ assert.equal(characterChoices(f).spec.choices.find(x=>x.value==="paladin-prot").label,"Protection");
+ const bal=effectiveStatWeights(prot,s),def=effectiveStatWeights(prot,{...s,tankPreset:"defensive"}),off=effectiveStatWeights(prot,{...s,tankPreset:"offensive"});
+ assert.equal(bal.hit,21);assert.equal(bal.overcapHit,9);assert.equal(bal.exp,15);assert.equal(bal.overcapExp,7.5);assert.equal(bal.crit,12);assert.equal(bal.haste,7);
+ assert.ok(def.sta>bal.sta&&bal.sta>off.sta);assert.ok(def.armor>bal.armor&&bal.armor>off.armor);
+ assert.equal(expertiseValue(prot,s,6.5),97.5);assert.equal(expertiseValue(prot,s,14),153.75);assert.equal(expertiseValue(prot,s,20),153.75);
+ assert.equal(resetGearFilters({...s,tankPreset:"defensive",customWeights:{sta:5}}).tankPreset,"defensive");
+});
+test("Protection parses shields, one-hand weapons and defensive stats from Forever tooltips",()=>{
+ const prot=PROFILES["paladin-prot"],s=defaults(prot);
+ const raw=(id,name,slot,sub,stats)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>'+slot+'</td><th><span class="q1">'+sub+'</span></th></tr></table><br>Requires Level 55<br>'+stats});
+ const rows=normalizeAll([raw(997011,"Testable Shield","Off Hand","Shield","2100 Armor<br>39 Block<br>+20 Stamina<br>Equip: Increased Defense +10.<br>Equip: Increases your chance to Block attacks with a shield by 2%.<br>Equip: Increases your chance to Dodge an attack by 1%.<br>+5 Block Value"),raw(997012,"Testable Sword","One-Hand","Sword","Speed 1.60<br>40 damage per second<br>+10 Spell Power"),raw(997013,"Testable Dagger","Main Hand","Dagger","+20 Spell Power")]);
+ const shield=rows[0],weapon=rows[1],dagger=rows[2];assert.equal(shield.stats.armor,2100);assert.equal(shield.stats.blockValue,44);assert.equal(shield.stats.def,10);assert.equal(shield.stats.block,2);assert.equal(shield.stats.dodge,1);
+ assert.equal(gearSlot(weapon,prot),"Main Hand");assert.equal(gearSlot(shield,prot),"Off Hand");assert.ok(eligibility(weapon,prot,s,future));assert.ok(eligibility(shield,prot,s,future));assert.ok(!eligibility(dagger,prot,s,future));assert.ok(!eligibility(shield,p,f,future));
+ const result=optimize(rows,prot,s,future);
+ assert.equal(result.picks[prot.slots.indexOf("Main Hand")],weapon);assert.equal(result.picks[prot.slots.indexOf("Off Hand")],shield);assert.ok(Math.abs(result.score-score(prot,s,result.picks).score)<1e-7);
+ assert.equal(planEquip(weapon,prot,s,prot.slots.map(()=>null),prot.slots.indexOf("Main Hand"),future).status,"equip");
+});
+test("tank defense breakpoint, custom preset weights and fixed slots agree with whole-set score",()=>{
+ const prot=PROFILES["paladin-prot"],s={...defaults(prot),bonusDefense:20,customWeights:{def:4,overcapDefense:1}};
+ const h=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,s,future)),ch=SEED.find(i=>i.slot==="Chest"&&eligibility(i,prot,s,future));
+ const first={...h,id:997021,stats:{def:115,hit:2,exp:6.5},priorityRank:0},second={...ch,id:997022,stats:{def:10,hit:3,exp:2},priorityRank:0};
+ const fixed=prot.slots.map(()=>null);fixed[prot.slots.indexOf("Head")]=first;
+ const result=optimize([second],prot,s,future,fixed),actual=score(prot,s,result.picks);
+ assert.equal(result.picks[prot.slots.indexOf("Head")],first);assert.equal(defenseTotal(prot,s,actual.stats),445);assert.ok(Math.abs(result.score-actual.score)<1e-7);
+ assert.equal(actual.score,120*4+5+5*21+6.5*15+2*7.5);
 });
