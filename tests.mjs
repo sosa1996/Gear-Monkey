@@ -552,3 +552,21 @@ test("equipped set bonuses use distinct pieces and show each active effect once"
   {name:"Example Set",bonuses:[{pieces:2,text:"+10 Strength."},{pieces:2,text:"Improves your chance to hit by 1%."}]}
  ]);
 });
+
+test("Fury weapon scoring uses tested proc and main-hand speed estimates in both equip and Auto-fill",()=>{
+ const p=PROFILES["warrior-fury"],settings=defaults(p),main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand");
+ const persuader=FURY_SEED.find(i=>i.id===22384);
+ const baseline={...persuader,id:994319,name:"Passive comparison dagger",slot:"Off Hand",uniqueGroup:null,tooltip:"",weapon:"Dagger",speed:1.3,stats:{agi:3,exp:.5,dps:40.77,"skill:Dagger":1}};
+ const felstriker={...baseline,id:12590,name:"Felstriker",uniqueGroup:"12590",speed:1.7,stats:{dps:45.59}};
+ const flurry={...baseline,id:871,name:"Flurry Axe",weapon:"Axe",speed:1.5,stats:{dps:35.33}};
+ const armor={...FURY_SEED.find(i=>i.slot==="Head"),stats:{hit:8}};
+ const equipped=p.slots.map(()=>null);equipped[main]=persuader;equipped[off]=felstriker;equipped[0]=armor;
+ const raw={...settings,weaponRawStats:true};
+ assert.ok(Math.abs(score(p,settings,equipped).score-score(p,raw,equipped).score-95)<1e-8);
+ const candidates=[persuader,baseline,felstriker,flurry,armor];
+ const withEffects=optimize(candidates,p,settings,future);
+ assert.equal(withEffects.picks[main],persuader);assert.equal(withEffects.picks[off],felstriker);
+ assert.ok(Math.abs(withEffects.score-score(p,settings,withEffects.picks).score)<1e-8);
+ assert.equal(optimize(candidates,p,raw,future).picks[off],baseline);
+ assert.ok(planEquip(baseline,p,settings,equipped,off,future).value<0);
+});

@@ -69,7 +69,7 @@ PROFILES["warrior-fury"]={
  meleeHit:8,dualWieldMissPenalty:19,expertiseBehind:6.5,expertiseFront:14,
  source:"https://www.wowhead.com/forever/guide/classes/warrior/fury/stat-priority-pve-dps",
  // Editable AP-equivalent weights estimated from Wowhead's ordering.
- weights:{str:2,agi:1.6,ap:1,crit:32,haste:10,dps:7,offhandDps:4.375},
+ weights:{str:2,agi:1.6,ap:1,crit:32,haste:10,dps:12.59,offhandDps:2.66},
  hitWeight:60,overcapHitWeight:12,expertiseWeight:42,weaponSkillWeight:24,
  setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}},{key:"dalrend",pieces:2,stats:{ap:50}}]
 };
@@ -290,11 +290,23 @@ function activeSetStats(p,items){
  for(const b of p.setBonuses||[])if(items.filter(i=>i.setKey===b.key).length>=b.pieces)for(const [k,v] of Object.entries(b.stats))s[k]=(s[k]||0)+v;
  return s;
 }
-export function base(p,i,weapon=null,slot=null){
+// Rounded AP equivalents from on/off-proc swaps in WoWSims Forever v1.0.35.
+const FURY_PROC_VALUES={
+ 871:{"Main Hand":60,"Off Hand":80},       // Flurry Axe
+ 11684:{"Main Hand":95},                  // Ironfoe
+ 12590:{"Main Hand":85,"Off Hand":55}     // Felstriker
+};
+function furyWeaponAdjustment(p,i,slot,f){
+ if(!p.dualWield||rawStatsOnly(i,f))return 0;
+ const speed=i.speed>0&&slot==="Main Hand"?100*(Math.min(2.8,Math.max(1.7,i.speed))-2.4):0;
+ return (speed+(FURY_PROC_VALUES[i.id]?.[slot]||0))*(p.weights.ap??1);
+}
+export function base(p,i,weapon=null,slot=null,f){
  const dpsWeight=p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.dualWield&&slot==="Ranged"?0:p.weights.dps;
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
-  +n(i.stats,"def")*(p.defenseAfterWeight||0);
+  +n(i.stats,"def")*(p.defenseAfterWeight||0)
+  +furyWeaponAdjustment(p,i,slot,f);
 }
 function furySkillValue(p,mainSkill,offSkill){
  return (Math.min(5,mainSkill)+Math.min(5,offSkill)*.625)*p.weaponSkillWeight;
@@ -305,7 +317,7 @@ export function score(p,f,items){
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
  const bonus=activeSetStats(p,equipped);for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
  const fury=p.dualWield?furyHitDetails(p,f,s,items):null;
- const passive=items.reduce((sum,i,index)=>sum+(i?base(p,i,weapon,p.slots[index]):0),0)+base(p,{stats:bonus},weapon);
+ const passive=items.reduce((sum,i,index)=>sum+(i?base(p,i,weapon,p.slots[index],f):0),0)+base(p,{stats:bonus},weapon);
  const skills=fury?furySkillValue(p,fury.mainSkill,fury.offSkill):0;
  return {stats:s,score:passive+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,fury?.offhandEquipped)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
 }
@@ -456,7 +468,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
     const d=Math.min(D,chosen.reduce((a,i)=>a+n(i.stats,"def"),0));
     const m=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,weapon),0):0;
     const o=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,offWeapon),0):0;
-    const b=chosen.reduce((sum,i)=>sum+base(p,i,weapon,slot),0),filled=chosen.length;
+    const b=chosen.reduce((sum,i)=>sum+base(p,i,weapon,slot,f),0),filled=chosen.length;
     const priority=chosen.reduce((sum,i)=>sum+(p.name==="Retribution"?rankingTieRank(i,f):p.dualWield&&slot===mainSlot&&!rawStatsOnly(i,f)?i.speed||0:0),0);
     const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
     const key=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,d,m,o,b,filled,priority,groups,picks:group,sets,guide};
