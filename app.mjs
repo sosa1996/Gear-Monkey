@@ -1,4 +1,4 @@
-import {createNode as node,bindGearSlots,formatItemStats} from "./ui.mjs";
+import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -82,7 +82,7 @@ function raidControls(){
 }
 function details(i){return formatItemStats(i,statNames,fmt);}
 function showTip(e,i){
- const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{text:i.tooltip.replace(i.name,"").trim()}),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
+ const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{text:formatTooltipStats(i.tooltip.replace(i.name,"").trim())}),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
  const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
  t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";
 }
@@ -131,7 +131,7 @@ function render(){
   const why=research?"Named source in the data; exact acquisition requirements are not confirmed.":reason;
   const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,activeIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
-  return node("div",{class:"itemrow","data-item-slot":i.slot},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow","data-item-slot":i.slot},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
@@ -176,7 +176,7 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=3&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=4&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");

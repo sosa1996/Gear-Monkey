@@ -19,7 +19,7 @@ export function normalize(raw, records){
   const req=t.match(/Requires Level\s+(\d+)/i);if(req&&+req[1]>60)continue;
   const quality=+(h.match(/<b class="q(\d)">/)||[])[1];if(!Number.isInteger(quality)||quality<2)continue;
   const stats={};for(const [key,name] of Object.entries({str:"Strength",agi:"Agility",int:"Intellect",sta:"Stamina",spirit:"Spirit",ap:"Attack Power"})){
-   const m=statPart.match(new RegExp("\\+(\\d+(?:\\.\\d+)?)\\s+"+name+"\\b","i"));if(m)stats[key]=+m[1];
+   const m=statPart.match(new RegExp("([+\\-−]\\d+(?:\\.\\d+)?)\\s+"+name+"\\b","i"));if(m)stats[key]=Number(m[1].replace("−","-"));
   }
   for(const [key,re] of Object.entries({hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/Increases your attack speed by\s+([\d.]+)%/i,exp:/Reduces chance to be Dodged or Parried by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|\+([\d.]+)\s+Spell Power)/i,dps:/([\d.]+) damage per second/i})){
     const m=statPart.match(re);if(m){const v=Number(m[1]||m[2]);if(Number.isFinite(v))stats[key]=v;}
@@ -96,10 +96,10 @@ function parseStats(t){
  const passive=t.split(/(?:\(\d+\/\d+\)|\(\d+\)\s*Set\s*:|Sell Price:|Dropped by:)/i)[0];
  const s=passive.split("\n").filter(line=>!/(?:\bUse:|\bChance on hit:|\bChance on melee|\bchance to (?:gain|increase|grant)|\bfor \d+ sec|\bwhen struck|\bon successful)/i.test(line)).join("\n");
  for(const [k,name] of Object.entries({str:"Strength",agi:"Agility",int:"Intellect",sta:"Stamina",spirit:"Spirit",ap:"Attack Power"})){
-  const m=s.match(new RegExp("\\+(\\d+(?:\\.\\d+)?)\\s+"+name+"\\b","i"));if(m)stats[k]=+m[1];
+  const m=s.match(new RegExp("([+\\-−]\\d+(?:\\.\\d+)?)\\s+"+name+"\\b","i"));if(m)stats[k]=Number(m[1].replace("−","-"));
  }
- const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|\+([\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:\+([\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
- for(const [k,re] of Object.entries(patterns)){const m=s.match(re);if(m){const v=Number(m[1]||m[2]);if(Number.isFinite(v))stats[k]=v;}}
+ const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|([+\-−][\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:([+\-−][\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
+ for(const [k,re] of Object.entries(patterns)){const m=s.match(re);if(m){const v=Number((m[1]||m[2]).replace("−","-"));if(Number.isFinite(v))stats[k]=v;}}
  for(const m of s.matchAll(/(?:Increases your skill (?:in|with)|Increases (?:your )?)\s*(?:two-handed\s+)?(axes|swords|maces|polearms|daggers|staves|fist weapons)(?:\s+skill)?\s+by\s+([\d.]+)/gi)){
   const type={axes:"Axe",swords:"Sword",maces:"Mace",polearms:"Polearm",daggers:"Dagger",staves:"Staff","fist weapons":"Fist Weapon"}[m[1].toLowerCase()];if(type)stats["skill:"+type]=+m[2];
  }

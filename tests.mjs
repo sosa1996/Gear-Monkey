@@ -1,4 +1,4 @@
-import {createNode,bindGearSlots,formatItemStats,weaponSpeed} from "./ui.mjs";
+import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed} from "./engine.mjs";
@@ -335,9 +335,18 @@ test("gear padlock clicks do not select or remove slots",()=>{
 test("weapon DPS displays without a plus sign and speed comes from actual item data",()=>{
  const names={dps:"Weapon DPS",str:"Strength",hit:"Hit %"};
  const w={stats:{dps:65.5,str:10,hit:1},speed:3.8,tooltip:"Speed 3.70"};
- assert.equal(formatItemStats(w,names),"65.5 Weapon DPS · +10 Strength · 1% Hit · 3.80 Weapon speed");
+ assert.equal(formatItemStats(w,names),"65.5 Weapon DPS · 10 Strength · 1% Hit · 3.80 Weapon speed");
  assert.equal(formatItemStats(w,names,String,true),"65.5 Weapon DPS · 3.80 Weapon speed");
  assert.equal(weaponSpeed({tooltip:"Speed 3.60"}),3.6);
  assert.equal(weaponSpeed({tooltip:"No weapon speed"}),0);
- assert.equal(formatItemStats({stats:{str:10}},names),"+10 Strength");
+ assert.equal(formatItemStats({stats:{str:10}},names),"10 Strength");
+});
+
+test("positive stat signs are omitted; real negative stats remain negative",()=>{
+ const names={str:"Strength",sta:"Stamina",hit:"Hit %",sp:"Spell power"};
+ assert.equal(formatItemStats({stats:{str:15,sta:-5,hit:-1,sp:-10}},names),"15 Strength · -5 Stamina · -1% Hit · -10 Spell power");
+ assert.equal(formatTooltipStats("+15 Strength\n-5 Stamina\nEquip: +10 Attack Power"),"15 Strength\n-5 Stamina\nEquip: 10 Attack Power");
+ const raw={itemId:995101,name:"Signed Stat Helm",itemUrl:"https://www.wowhead.com/forever/item=995101",itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">Signed Stat Helm</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+15 Strength<br>-5 Stamina<br>−3 Spirit<br>-10 Spell Power'};
+ const parsed=normalizeAll([raw])[0];
+ assert.ok(parsed);assert.equal(parsed.stats.str,15);assert.equal(parsed.stats.sta,-5);assert.equal(parsed.stats.spirit,-3);assert.equal(parsed.stats.sp,-10);
 });

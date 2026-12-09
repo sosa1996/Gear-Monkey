@@ -38,8 +38,12 @@ export function weaponSpeed(item){
 export function formatItemStats(item,names,format=String,weaponOnly=false){
  const stats=Object.entries(item.stats||{}).filter(([k,v])=>v!==0&&(!weaponOnly||k==="dps")).map(([k,v])=>
   ["hit","exp","crit","haste"].includes(k)?format(v)+"% "+(names[k]||k).replace(" %",""):
-  (k==="dps"?"":"+")+format(v)+" "+(names[k]||k));
+  format(v)+" "+(names[k]||k));
  const speed=weaponSpeed(item);
  if(speed>0)stats.push(speed.toFixed(2)+" Weapon speed");
  return stats.join(" · ")||(weaponOnly?"":"Special effect (unscored)");
+}
+
+export function formatTooltipStats(text){
+ return String(text).replace(/(^|[\s:])\+(?=\d)/g,"$1");
 }
