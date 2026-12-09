@@ -1,10 +1,37 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {gunzipSync} from "node:zlib";
+import {guideItems} from "./guide-data.mjs";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
+test("reviewed BiS gear survives source deduplication, phase filters and snapshot loading",()=>{
+ const registry=[
+  {key:"vendor",expansion:"Forever",name:"Vendors",type:"Vendor",phase:1},
+  {key:"dungeon",expansion:"Forever",name:"Scholomance",type:"Dungeon",phase:1}
+ ];
+ const record={itemId:990046,name:"Guide Testcase Helm",itemExpansion:"Forever",itemUrl:"https://www.wowhead.com/forever/item=990046",tooltipHtml:'<b class="q3">Guide Testcase Helm</b><br>Item Level 60<table width="100%"><tr><td>Head</td></tr></table>',sourceKeys:["vendor","dungeon"],sourceLabels:["Vendors","Scholomance"],sourceTypes:["Vendor","Dungeon"],sourcePhases:[1]};
+ assert.deepEqual(auditCacheRecords([record],registry).records[0].sourcePhases,[1,1]);
+ assert.equal(normalizeAll([record],registry)[0].routes[0].label,"Scholomance");
+ const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const rows=new Map(snapshot.map(i=>[i.id,i]));
+ for(const id of new Set(Object.values(guideItems).flat())){
+  assert.ok(isPublishedGear(rows.get(id)),"Missing guide item "+id);
+ }
+ assert.ok(rows.get(226992).approved);
+ const bracers=rows.get(19587);
+ assert.equal(bracers.faction,"Both");
+ assert.deepEqual(new Set(bracers.routes.map(r=>r.faction)),new Set(["Alliance","Horde"]));
+ assert.equal(rows.get(275737).name,"Hermit's Pauldron");
+ assert.equal(rows.get(10725).quality,1);
+ assert.ok(rows.get(279259).routes.every(r=>r.raidDependencies.length));
+ assert.ok(isResearchCandidate(rows.get(282027)));
+ assert.ok(isResearchCandidate(rows.get(22385)));
+ assert.equal(rows.get(282027).routes.length,0);
+});
 test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);assert.ok(SEED.every(i=>i.version==="Forever"&&i.approved===true&&i.routes.every(r=>r.verified&&r.evidence)));for(const id of [279260,279256,273909,273910,273911,280925,22385])assert.equal(item(id),undefined);assert.equal(eligibility({...item(12640),version:"Classic"},p,f),false);assert.equal(eligibility({...item(12640),approved:false},p,f),false)});
 test("faction and class quest restrictions",()=>{assert.ok(eligibility(item(270275),p,f));assert.ok(!eligibility(item(19120),p,f));assert.ok(eligibility(item(19120),p,{...f,race:"Undead"}));const q=item(270275);assert.equal(eligibility({...q,routes:[{...q.routes[0],classNames:["Warrior"]}]},p,f),false)});
 test("rank, reputation, tier and talent filters",()=>{assert.ok(!eligibility(item(272578),p,{...f,race:"Undead",rank:2}));assert.ok(eligibility(item(272578),p,{...f,race:"Undead",rank:3}));assert.ok(!eligibility(item(19325),p,f));assert.ok(eligibility(item(19325),p,{...f,rep:5}));assert.ok(!eligibility(item(226975),p,{...f,avoidT05:true}));assert.ok(eligibility(item(22339),p,{...f,avoidT05:true}));assert.ok(!eligibility(item(22339),p,{...f,avoidT05Bosses:true}));assert.equal(hitCap(p,f),5);assert.equal(hitCap(p,{...f,race:"Dwarf"}),4)});

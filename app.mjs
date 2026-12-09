@@ -16,7 +16,7 @@ function load(){
  let saved;try{saved=JSON.parse(decodeURIComponent(location.hash.slice(1))||localStorage.getItem("gm-build-v1")||"null")}catch{}
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
- settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
+ settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
  catalog=seedForProfile(pid).slice();
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
@@ -220,7 +220,7 @@ function render(){
  ])));
  $("slot").value=slot;
  const pool=catalog.filter(eligible);
- const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
+ const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&(i.guideSources?.length||i.sourceTypes?.some(t=>settings.types.includes(t)))):pool;
  const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
  function candidate(i){return unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,targetIndex,Date.now(),locks);}
@@ -231,13 +231,13 @@ function render(){
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason})=>{
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
-  const why=research?"Named source in the data; exact acquisition requirements are not confirmed.":reason;
+  const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
   const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
@@ -325,7 +325,7 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=6&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=7&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
@@ -333,7 +333,25 @@ async function refresh(manual=false){
   if(!next.length)throw new Error("Empty gear database");catalog=next;
   if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
   status="Checked "+new Date(data.checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
- }catch(err){status="Refresh unavailable · retaining "+(catalog.length>seedForProfile(requestedProfile).length?"last loaded catalog":"offline seed only ("+REVIEWED_AT+")");}
+ }catch(err){
+  if(requestedProfile!==settings.profile)return;
+  status="Refresh unavailable · retaining current catalog";
+  if(catalog.length<=seedForProfile(requestedProfile).length){
+   try{
+    const snapshot=await fetch("/guide-snapshot.json",{signal:AbortSignal.timeout(10000)});
+    if(!snapshot.ok)throw new Error("Guide snapshot unavailable");
+    const items=await snapshot.json();
+    if(requestedProfile!==settings.profile)return;
+    const p=profile();
+    const included=items.filter(i=>isPublishedGear(i)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor)));
+    if(included.length){
+     catalog=[...new Map([...catalog,...included].map(i=>[i.id,i])).values()];
+     if(pendingIds)picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);
+     status="Reviewed BiS guide snapshot · "+REVIEWED_AT;
+    }
+   }catch{ /* The bundled starter items are still available. */ }
+  }
+ }
  finally{refreshing=false;if(requestedProfile!==settings.profile)refresh(true);else render()}
 }
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});

@@ -1,4 +1,4 @@
-import {SOURCE,SOURCE_REGISTRY,normalizeAll,isPublishedGear} from "../catalog.mjs";
+import {SOURCE,SOURCE_REGISTRY,withGuideSupplements,normalizeAll,isPublishedGear} from "../catalog.mjs";
 import {PROFILES,gearSlot} from "../engine.mjs";
 export default async function handler(req,res){
  if(req.method!=="GET")return res.status(405).json({error:"Method not allowed"});
@@ -8,7 +8,7 @@ export default async function handler(req,res){
   if(!Array.isArray(raw)||!Array.isArray(registry)||!registry.length)throw new Error("Invalid upstream");
   const audit={};
   const profile=PROFILES[req.query?.profile]||PROFILES["paladin-ret"];
-  const normalized=normalizeAll(raw,registry,audit).filter(i=>i.classes.includes(profile.className)&&!!gearSlot(i,profile)&&(!i.armor||profile.armor.includes(i.armor)));
+  const normalized=normalizeAll(withGuideSupplements(raw),registry,audit).filter(i=>i.classes.includes(profile.className)&&!!gearSlot(i,profile)&&(!i.armor||profile.armor.includes(i.armor)));
   const items=normalized.filter(isPublishedGear);
   if(!items.some(i=>i.approved))throw new Error("No eligible gear records returned");
   const latestUpstreamAt=items.map(i=>i.updatedAt).filter(Boolean).sort().at(-1)||null;

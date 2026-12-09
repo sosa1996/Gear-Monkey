@@ -327,7 +327,7 @@ export function score(p,f,items){
 // reward is treated as one copy unless a separate repeatable route is known.
 // Acquisition filters constrain new gear, not already-owned locked equipment.
 function ownedFilters(p,f){
- return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...p.armor],quality:2,requiredStat:""};
+ return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
 }
 export function lockedItemAllowed(item,p,f,now=Date.now()){
  return eligibility(item,p,ownedFilters(p,f),now);

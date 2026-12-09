@@ -1,3 +1,12 @@
+import {guideItems, guideAcquisition, craftRestrictions, supplementalItems} from "./guide-data.mjs";
+const guidesById=new Map();
+for(const [guide,ids] of Object.entries(guideItems)){
+ for(const id of ids){
+  if(!guidesById.has(id))guidesById.set(id,[]);
+  guidesById.get(id).push(guide);
+ }
+}
+
 export const SOURCE="https://raw.githubusercontent.com/Napalmsteak/WoW-Classic-Item-Caches/main/Forever%20Cache.json";
 export const SOURCE_REGISTRY="https://raw.githubusercontent.com/Napalmsteak/WoW-Classic-Item-Caches/main/itemDatabaseSources.json";
 export const REVIEWED_AT='2026-12-09';
@@ -47,7 +56,7 @@ const raidName=s=>/Barrow Deeps/i.test(s)?"The Barrow Deeps":/Hyjal Summit/i.tes
 const currentSoulforge=new Set([226969,226970,226971,226972,226973,226974,226975,226976]);
 // Tank variants have distinct current Forever names; do not reinstate the old Classic IDs.
 const tankSoulforge=new Set(["Soulforge Wristguards","Soulforge Waistguard","Soulforge Pauldrons","Soulforge Legguards","Soulforge Faceguard","Soulforge Handguards","Soulforge Sabatons","Soulforge Chestguards"]);
-const currentSoulforgeItem=(id,name)=>currentSoulforge.has(id)||tankSoulforge.has(name)&&id>=226984&&id<=226991;
+const currentSoulforgeItem=(id,name)=>currentSoulforge.has(id)||tankSoulforge.has(name)&&id>=226985&&id<=226992||id>=226977&&id<=226984&&/^Soulforge /.test(name);
 const PROT_GUIDE="https://www.wowhead.com/forever/guide/classes/paladin/protection/bis-gear";
 const tierRX=/\bSoulforge\b|\bDarkmantle\b|\bBeastmaster\b|\bDeathmist\b|\bFeralheart\b|\bFive Thunders\b|\bHeroism\b|\bSorcerer.s\b|\bVirtuous\b/i;
 const summonRX=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
@@ -170,7 +179,6 @@ export function playerRecordReason(x){
  if(!url||Number(url[1])!==x.itemId)return "wrong-item-provenance";
  const title=x.tooltipHtml.match(/<b class="q\d">([\s\S]*?)<\/b>/i);
  if(!title||comparableName(title[1])!==comparableName(x.name))return "tooltip-identity-mismatch";
- if(heldItems.has(x.itemId))return "acquisition-on-hold";
  return null;
 }
 export function auditCacheRecords(raw,registry=null){
@@ -184,7 +192,9 @@ export function auditCacheRecords(raw,registry=null){
   const keys=[],labels=[],types=[],phases=[];
   for(let j=0;j<(Array.isArray(x.sourceKeys)?x.sourceKeys.length:0);j++){
    const r=sourceMap.get(x.sourceKeys[j]);
-   if(!r||r.name!==x.sourceLabels?.[j]||r.type!==x.sourceTypes?.[j]||r.phase!==x.sourcePhases?.[j]){unmatchedSourceRefs++;continue;}
+   // The cache deduplicates each metadata array independently. The registry
+   // entry for this key supplies the association between label, type and phase.
+   if(!r||!x.sourceLabels?.includes(r.name)||!x.sourceTypes?.includes(r.type)||!x.sourcePhases?.includes(r.phase)){unmatchedSourceRefs++;continue;}
    keys.push(r.key);labels.push(r.name);types.push(r.type);phases.push(r.phase);
   }
   records.push({...x,sourceKeys:keys,sourceLabels:labels,sourceTypes:types,sourcePhases:phases});
@@ -195,7 +205,7 @@ const genericLabel=/^(?:Unknown source|Other(?: sources?)?|Achievement|Drops?|Qu
 function hasConcreteSource(x){
  return (x.sourceLabels||[]).some((label,j)=>typeof label==="string"&&label.trim()&&!genericLabel.test(label.trim())&&["Dungeon","Crafted","Reputation","Vendor","Quest","Drop","PvP","WorldBoss"].includes(x.sourceTypes?.[j])&&x.sourcePhases?.[j]===1);
 }
-export function isResearchCandidate(i){return i?.version==="Forever"&&i.approved===false&&i.sourceLead===true&&!i.raidHints;}
+export function isResearchCandidate(i){return i?.version==="Forever"&&i.approved===false&&(i.guideSources?.length>0||i.sourceLead===true&&!i.raidHints);}
 export function isPublishedGear(i){return i?.approved===true||isResearchCandidate(i);}
 function parseItem(x){
  if(!x||x.itemExpansion!=="Forever")return null;
@@ -203,7 +213,7 @@ function parseItem(x){
  if(x.sourceTypes?.includes("Recipe")||/^(?:Formula|Pattern|Plans|Recipe|Schematic|Design):/i.test(x.name)||/^\d+\s+(?:Green|Blue|Purple|White|Orange)\b/i.test(x.name))return null;
  if(/^Soulforge\b/i.test(x.name)&&!currentSoulforgeItem(x.itemId,x.name))return null;
  const h=x.tooltipHtml,t=cleanTooltip(h),q=+(h.match(/<b class="q(\d)">/)||[])[1];
- if(!Number.isInteger(q)||q<2||q>5)return null;
+ if(!Number.isInteger(q)||q<(guidesById.has(x.itemId)?1:2)||q>5)return null;
  const m=h.match(/<table\s+width=["']100%["']>\s*<tr>\s*<td>([^<]+)<\/td>(?:\s*<th>[\s\S]*?<span class="q1">([^<]*)<\/span>[\s\S]*?<\/th>)?/i);
  if(!m)return null;
  let slot=m[1].trim(),sub=(m[2]||"").trim();if(slot==="Robe")slot="Chest";if(slot==="Thrown"){slot="Ranged";sub="Thrown";}if(slot==="Shield"){slot="Off Hand";sub="Shield";}if(slot==="Off Hand"&&/^Shields?$/i.test(sub))sub="Shield";if(["Libram","Totem","Idol"].includes(slot)){sub=slot;slot="Relic";}
@@ -233,6 +243,16 @@ function parseItem(x){
 function makeRoute(i,type,label,extra={}){
  return {type,label,verified:true,rank:i.rank,rep:i.rep,faction:i.faction,raidDependencies:[],evidence:i.evidence[0],confidence:"database",...extra};
 }
+export function withGuideSupplements(raw){
+ const inputById=new Map(raw.map(x=>[x.itemId,x]));
+ for(const supplement of supplementalItems){
+  const cached=inputById.get(supplement.itemId);
+  if(!cached||cached.name===supplement.previousName&&playerRecordReason(cached)==="tooltip-identity-mismatch"){
+   inputById.set(supplement.itemId,{...cached,...supplement});
+  }
+ }
+ return [...inputById.values()];
+}
 export function normalizeAll(raw,registry=null,audit=null){
  const checked=auditCacheRecords(raw,registry);if(audit){audit.rejected=checked.rejected;audit.unmatchedSourceRefs=checked.unmatchedSourceRefs;audit.identityMatched=checked.records.length;}
  raw=checked.records;
@@ -241,7 +261,14 @@ export function normalizeAll(raw,registry=null,audit=null){
  for(const x of raw){
   const i=parseItem(x);if(!i)continue;
   // All high-level equipment and lower-level trinkets/relics and selected relevant gear.
-  if(i.itemLevel<45&&i.requiredLevel<40&&!["Trinket","Relic"].includes(i.slot)&&!i.priorityRank&&!reviewed.has(i.id))continue;
+  i.guideSources=guidesById.get(i.id);
+  const hold=heldItems.get(i.id);
+  if(hold){
+   i.acquisitionNote=hold.reason;
+   result.push(i);
+   continue;
+  }
+  if(i.itemLevel<45&&i.requiredLevel<40&&!["Trinket","Relic"].includes(i.slot)&&!i.priorityRank&&!reviewed.has(i.id)&&!i.guideSources)continue;
   const explicit=reviewed.get(i.id);
   if(explicit){i.routes.push(...explicit.routes);i.faction=explicit.faction;i.tier05||=explicit.tier05;i.tier05Required||=explicit.tier05Required;i.uniqueGroup=i.uniqueGroup||explicit.uniqueGroup;i.stats={...explicit.stats,...i.stats};i.evidence=explicit.evidence;}
   const labels=x.sourceLabels||[],types=x.sourceTypes||[],phases=x.sourcePhases||[];
@@ -259,7 +286,7 @@ export function normalizeAll(raw,registry=null,audit=null){
     // world drop and crafted buckets do not establish the necessary restrictions.
     if(type==="Dungeon"&&label&&label!=="Unknown source")i.routes.push(makeRoute(i,"Dungeon",label));
     if(type==="Drop"&&/\b(?:world drops?|rare elites)\b/i.test(label)&&/Binds when equipped/i.test(i.tooltip))i.routes.push(makeRoute(i,"Drop",label));
-    if(type==="Reputation"&&i.rep&&label&&label!=="Unknown source")i.routes.push(makeRoute(i,"Reputation",label,{faction:factionFor(label+" "+i.repFaction)}));
+    if(type==="Reputation"&&i.rep&&label&&label!=="Unknown source")i.routes.push(makeRoute(i,"Reputation",label,{faction:factionFor(label)}));
     if(type==="PvP"&&i.rank&&i.faction!=="Both")i.routes.push(makeRoute(i,"PvP",label));
    }
    const g=guideRoutes.get(i.name);
@@ -273,6 +300,13 @@ export function normalizeAll(raw,registry=null,audit=null){
     i.routes.push(makeRoute(i,fury.type,fury.label,{...fury,confidence:"guide",rep:Math.max(i.rep,fury.rep||0),faction:fury.faction||i.faction}));
    }
   }
+  if(craftRestrictions[i.id])i.routes=i.routes.filter(r=>r.type!=="Crafted");
+  if(!unknownRank&&!unknownRep){
+   for(const route of guideAcquisition[i.id]||[]){
+    if(i.raidHints&&!route.raidDependencies?.length)continue;
+    i.routes.push(makeRoute(i,route.type,route.label,{...route,confidence:"guide",rank:Math.max(i.rank,route.rank||0),rep:Math.max(i.rep,route.rep||0)}));
+   }
+  }
   // Generic dungeon labels may conceal a summon boss; keep them flagged unless
   // explicit boss information establishes a separate, ordinary acquisition route.
   i.routes=i.routes.map(r=>{
@@ -280,10 +314,13 @@ export function normalizeAll(raw,registry=null,audit=null){
    const namedOtherBoss=drop&&r.label.includes(" · ")&&!summonRX.test(r.label)&&!/Tier 0\.5 summon/i.test(r.label);
    const tier05Boss=drop&&(summonRX.test(r.label)||/Tier 0\.5 summon/i.test(r.label)||i.tier05Required&&!namedOtherBoss);
    const tier05QuestReward=i.tier05||((r.type==="Quest"||r.type==="Vendor")&&tierQuestRX.test(r.label));
-   const boeWorldEpic=i.quality===4&&/\bBinds when equipped\b/i.test(i.tooltip)&&r.type==="Drop"&&/\b(?:world drops?|rare elites?)\b/i.test(r.label);
+   const boeWorldEpic=r.boeWorldEpic===true||i.quality===4&&/\bBinds when equipped\b/i.test(i.tooltip)&&r.type==="Drop"&&/\b(?:world drops?|rare elites?)\b/i.test(r.label);
    return {...r,tier05Boss,tier05QuestReward,boeWorldEpic};
   });
   i.routes=i.routes.filter((r,k,a)=>a.findIndex(z=>z.type===r.type&&z.label===r.label&&z.faction===r.faction)===k);
+  // Both battleground quartermasters sell these same IDs. The tooltip names
+  // only one faction's reputation, so keep the faction on each purchase route.
+  if([19321,19587,19595].includes(i.id)&&["Alliance","Horde"].every(side=>i.routes.some(r=>r.type==="Reputation"&&r.faction===side)))i.faction="Both";
   i.approved=i.routes.length>0;
   result.push(i);
  }
