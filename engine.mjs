@@ -62,12 +62,33 @@ export function selectCharacter(settings,field,value,profiles=PROFILES){
  if(!race)return null;
  return {profile:id,race};
 }
+// Manual weights are per build and never mutate the underlying class/spec profile.
+export const MAX_STAT_WEIGHT=10000;
+export function defaultStatWeights(p){
+ return {...p.weights,sta:p.weights.sta??0,spirit:p.weights.spirit??0,hit:p.hitWeight,overcapHit:p.overcapHitWeight??0,exp:p.expertiseWeight,weaponSkill:p.weaponSkillWeight??0};
+}
+function validWeight(v){return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=MAX_STAT_WEIGHT;}
+export function sanitizeWeightOverrides(p,raw){
+ const result={},defaults=defaultStatWeights(p);
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return result;
+ for(const [k,v] of Object.entries(raw))if(Object.hasOwn(defaults,k)&&validWeight(v)&&v!==defaults[k])result[k]=v;
+ return result;
+}
+export function effectiveStatWeights(p,f){
+ return {...defaultStatWeights(p),...sanitizeWeightOverrides(p,f?.customWeights)};
+}
+function profileWithWeights(p,f){
+ const overrides=sanitizeWeightOverrides(p,f?.customWeights);
+ if(!Object.keys(overrides).length)return p;
+ const {hit,overcapHit,exp,weaponSkill,...weights}=effectiveStatWeights(p,f);
+ return {...p,weights,hitWeight:hit,overcapHitWeight:overcapHit,expertiseWeight:exp,weaponSkillWeight:weaponSkill};
+}
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:3,extraHit:0,rank:8,rep:3,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...profile.armor],
-    front:false,quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false};
+    front:false,quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{}};
 }
-export function resetGearFilters(settings){return {...defaults(PROFILES[settings.profile]),profile:settings.profile,race:settings.race};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),profile:settings.profile,race:settings.race,customWeights:sanitizeWeightOverrides(p,settings.customWeights)};}
 export function hitCap(p,f){return Math.max(0,p.meleeHit-f.talent*p.talent.hitPerPoint-p.races[f.race].hit-f.extraHit)}
 export function expCap(p,f){return f.front?p.expertiseFront:p.expertiseBehind}
 // Separate acquisition filters. Old cache/seed records may only have item-level flags.
@@ -114,7 +135,11 @@ export function eligibility(item,p,f,now=Date.now()){
 const n=(stats,k)=>Number(stats?.[k])||0;
 export function bonusHit(p,f){return f.talent*p.talent.hitPerPoint+p.races[f.race].hit+f.extraHit}
 export function spellGearCap(p,f){return Math.max(0,(p.spellHit??p.meleeHit)-bonusHit(p,f))}
-export function hitValue(p,f,h){const melee=Math.min(hitCap(p,f),Math.max(0,h)),spell=Math.min(spellGearCap(p,f),Math.max(0,h));return melee*p.hitWeight+Math.max(0,spell-melee)*(p.overcapHitWeight||0)}
+export function hitValue(p,f,h){
+ const melee=Math.min(hitCap(p,f),Math.max(0,h)),spell=Math.min(spellGearCap(p,f),Math.max(0,h));
+ const hit=f?.customWeights?.hit,overcap=f?.customWeights?.overcapHit;
+ return melee*(validWeight(hit)?hit:p.hitWeight)+Math.max(0,spell-melee)*(validWeight(overcap)?overcap:(p.overcapHitWeight||0));
+}
 export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&item.classes?.includes(p.className)&&p.slots.includes(item.slot)&&(!item.armor||f.armor.includes(item.armor))&&(item.slot!=="Two-Hand"||p.weapons.includes(item.weapon))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
@@ -152,6 +177,7 @@ function activeSetStats(p,items){
 }
 export const base=(p,i,weapon=null)=>Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*w,0)+(weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0);
 export function score(p,f,items){
+ p=profileWithWeights(p,f);
  const equipped=items.filter(Boolean),weapon=equipped.find(i=>i.slot==="Two-Hand")?.weapon||null,s={};
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
  const bonus=activeSetStats(p,equipped);for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
@@ -231,6 +257,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  return best||fail(blockedReason||"No compatible slot is available.");
 }
 export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
+ p=profileWithWeights(p,f);
  const fixed=p.slots.map((_,j)=>fixedItems[j]||null),lockedIndices=fixed.flatMap((i,j)=>i?[j]:[]);
  const normalized=normalizeEquipped(fixed,p,f,now,lockedIndices);
  if(fixed.some((i,j)=>i!==normalized[j]))throw Error("A locked item no longer meets equipment restrictions.");

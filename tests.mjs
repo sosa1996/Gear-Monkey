@@ -1,7 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT} from "./engine.mjs";
 import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -349,4 +349,43 @@ test("positive stat signs are omitted; real negative stats remain negative",()=>
  const raw={itemId:995101,name:"Signed Stat Helm",itemUrl:"https://www.wowhead.com/forever/item=995101",itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">Signed Stat Helm</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+15 Strength<br>-5 Stamina<br>−3 Spirit<br>-10 Spell Power'};
  const parsed=normalizeAll([raw])[0];
  assert.ok(parsed);assert.equal(parsed.stats.str,15);assert.equal(parsed.stats.sta,-5);assert.equal(parsed.stats.spirit,-3);assert.equal(parsed.stats.sp,-10);
+});
+
+test("manual stat weights validate saved values and preserve profile defaults",()=>{
+ const baseline=defaultStatWeights(p);
+ const clean=sanitizeWeightOverrides(p,{str:7,agi:0,hit:0,overcapHit:3,exp:0,weaponSkill:15,sta:.25,spirit:.1,ap:baseline.ap,unknown:200,crit:-1,dps:Infinity,sp:"8",haste:MAX_STAT_WEIGHT+1});
+ assert.equal(clean.str,7);assert.equal(clean.agi,0);assert.equal(clean.hit,0);assert.equal(clean.exp,0);assert.equal(clean.sta,.25);assert.equal(clean.spirit,.1);assert.equal(clean.ap,undefined);assert.equal(clean.unknown,undefined);assert.equal(clean.crit,undefined);assert.equal(clean.dps,undefined);assert.equal(clean.sp,undefined);assert.equal(clean.haste,undefined);
+ const actual=effectiveStatWeights(p,{...f,customWeights:clean});
+ assert.equal(actual.str,7);assert.equal(actual.agi,0);assert.equal(actual.crit,baseline.crit);assert.equal(defaultStatWeights(p).str,baseline.str);
+ assert.equal(effectiveStatWeights(p,f).str,baseline.str);
+ assert.equal(effectiveStatWeights(p,{...f,customWeights:JSON.parse(JSON.stringify(clean))}).hit,0);
+});
+test("custom weights affect passive AP, hit before and after cap, expertise and weapon skill",()=>{
+ const custom={...f,customWeights:{str:10,agi:0,ap:0,dps:2,hit:40,overcapHit:5,exp:20,weaponSkill:7,sta:1,spirit:.5}};
+ const w={slot:"Two-Hand",weapon:"Sword",stats:{str:3,agi:20,ap:100,dps:50,hit:6,exp:10,"skill:Sword":2,sta:4,spirit:2}};
+ assert.equal(hitValue(p,custom,6),205);
+ assert.equal(hitValue(p,custom,20),245);
+ assert.equal(score(p,custom,[w]).score,30+100+205+130+14+4+1);
+ assert.equal(p.weights.str,2.4);assert.equal(p.hitWeight,71.4);
+});
+test("custom weights change item ranking and Auto-fill without changing locks",()=>{
+ const head=SEED.find(i=>i.slot==="Head"&&eligibility(i,p,f,future)),chest=SEED.find(i=>i.slot==="Chest"&&eligibility(i,p,f,future));
+ const first={...head,id:996101,name:"Strength helm",stats:{str:20,hit:5},priorityRank:0};
+ const second={...head,id:996102,name:"Agility helm",stats:{agi:20,hit:5},priorityRank:0};
+ const locked={...chest,id:996103,name:"Locked chest",stats:{str:1},priorityRank:0};
+ const j=p.slots.indexOf("Head"),k=p.slots.indexOf("Chest"),fixed=p.slots.map(()=>null);fixed[k]=locked;
+ const pool=[first,second],custom={...f,customWeights:{str:0,agi:10}};
+ assert.equal(optimize(pool,p,f,future,fixed).picks[j],first);
+ const result=optimize(pool,p,custom,future,fixed);
+ assert.equal(result.picks[j],second);assert.equal(result.picks[k],locked);
+ assert.equal(score(p,custom,result.picks).stats.hit,5);
+ assert.ok(Math.abs(result.score-score(p,custom,result.picks).score)<1e-7);
+ const a=planEquip(first,p,custom,fixed,j,future,[k]),b=planEquip(second,p,custom,fixed,j,future,[k]);
+ assert.ok(b.value>a.value);
+ assert.equal(optimize(pool,p,{...custom,customWeights:{}},future,fixed).picks[j],first);
+});
+test("filter reset retains manually applied weights for the current character",()=>{
+ const custom={...f,race:"Dwarf",avoidT05:true,customWeights:{hit:30,agi:0}};
+ const next=resetGearFilters(custom);
+ assert.equal(next.race,"Dwarf");assert.equal(next.avoidT05,false);assert.equal(next.customWeights.hit,30);assert.equal(next.customWeights.agi,0);
 });

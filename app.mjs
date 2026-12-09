@@ -1,8 +1,8 @@
 import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT} from "./engine.mjs";
 import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
-const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
+const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -15,7 +15,7 @@ function load(){
  let saved;try{saved=JSON.parse(decodeURIComponent(location.hash.slice(1))||localStorage.getItem("gm-build-v1")||"null")}catch{}
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
- settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:""};
+ settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",customWeights:sanitizeWeightOverrides(p,s.customWeights)};
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
 }
@@ -71,7 +71,21 @@ function configure(){
  checks("types",TYPES,"types");checks("armor",p.armor,"armor");
  options($("requiredStat"),[["","Any stat"],...Object.entries(statNames)]);$("requiredStat").value=settings.requiredStat;
  options($("slot"),[["","All slots"],...[...new Set(p.slots)].map(x=>[x,x])]);$("slot").value=slot;
- $("weights").replaceChildren(...Object.entries({...p.weights,hit:p.hitWeight,exp:p.expertiseWeight,weaponSkill:p.weaponSkillWeight,overcapHit:p.overcapHitWeight}).flatMap(([k,v])=>[node("span",{text:statNames[k]||k}),node("b",{text:fmt(v)})]));
+ renderWeightControls();
+}
+function renderWeightControls(){
+ const p=profile(),defaults=defaultStatWeights(p),weights=effectiveStatWeights(p,settings);
+ const entries=Object.entries(weights),custom=Object.keys(sanitizeWeightOverrides(p,settings.customWeights)).length>0;
+ $("weights").replaceChildren(...entries.flatMap(([k,v])=>[
+  node("span",{text:statNames[k]||k}),node("b",{text:fmt(v),class:v!==defaults[k]?"custom-weight":""})
+ ]));
+ $("weight-mode").textContent=custom?" · Custom":"";
+ $("weight-fields").replaceChildren(...entries.map(([k,v])=>node("label",{class:"weight-field",for:"weight-"+k},[
+  node("span",{text:statNames[k]||k}),
+  node("input",{type:"number",id:"weight-"+k,"data-weight-key":k,value:v,min:0,max:MAX_STAT_WEIGHT,step:"any",required:"","aria-label":(statNames[k]||k)+" weight",title:"Default: "+defaults[k]})
+ ])));
+ $("weight-reset").disabled=!custom;
+ $("weight-feedback").textContent=custom?"Custom weights active.":"Default weights active.";
 }
 function raidControls(){
  $("raids").replaceChildren(...Object.entries(RAIDS).map(([raid,date])=>{
@@ -159,6 +173,15 @@ for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsE
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>setSlotFilter({slot:$("slot").value,activeIndex:null}));
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});
+$("weight-form").addEventListener("submit",event=>{
+ event.preventDefault();
+ if(!$("weight-form").reportValidity())return;
+ const values=Object.fromEntries([...$("weight-fields").querySelectorAll("[data-weight-key]")].map(input=>[input.dataset.weightKey,input.valueAsNumber]));
+ settings.customWeights=sanitizeWeightOverrides(profile(),values);
+ renderWeightControls();changed();
+ $("weight-feedback").textContent="Weights applied.";
+});
+$("weight-reset").addEventListener("click",()=>{settings.customWeights={};renderWeightControls();changed();$("weight-feedback").textContent="Default weights restored.";});
 $("reset").addEventListener("click",()=>{settings=resetGearFilters(settings);slot="";activeIndex=null;search="";$("query").value="";configure();render()});
 $("unlock-all").addEventListener("click",()=>{locks=[];lockNotice="All slots unlocked.";render()});
 $("clear").addEventListener("click",()=>{if(unresolvedLocks())return;pendingIds=null;picks=fixedItems();lockNotice=locks.length?"Cleared unlocked slots.":"";render()});
