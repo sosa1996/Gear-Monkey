@@ -115,11 +115,11 @@ function profileWithWeights(p,f){
  return {...p,resolvedWeights:true,weights,hitWeight:hit,overcapHitWeight:overcapHit,expertiseWeight:exp,overcapExpWeight:overcapExp,defenseWeight:def,defenseAfterWeight:overcapDefense,weaponSkillWeight:weaponSkill};
 }
 export function defaults(profile=PROFILES["paladin-ret"]){
-  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,
+  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{}};
 }
-export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),profile:settings.profile,race:settings.race,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f){return f.hitMode==="world"?Math.min(5,p.meleeHit):p.meleeHit;}
 export function hitCap(p,f){return Math.max(0,meleeHitTarget(p,f)-bonusHit(p,f));}
 export function defenseGearTarget(p,f){return Math.max(0,(p.defenseCap||0)-(p.baseDefense||0)-(f.bonusDefense||0));}
@@ -166,10 +166,12 @@ export function eligibility(item,p,f,now=Date.now()){
   });
 }
 const n=(stats,k)=>Number(stats?.[k])||0;
+export function canBlock(p){return p.offhandWeapons?.includes("Shield")??false;}
 export function bonusAvoidance(p,f,stats){
- // Each point of Defense above base adds 0.04 percentage points each to dodge, parry and miss.
- const defenseBonus=defenseTotal(p,f,stats)-(p.baseDefense||0);
- return n(stats,"dodge")+n(stats,"parry")+n(stats,"agi")*(p.dodgePerAgility||0)+defenseBonus*.12;
+ // Defense above base contributes 0.04 percentage points to each outcome.
+ const defensePerOutcome=(defenseTotal(p,f,stats)-(p.baseDefense||0))*.04;
+ const block=canBlock(p)&&!f.excludeBlockFromAvoidance?n(stats,"block")+defensePerOutcome:0;
+ return n(stats,"dodge")+n(stats,"parry")+n(stats,"agi")*(p.dodgePerAgility||0)+3*defensePerOutcome+block;
 }
 export function bonusHit(p,f){return f.talent*p.talent.hitPerPoint+p.races[f.race].hit+f.extraHit}
 export function spellGearCap(p,f){return f.hitMode==="world"?hitCap(p,f):Math.max(0,(p.spellHit??p.meleeHit)-bonusHit(p,f));}

@@ -422,12 +422,18 @@ test("Protection has a distinct guide-based tank profile and balanced default",(
  assert.equal(expertiseValue(prot,s,6.5),97.5);assert.equal(expertiseValue(prot,s,14),153.75);assert.equal(expertiseValue(prot,s,20),153.75);
  assert.equal(resetGearFilters({...s,tankPreset:"defensive",customWeights:{sta:5}}).tankPreset,"defensive");
 });
-test("tank avoidance includes gear dodge, parry, agility and Defense bonuses",()=>{
+test("tank avoidance counts block only for shield-capable tanks with block enabled",()=>{
  const prot=PROFILES["paladin-prot"],s=defaults(prot);
- assert.equal(bonusAvoidance(prot,s,{}),2.4);
+ assert.equal(s.excludeBlockFromAvoidance,false);
+ assert.ok(Math.abs(bonusAvoidance(prot,s,{})-3.2)<1e-8);
  const stats={dodge:1.5,parry:2,agi:20,def:10,block:9,armor:2100};
- assert.ok(Math.abs(bonusAvoidance(prot,s,stats)-8.1)<1e-8);
- assert.equal(bonusAvoidance(prot,{...s,bonusDefense:0},{armor:2100,block:9}),0);
+ assert.ok(Math.abs(bonusAvoidance(prot,s,stats)-18.3)<1e-8);
+ const withoutBlock={...s,excludeBlockFromAvoidance:true};
+ assert.ok(Math.abs(bonusAvoidance(prot,withoutBlock,stats)-8.1)<1e-8);
+ assert.ok(Math.abs(bonusAvoidance({...prot,offhandWeapons:[]},s,stats)-8.1)<1e-8);
+ assert.equal(bonusAvoidance(prot,{...withoutBlock,bonusDefense:0},{armor:2100,block:9}),0);
+ assert.equal(resetGearFilters(withoutBlock).excludeBlockFromAvoidance,true);
+ assert.equal(score(prot,s,[{stats}]).score,score(prot,withoutBlock,[{stats}]).score);
  const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,s,future));
  const armor={...helm,id:997031,stats:{armor:2100}},dodge={...helm,id:997032,stats:{dodge:1}};
  for(const tankPreset of ["defensive","balanced","offensive"]){
