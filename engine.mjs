@@ -79,31 +79,30 @@ export function hitValue(p,f,h){const melee=Math.min(hitCap(p,f),Math.max(0,h)),
 export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&item.classes?.includes(p.className)&&p.slots.includes(item.slot)&&(!item.armor||f.armor.includes(item.armor))&&(item.slot!=="Two-Hand"||p.weapons.includes(item.weapon))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
-export function guidePreferenceEnabled(items,p,f,now=Date.now()){
+export function rankingPreferenceEnabled(items,p,f,now=Date.now()){
  return p.className==="Paladin"&&p.name==="Retribution"&&!items.some(i=>i.routes?.some(r=>r.raidDependencies?.length&&eligibility({...i,routes:[r]},p,f,now)));
 }
 const WEAPON_SLOTS=["Two-Hand","One-Hand","Main Hand","Off Hand","Ranged"];
 export function rawStatsOnly(i,f={}){
  return !!(f.weaponRawStats&&WEAPON_SLOTS.includes(i.slot)||f.trinketRawStats&&i.slot==="Trinket");
 }
-export function guideTieRank(i,f={}){
- return rawStatsOnly(i,f)?0:(i.expertRank||0);
+export function rankingTieRank(i,f={}){
+ return rawStatsOnly(i,f)?0:(i.priorityRank||0);
 }
-export function guidePreference(i,p,enabled,f={}){
- return enabled&&([...WEAPON_SLOTS,"Trinket","Relic"].includes(i.slot))?guideTieRank(i,f):0;
+export function rankingPreference(i,p,enabled,f={}){
+ return enabled&&([...WEAPON_SLOTS,"Trinket","Relic"].includes(i.slot))?rankingTieRank(i,f):0;
 }
 // The item browser and optimizer must both respect the independent raw-stat overrides.
-// AP remains the passive-stat score; expert tiers are ranking preferences, not invented proc AP.
+// AP remains the passive-stat score; contextual ranking priorities are not additional AP.
 export function compareCandidates(a,b,p,f,enabled,slot,sort="score"){
  const delta=b.value-a.value;
  const byName=()=>a.i.name.localeCompare(b.i.name)||a.i.id-b.i.id;
- const guideOrder=guideTieRank(b.i,f)-guideTieRank(a.i,f);
+ const priorityOrder=rankingTieRank(b.i,f)-rankingTieRank(a.i,f);
  if(sort==="name")return byName();
- if(sort==="expert")return guideOrder||delta||byName();
  if(sort==="score"){
-  const specialOrder=slot?guidePreference(b.i,p,enabled,f)-guidePreference(a.i,p,enabled,f):0;
+  const specialOrder=slot?rankingPreference(b.i,p,enabled,f)-rankingPreference(a.i,p,enabled,f):0;
   const speedOrder=WEAPON_SLOTS.includes(a.i.slot)&&a.i.slot===b.i.slot&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(b.i.speed||0)-(a.i.speed||0):0;
-  return specialOrder||delta||guideOrder||speedOrder||byName();
+  return specialOrder||delta||priorityOrder||speedOrder||byName();
  }
  return (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||delta||byName();
 }
@@ -128,11 +127,11 @@ export function optimize(items,p,f,now=Date.now()){
  for(const i of pool)if(i.uniqueGroup){if(!groupSlots.has(i.uniqueGroup))groupSlots.set(i.uniqueGroup,new Set());groupSlots.get(i.uniqueGroup).add(i.slot);}
  const cross=i=>i.uniqueGroup&&groupSlots.get(i.uniqueGroup)?.size>1?i.uniqueGroup:null;
  const weaponTypes=[...new Set(pool.filter(i=>i.slot==="Two-Hand").map(i=>i.weapon))];
- const guideEnabled=guidePreferenceEnabled(pool,p,f,now),bonuses=p.setBonuses||[];
- const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.expert>b.expert));
+ const guideEnabled=rankingPreferenceEnabled(pool,p,f,now),bonuses=p.setBonuses||[];
+ const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.priority>b.priority));
  let overall=null;
  for(const weapon of weaponTypes.length?[...weaponTypes]:[null]){
-  let states=new Map([["start",{h:0,e:0,b:0,groups:[],picks:[],filled:0,expert:0,guide:0,sets:bonuses.map(()=>0)}]]);
+  let states=new Map([["start",{h:0,e:0,b:0,groups:[],picks:[],filled:0,priority:0,guide:0,sets:bonuses.map(()=>0)}]]);
   for(const slot of allSlots){
    const count=p.slots.filter(s=>s===slot).length,list=pool.filter(i=>i.slot===slot&&(slot!=="Two-Hand"||!weapon||i.weapon===weapon));
    const opts=new Map();
@@ -140,9 +139,9 @@ export function optimize(items,p,f,now=Date.now()){
     const chosen=group.filter(Boolean),groups=chosen.map(cross).filter(Boolean).sort();
     if(new Set(groups).size!==groups.length)return;
     const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
-    const b=chosen.reduce((a,i)=>a+base(p,i,weapon),0),filled=chosen.length,expert=chosen.reduce((a,i)=>a+guideTieRank(i,f),0);
-    const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+guidePreference(i,p,guideEnabled,f),0);
-    const key=[h,e,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,b,filled,expert,groups,picks:group,sets,guide};
+    const b=chosen.reduce((a,i)=>a+base(p,i,weapon),0),filled=chosen.length,priority=chosen.reduce((a,i)=>a+rankingTieRank(i,f),0);
+    const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
+    const key=[h,e,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,b,filled,priority,groups,picks:group,sets,guide};
     if(prefer(op,old))opts.set(key,op);
    }
    if(slot!=="Two-Hand"||!weapon)add(Array(count).fill(null));
@@ -153,15 +152,15 @@ export function optimize(items,p,f,now=Date.now()){
    const next=new Map();
    for(const st of states.values())for(const op of opts.values()){
     if(op.groups.some(g=>st.groups.includes(g)))continue;
-    const h=Math.min(H,st.h+op.h),e=Math.min(E,st.e+op.e),b=st.b+op.b,filled=st.filled+op.filled,expert=st.expert+op.expert;
-    const groups=[...st.groups,...op.groups].sort(),sets=st.sets.map((v,j)=>Math.min(bonuses[j].pieces,v+op.sets[j])),guide=st.guide+op.guide,k=[h,e,groups.join("|"),sets.join("|")].join(","),old=next.get(k),candidate={h,e,b,filled,expert,groups,picks:st.picks.concat(op.picks),sets,guide};
+    const h=Math.min(H,st.h+op.h),e=Math.min(E,st.e+op.e),b=st.b+op.b,filled=st.filled+op.filled,priority=st.priority+op.priority;
+    const groups=[...st.groups,...op.groups].sort(),sets=st.sets.map((v,j)=>Math.min(bonuses[j].pieces,v+op.sets[j])),guide=st.guide+op.guide,k=[h,e,groups.join("|"),sets.join("|")].join(","),old=next.get(k),candidate={h,e,b,filled,priority,groups,picks:st.picks.concat(op.picks),sets,guide};
     if(prefer(candidate,old))next.set(k,candidate);
    }
    states=next;
   }
   for(const st of states.values()){
    const value=st.b+hitValue(p,f,st.h/100)+p.expertiseWeight*st.e/100+bonuses.reduce((a,b,j)=>a+(st.sets[j]>=b.pieces?base(p,{stats:b.stats},weapon):0),0);
-   if(!overall||prefer({...st,b:value},{...overall,b:overall.score}))overall={picks:st.picks,score:value,filled:st.filled,expert:st.expert,guide:st.guide};
+   if(!overall||prefer({...st,b:value},{...overall,b:overall.score}))overall={picks:st.picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide};
   }
  }
  return overall||{picks:p.slots.map(()=>null),score:0};

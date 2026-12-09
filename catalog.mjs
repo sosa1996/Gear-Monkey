@@ -52,14 +52,14 @@ const repLevels={"Neutral":1,"Friendly":2,"Honored":3,"Revered":4,"Exalted":5};
 const factionFor=s=>/Stormpike Guard|Silverwing Sentinels|League of Arathor|Theramore Expeditionary Force|Alliance/i.test(s)?"Alliance":/Frostwolf Clan|Warsong Outriders|The Defilers|Darkspear Raiders|Horde/i.test(s)?"Horde":"Both";
 const cleanTooltip=s=>s.replace(/<!--[\s\S]*?-->/g,"").replace(/<br\s*\/?>/gi,"\n").replace(/<\/(?:tr|table|div|p)>/gi,"\n").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&amp;/g,"&").replace(/[ \t]+/g," ").replace(/ *\n */g,"\n").trim();
 
-const expertGroups=[
- [5,"BiS",["Lionheart Helm","Arcanoweave Cloak","Timbermaw Tunic","Pristine Scorpid Leggings","Nacreous Shell Necklace","Don Julio's Band","Channeler's Ring","Heart of Wyrmthalak","Blackhand's Breadth","Adaptive Combat Assistant","Darkmoon Card: Maelstrom","Hand of Justice","Destiny","Libram of Fervor"]],
- [4,"Near BiS",["Stalwart Helm","Howler's Furs","Dawn Armor","Theramore Gauntlets","Heartflame Gauntlets","Belt of the Archmage","Vindicator's Belt","Ironfeather Leggings","Sentinel's Lamellar Legguards","Furbolg Berserker's Boots","Mark of Fordring","Amulet of the Darkmoon","Blackblade of Shahram","Libram of Law"]],
- [3,"Great / situational",["Mask of the Unforgiven","Helm of the Executioner","Truestrike Shoulders","Lightforge Spaulders","Heliotrope Cloak","Vambraces of the Sadist","Gordok's Gauntlets","Storm Gauntlets","Bloodmail Gauntlets","Omokk's Girth Restrainer","Handcrafted Mastersmith Leggings","Cloudkeeper Legplates","Bloodmail Boots","Beads of Ogre Might","Rune Band of Wizardry","Highborne Research Tablet","The Blackrock Slicer","Blackhand Doomsaw","Demonshear","Malown's Slam","Taran Icebreaker","The Unstoppable Force","Flameslash Crescent","Stoneslayer"]],
- [2,"Good",["Eye of Rend","Battleborn Armbraces","Death Grips","Brigam Girdle","Devilsaur Leggings","Blackstone Ring","Tarnished Elven Ring","Smolderweb's Eye","Arcanite Reaper","Arcanite Champion","Hammer of the Titans","Stormcarver"]],
- [1,"Lower / optional",["Rune of the Guard Captain","Jewel of the Guard Captain","Manual Crowd Pummeler"]]
+const priorityGroups=[
+ [5,["Lionheart Helm","Arcanoweave Cloak","Timbermaw Tunic","Pristine Scorpid Leggings","Nacreous Shell Necklace","Don Julio's Band","Channeler's Ring","Heart of Wyrmthalak","Blackhand's Breadth","Adaptive Combat Assistant","Darkmoon Card: Maelstrom","Hand of Justice","Destiny","Libram of Fervor"]],
+ [4,["Stalwart Helm","Howler's Furs","Dawn Armor","Theramore Gauntlets","Heartflame Gauntlets","Belt of the Archmage","Vindicator's Belt","Ironfeather Leggings","Sentinel's Lamellar Legguards","Furbolg Berserker's Boots","Mark of Fordring","Amulet of the Darkmoon","Blackblade of Shahram","Libram of Law"]],
+ [3,["Mask of the Unforgiven","Helm of the Executioner","Truestrike Shoulders","Lightforge Spaulders","Heliotrope Cloak","Vambraces of the Sadist","Gordok's Gauntlets","Storm Gauntlets","Bloodmail Gauntlets","Omokk's Girth Restrainer","Handcrafted Mastersmith Leggings","Cloudkeeper Legplates","Bloodmail Boots","Beads of Ogre Might","Rune Band of Wizardry","Highborne Research Tablet","The Blackrock Slicer","Blackhand Doomsaw","Demonshear","Malown's Slam","Taran Icebreaker","The Unstoppable Force","Flameslash Crescent","Stoneslayer"]],
+ [2,["Eye of Rend","Battleborn Armbraces","Death Grips","Brigam Girdle","Devilsaur Leggings","Blackstone Ring","Tarnished Elven Ring","Smolderweb's Eye","Arcanite Reaper","Arcanite Champion","Hammer of the Titans","Stormcarver"]],
+ [1,["Rune of the Guard Captain","Jewel of the Guard Captain","Manual Crowd Pummeler"]]
 ];
-const expertByName=new Map(expertGroups.flatMap(([rank,label,names])=>names.map(n=>[n,{rank,label}])));
+const priorityByName=new Map(priorityGroups.flatMap(([rank,names])=>names.map(n=>[n,rank])));
 const guideRoutes=new Map();
 function addGuide(names,type,label,extra={}){for(const name of names)guideRoutes.set(name,{type,label,...extra});}
 // Only guide-confirmed pre-raid routes, separate from comprehensive item discovery.
@@ -134,9 +134,8 @@ function parseItem(x){
  const reqRep=t.match(/Requires\s+([^\n]+?)\s*[-–:]\s*(Neutral|Friendly|Honored|Revered|Exalted)\b/i);
  const rep=reqRep?repLevels[Object.keys(repLevels).find(k=>k.toLowerCase()===reqRep[2].toLowerCase())]:0;
  const evidence="https://www.wowhead.com/forever/item="+x.itemId;
- const expert=expertByName.get(x.name)||(/^Soulforge\b/.test(x.name)?{rank:4,label:"Set-dependent"}:null);
- const note=/(?:\bChance on hit:|\bUse:|\bchance to\b|\bSet\s*:)/i.test(t)?"Special effects / set bonuses may change actual DPS; not fully simulated.":null;
- return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforge.has(x.itemId)?"soulforge":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,expertRank:expert?.rank||0,expertLabel:expert?.label||"",expertNote:note,sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
+ const priorityRank=priorityByName.get(x.name)||(/^Soulforge\b/.test(x.name)?4:0);
+ return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforge.has(x.itemId)?"soulforge":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,priorityRank,sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
 }
 function makeRoute(i,type,label,extra={}){
  return {type,label,verified:true,rank:i.rank,rep:i.rep,faction:i.faction,raidDependencies:[],evidence:i.evidence[0],confidence:"database",...extra};
@@ -146,8 +145,8 @@ export function normalizeAll(raw){
  const result=[];
  for(const x of raw){
   const i=parseItem(x);if(!i)continue;
-  // All high-level equipment and lower-level trinkets/relics and guide picks.
-  if(i.itemLevel<45&&i.requiredLevel<40&&!["Trinket","Relic"].includes(i.slot)&&!i.expertRank&&!reviewed.has(i.id))continue;
+  // All high-level equipment and lower-level trinkets/relics and selected relevant gear.
+  if(i.itemLevel<45&&i.requiredLevel<40&&!["Trinket","Relic"].includes(i.slot)&&!i.priorityRank&&!reviewed.has(i.id))continue;
   const explicit=reviewed.get(i.id);
   if(explicit){i.routes.push(...explicit.routes);i.faction=explicit.faction;i.tier05||=explicit.tier05;i.tier05Required||=explicit.tier05Required;i.uniqueGroup=i.uniqueGroup||explicit.uniqueGroup;i.stats={...explicit.stats,...i.stats};i.evidence=explicit.evidence;}
   const labels=x.sourceLabels||[],types=x.sourceTypes||[],phases=x.sourcePhases||[];

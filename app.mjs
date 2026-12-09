@@ -1,4 +1,4 @@
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,guidePreferenceEnabled,rawStatsOnly,compareCandidates} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates} from "./engine.mjs";
 import {SEED,REVIEWED_AT} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
@@ -85,13 +85,13 @@ function render(){
    }return best;
  }
  const evaluated=matches.map(i=>({i,...candidate(i)}));
- const expertActive=guidePreferenceEnabled(pool,p,settings);
- evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,expertActive,slot,sort));
+ const rankingActive=rankingPreferenceEnabled(pool,p,settings);
+ evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,slot,sort));
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index})=>{
   const equipped=picks.some(x=>x?.id===i.id);const b=node("button",{text:equipped?"Equipped":research?"Unverified":"Equip",onClick:()=>{if(index>=0&&eligible(i)){pendingIds=null;picks[index]=i;render()}}});b.disabled=research||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
-  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only · guide and effects ignored"})]:i.expertLabel?[node("div",{class:"source",text:"Guide: "+i.expertLabel+(i.expertNote?" · passive AP excludes unmodeled effects":"")})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
+  return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Conflict"}),b])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;save();
@@ -111,7 +111,7 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog"+(manual?"?refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=2"+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
