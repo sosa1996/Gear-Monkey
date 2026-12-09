@@ -1,4 +1,5 @@
 export const SOURCE="https://raw.githubusercontent.com/Napalmsteak/WoW-Classic-Item-Caches/main/Forever%20Cache.json";
+export const SOURCE_REGISTRY="https://raw.githubusercontent.com/Napalmsteak/WoW-Classic-Item-Caches/main/itemDatabaseSources.json";
 export const REVIEWED_AT='2026-12-09';
 export const APPROVALS=[[12640,"Crafted","Blacksmithing","Blacksmithing / auction house","lionheart-helm"],[252483,"Crafted","Leatherworking","Leatherworking / auction house","dawn-armor"],[252484,"Crafted","Leatherworking","Leatherworking / auction house","timbermaw-tunic"],[252486,"Crafted","Leatherworking","Leatherworking / auction house","ironfeather-leggings"],[12632,"Crafted","Leatherworking","Leatherworking / auction house","storm-gauntlets"],[12936,"Dungeon","Blackrock Spire","Blackrock Spire · Warchief Rend Blackhand","battleborn-armbraces"],[12592,"Dungeon","Blackrock Spire","Blackrock Spire · General Drakkisath","blackblade-of-shahram"],[17713,"Dungeon","Maraudon","Maraudon · Princess Theradras","blackstone-ring"],[13142,"Dungeon","Blackrock Spire","Blackrock Spire · General Drakkisath","brigam-girdle"],[13340,"Dungeon","Stratholme","Stratholme · Baron Rivendare","cape-of-the-black-baron"],[12587,"Dungeon","Blackrock Spire","Blackrock Spire · Warchief Rend Blackhand","eye-of-rend"],[11815,"Dungeon","Blackrock Depths","Blackrock Depths · Emperor Dagran Thaurissan","hand-of-justice"],[12927,"Dungeon","Blackrock Spire","Blackrock Spire · Pyroguard Emberseer","truestrike-shoulders"],[22411,"Dungeon","Stratholme","Stratholme · Baron Rivendare","helm-of-the-executioner"],[13213,"Dungeon","Blackrock Spire","Blackrock Spire · Mother Smolderweb","smolderwebs-eye"],[22339,"Dungeon","Blackrock Spire","Blackrock Spire · Lord Valthalak (Tier 0.5 summon)","rune-band-of-wizardry",{"tier05Required":true}],[14616,"Dungeon","Scholomance","Scholomance · Lord Alexei Barov","bloodmail-boots"],[18722,"Dungeon","Stratholme","Stratholme · Magistrate Barthilas","death-grips"],[16728,"Dungeon","Stratholme","Stratholme · Baron Rivendare","lightforge-legplates"],[15411,"Quest","Quest Rewards","In Dreams · both factions","mark-of-fordring"],[22150,"Quest","Quest Rewards","Falrin's Vendetta · Dire Maul","beads-of-ogre-might"],[13965,"Quest","Quest Rewards","General Drakkisath's Demise / For The Horde! · Blackrock Spire","blackhands-breadth",{"split":true}],[270275,"Quest","Quest Rewards","Saving Sharpbeak · The Hinterlands","cleansed-vilebranch-medallion",{"faction":"Alliance"}],[19120,"Quest","Quest Rewards","Job Opening: Guard Captain of Revantusk Village","rune-of-the-guard-captain",{"faction":"Horde"}],[19325,"Reputation","Stormpike Guard","Alterac Valley · Stormpike Guard / Frostwolf Clan · Exalted","don-julios-band",{"rep":5,"uniqueGroup":"Band of Don"}],[19323,"Reputation","Stormpike Guard","Alterac Valley · Stormpike Guard / Frostwolf Clan · Exalted","the-unstoppable-force",{"rep":5}],[23203,"Drop","Drops","Risen Warrior / auction house","libram-of-fervor"],[226975,"Vendor","Vendors","Deliana · Ironforge · Tier 0.5 completion","soulforge-gauntlets",{"faction":"Alliance","tier05":true}],[272578,"PvP","Unknown source","Brave Stonehide · Orgrimmar · Rank 3","premier-sergeants-cloak",{"rank":3,"faction":"Horde"}]];
 export function normalize(raw, records){
@@ -104,8 +105,50 @@ function parseStats(t){
  }
  return stats;
 }
+// A tooltip in a client database does not prove an item is obtainable.
+const templateName=/^\s*\d+\s*[-_:]?\s*(?:Poor|Common|Uncommon|Rare|Epic|Legendary|Artifact|Green|Blue|Purple|White|Orange|Grey|Gray)\b/i;
+const testName=/^\s*(?:\[|<)|\b(?:GM|QA|DEV|DEBUG|TEST|TESTING|DUMMY|PLACEHOLDER|DEPRECATED|UNUSED|UNOBTAINABLE|DEVELOPER|INTERNAL USE)(?:['’]s)?\b|\bnot (?:obtainable|available to players)\b/i;
+const unavailableText=/\b(?:this item is not available to players|not available to players|not obtainable by players|for (?:gm|developer|internal|testing) use only|do not use)\b/i;
+// Dated availability review; do not treat a recipe tooltip as proof of current acquisition.
+const heldItems=new Map([[22385,{checkedAt:"2026-12-09",url:GUIDE,reason:"Current acquisition not confirmed; recipe existence alone is insufficient."}]]);
+const comparableName=s=>cleanTooltip(String(s||"")).replace(/&#(?:x([0-9a-f]+)|(\d+));/gi,(_,h,d)=>{const n=h?parseInt(h,16):+d;return Number.isInteger(n)&&n>=0&&n<=0x10ffff?String.fromCodePoint(n):"";}).replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&apos;|&rsquo;|’/gi,"'").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim().toLowerCase();
+export function playerRecordReason(x){
+ if(!x||x.itemExpansion!=="Forever"||!Number.isSafeInteger(x.itemId)||x.itemId<=0||!x.name||typeof x.tooltipHtml!=="string")return "invalid-record";
+ if(templateName.test(x.name)||testName.test(x.name)||x.isDeprecated===true||x.deprecated===true||x.isTestItem===true||x.isGMItem===true||x.unobtainable===true||x.availableToPlayers===false||x.obtainable===false||/^(?:deprecated|unobtainable|test|gm|not available to players)$/i.test(String(x.availability||"")))return "non-player-item";
+ if(unavailableText.test(cleanTooltip(x.tooltipHtml))||/^(?:Item\s*#?\s*\d+|Unknown Item)$/i.test(x.name.trim()))return "non-player-item";
+ const url=String(x.itemUrl||"").match(/^https:\/\/(?:www\.)?wowhead\.com\/forever\/item(?:=|%3d)(\d+)(?:[/?#]|$)/i);
+ if(!url||Number(url[1])!==x.itemId)return "wrong-item-provenance";
+ const title=x.tooltipHtml.match(/<b class="q\d">([\s\S]*?)<\/b>/i);
+ if(!title||comparableName(title[1])!==comparableName(x.name))return "tooltip-identity-mismatch";
+ if(heldItems.has(x.itemId))return "acquisition-on-hold";
+ return null;
+}
+export function auditCacheRecords(raw,registry=null){
+ const sourceMap=Array.isArray(registry)?new Map(registry.filter(r=>r.expansion==="Forever").map(r=>[r.key,r])):null;
+ if(sourceMap&&!sourceMap.size)throw Error("Empty Forever source registry");
+ const records=[],rejected={};let unmatchedSourceRefs=0;
+ for(const x of raw){
+  const reason=playerRecordReason(x);
+  if(reason){rejected[reason]=(rejected[reason]||0)+1;continue;}
+  if(!sourceMap){records.push(x);continue;}
+  const keys=[],labels=[],types=[],phases=[];
+  for(let j=0;j<(Array.isArray(x.sourceKeys)?x.sourceKeys.length:0);j++){
+   const r=sourceMap.get(x.sourceKeys[j]);
+   if(!r||r.name!==x.sourceLabels?.[j]||r.type!==x.sourceTypes?.[j]||r.phase!==x.sourcePhases?.[j]){unmatchedSourceRefs++;continue;}
+   keys.push(r.key);labels.push(r.name);types.push(r.type);phases.push(r.phase);
+  }
+  records.push({...x,sourceKeys:keys,sourceLabels:labels,sourceTypes:types,sourcePhases:phases});
+ }
+ return {records,rejected,unmatchedSourceRefs};
+}
+const genericLabel=/^(?:Unknown source|Other(?: sources?)?|Achievement|Drops?|Quest Rewards?|Vendors?|PvP)$/i;
+function hasConcreteSource(x){
+ return (x.sourceLabels||[]).some((label,j)=>typeof label==="string"&&label.trim()&&!genericLabel.test(label.trim())&&["Dungeon","Crafted","Reputation","Vendor","Quest","Drop","PvP","WorldBoss"].includes(x.sourceTypes?.[j])&&x.sourcePhases?.[j]===1);
+}
+export function isResearchCandidate(i){return i?.version==="Forever"&&i.approved===false&&i.sourceLead===true&&!i.raidHints;}
+export function isPublishedGear(i){return i?.approved===true||isResearchCandidate(i);}
 function parseItem(x){
- if(!x||x.itemExpansion!=="Forever"||!Number.isSafeInteger(x.itemId)||!x.name||!x.tooltipHtml||/^\[|test item|deprecated|unused|not obtainable/i.test(x.name))return null;
+ if(!x||x.itemExpansion!=="Forever")return null;
  // Recipes contain the tooltip of their product: never treat the recipe itself as equipment.
  if(x.sourceTypes?.includes("Recipe")||/^(?:Formula|Pattern|Plans|Recipe|Schematic|Design):/i.test(x.name)||/^\d+\s+(?:Green|Blue|Purple|White|Orange)\b/i.test(x.name))return null;
  if(/^Soulforge\b/i.test(x.name)&&!currentSoulforge.has(x.itemId))return null;
@@ -135,12 +178,14 @@ function parseItem(x){
  const rep=reqRep?repLevels[Object.keys(repLevels).find(k=>k.toLowerCase()===reqRep[2].toLowerCase())]:0;
  const evidence="https://www.wowhead.com/forever/item="+x.itemId;
  const priorityRank=priorityByName.get(x.name)||(/^Soulforge\b/.test(x.name)?4:0);
- return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforge.has(x.itemId)?"soulforge":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,priorityRank,sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
+ return {id:x.itemId,name:x.name,version:"Forever",approved:false,slot,quality:q,classes,faction:factionFor(reqRep?.[1]||""),armor:ARMOR.includes(sub)&&slot!=="Back"?sub:null,weapon:isWeapon?sub:null,tier05,tier05Required,uniqueGroup:(t.match(/Unique-Equipped:\s*([^\n(]+?)\s*\(1\)/i)?.[1]?.trim()||(/\bUnique(?:-Equipped)?\b/.test(t)?String(x.itemId):null)),setKey:currentSoulforge.has(x.itemId)?"soulforge":null,stats:parseStats(t),routes:[],icon:/^[a-z0-9_]+$/i.test(x.iconName||"")?x.iconName:"inv_misc_questionmark",tooltip:t.slice(0,1800),updatedAt:x.lastUpdatedAt||null,evidence:[evidence],itemLevel,requiredLevel,rank,rep,repFaction:reqRep?.[1]||"",speed:+(t.match(/Speed\s+([\d.]+)/i)||[])[1]||0,priorityRank,wowheadUrl:evidence,dataOrigin:"wowhead-forever-cache",sourceLead:hasConcreteSource(x),sourceLabels:x.sourceLabels||[],sourceTypes:x.sourceTypes||[],raidHints:RAIDS_RX.test((x.sourceLabels||[]).join(" ")+" "+x.name+" "+t)};
 }
 function makeRoute(i,type,label,extra={}){
  return {type,label,verified:true,rank:i.rank,rep:i.rep,faction:i.faction,raidDependencies:[],evidence:i.evidence[0],confidence:"database",...extra};
 }
-export function normalizeAll(raw){
+export function normalizeAll(raw,registry=null,audit=null){
+ const checked=auditCacheRecords(raw,registry);if(audit){audit.rejected=checked.rejected;audit.unmatchedSourceRefs=checked.unmatchedSourceRefs;audit.identityMatched=checked.records.length;}
+ raw=checked.records;
  const reviewed=new Map(normalize(raw,APPROVALS).map(i=>[i.id,i]));
  const result=[];
  for(const x of raw){
@@ -153,11 +198,12 @@ export function normalizeAll(raw){
   const hasCurrent=phases.includes(1);
   const unknownRank=/Requires (?:Honor|PvP|Military) Rank/i.test(i.tooltip)&&!i.rank;
   const unknownRep=/Requires [^\n]*(?:Honored|Revered|Exalted|Friendly)/i.test(i.tooltip)&&!i.rep;
-  if(hasCurrent&&!unknownRank&&!unknownRep){
+  if(!unknownRank&&!unknownRep){
    for(let k=0;k<labels.length;k++){
-    if(phases[k]!==1)continue;
     const label=String(labels[k]||""),type=types[k],raid=raidName(label);
-    if(type==="Raid"&&raid){i.routes.push(makeRoute(i,"Raid",label,{raidDependencies:[raid]}));continue;}
+    // Raid availability is enforced by the raid selection and release date in the engine.
+    if(type==="Raid"&&raid&&(phases[k]===1||phases[k]===2)){i.routes.push(makeRoute(i,"Raid",label,{raidDependencies:[raid]}));continue;}
+    if(phases[k]!==1)continue;
     if(RAIDS_RX.test(label)||i.raidHints)continue;
     // Direct dungeon source is explicit in the cache. Generic quest, vendor, PvP,
     // world drop and crafted buckets do not establish the necessary restrictions.
@@ -167,7 +213,7 @@ export function normalizeAll(raw){
     if(type==="PvP"&&i.rank&&i.faction!=="Both")i.routes.push(makeRoute(i,"PvP",label));
    }
    const g=guideRoutes.get(i.name);
-   if(g&&!i.raidHints&&i.classes.includes("Paladin")){
+   if(hasCurrent&&g&&!i.raidHints&&i.classes.includes("Paladin")){
     const route=makeRoute(i,g.type,g.label,{...g,evidence:GUIDE,confidence:"guide",rank:i.rank,rep:Math.max(i.rep,g.rep||0),faction:g.faction||i.faction});
     i.routes.push(route);
    }

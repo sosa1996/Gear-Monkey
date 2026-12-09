@@ -1,5 +1,5 @@
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip} from "./engine.mjs";
-import {SEED,REVIEWED_AT} from "./catalog.mjs";
+import {SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8% (estimate)"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
@@ -74,7 +74,7 @@ function render(){
   return node("div",{class:"slot"+(!i?" empty":"")+(activeIndex===index?" active":""),onClick:browse},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label}),i?itemLink(i):node("button",{text:"Choose item",onClick:browse})]),i?node("button",{text:"×","aria-label":"Remove "+i.name,onClick:e=>{e.stopPropagation();pendingIds=null;picks[index]=null;render()}}):node("button",{text:"›","aria-label":"Browse "+label,onClick:browse})]);
  }));
  const pool=catalog.filter(eligible);
- const candidates=research?catalog.filter(i=>!i.approved&&canBrowse(i,p,settings)&&!i.raidHints&&(i.sourceTypes?.some(t=>settings.types.includes(t))||i.sourceTypes?.includes("Other"))):pool;
+ const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&i.sourceTypes?.some(t=>settings.types.includes(t))):pool;
  const matches=candidates.filter(i=>(!slot||i.slot===slot)&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
  function candidate(i){return planEquip(i,p,settings,picks,activeIndex);}
  const evaluated=matches.map(i=>({i,...candidate(i)}));
@@ -84,7 +84,7 @@ function render(){
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason})=>{
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
-  const why=research?"Acquisition requirements are unverified.":reason;
+  const why=research?"Named source in the data; exact acquisition requirements are not confirmed.":reason;
   const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{const plan=planEquip(i,profile(),settings,picks,activeIndex);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
   return node("div",{class:"itemrow"},[itemLink(i,true),node("div",{},[itemLink(i),source,node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?(value>=0?"+":"")+fmt(value)+" AP":"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
@@ -107,14 +107,14 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=2"+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=3"+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
-  const next=data.items.filter(i=>i.version==="Forever"&&Array.isArray(i.routes)&&i.stats);
+  const next=data.items.filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
   if(!next.length)throw new Error("Empty gear database");catalog=next;
   if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
-  status="Checked "+new Date(data.checkedAt).toLocaleString()+" · source snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
+  status="Checked "+new Date(data.checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
  }catch(err){status="Refresh unavailable · retaining "+(catalog.length>SEED.length?"last loaded catalog":"offline seed only ("+REVIEWED_AT+")");}
  finally{refreshing=false;render()}
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip} from "./engine.mjs";
-import {SEED,normalizeAll} from "./catalog.mjs";
+import {SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);assert.ok(SEED.every(i=>i.version==="Forever"&&i.approved===true&&i.routes.every(r=>r.verified&&r.evidence)));for(const id of [279260,279256,273909,273910,273911,280925,22385])assert.equal(item(id),undefined);assert.equal(eligibility({...item(12640),version:"Classic"},p,f),false);assert.equal(eligibility({...item(12640),approved:false},p,f),false)});
@@ -11,7 +11,7 @@ test("raid-only quests and crafts cannot leak",()=>{const r=Object.keys(RAIDS)[0
 test("optimizer uses eligible gear without unique-equipped duplicates",()=>{for(const race of Object.keys(p.races))for(const avoidT05 of [true,false]){const filter={...f,race,avoidT05};const result=optimize(SEED,p,filter);const picks=result.picks.filter(Boolean);assert.ok(picks.length>=12);assert.ok(picks.every(i=>eligibility(i,p,filter)));const groups=picks.map(i=>equipmentGroup(i,p,filter)).filter(Boolean);assert.equal(new Set(groups).size,groups.length);assert.ok(Number.isFinite(result.score));}});
 
 test("full import discovers new IDs, not the original allowlist",()=>{
- const raw=(id,name,type,label,stats="+10 Strength",phase=1)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[phase],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>'+stats});
+ const raw=(id,name,type,label,stats="+10 Strength",phase=1)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[phase],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>'+stats});
  const rows=normalizeAll([raw(999991,"New Dungeon Helm","Dungeon","Scholomance"),raw(999992,"Unknown Quest Helm","Quest","Quest Rewards"),raw(999993,"New Raid Helm","Raid","Hyjal Summit"),raw(999994,"Future Helm","Dungeon","Scholomance","+100 Strength",2)]);
  assert.equal(rows.length,4);const by=id=>rows.find(i=>i.id===id);
  assert.ok(eligibility(by(999991),p,f,future));assert.equal(by(999991).stats.str,10);
@@ -37,7 +37,7 @@ test("optimizer and scorer agree on full-set score",()=>{
 });
 
 test("recipe tooltips and obsolete Soulforge copies cannot become equipment",()=>{
- const raw=(id,name,types)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:types,sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
+ const raw=(id,name,types)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:types,sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
  assert.equal(normalizeAll([raw(999991,"Pattern: Helm",["Dungeon","Recipe"]),raw(22093,"Soulforge Spaulders",["Quest"]),raw(999992,"63 Green Frost Belt",["Dungeon"])]).length,0);
 });
 test("contextual item ranking does not inflate passive AP",()=>{
@@ -69,7 +69,7 @@ test("T0.5 boss-only exclusion respects independent ordinary sources",()=>{
  assert.ok(eligibility(alternate,p,{...f,avoidT05Bosses:true}));
 });
 test("new catalog flags Falrin rewards and Theldren loot independently",()=>{
- const raw=(id,name,type,label,tail)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength<br>'+tail});
+ const raw=(id,name,type,label,tail)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength<br>'+tail});
  const rows=normalizeAll([raw(999995,"Theldren Helm","Dungeon","Blackrock Depths","Dropped by: Theldren"),raw(999996,"Ordinary Helm","Dungeon","Blackrock Depths","Dropped by: Lord Roccor"),raw(999997,"Beads of Ogre Mojo","Quest","Quest Rewards","")]);
  const boss=rows[0],normal=rows[1],beads=rows[2];
  assert.ok(boss.tier05Required&&boss.routes.every(r=>r.tier05Boss));
@@ -90,7 +90,7 @@ test("BoE world epic filter excludes only epic bind-on-equip world drops",()=>{
  assert.ok(result.picks.filter(Boolean).every(i=>i.id!==world.id));
 });
 test("world epic metadata is derived from source and binding, not quality alone",()=>{
- const raw=(id,name,quality,bind,type,label)=>({itemId:id,name,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q'+quality+'">'+name+'</b><br>Item Level 60<br>'+bind+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
+ const raw=(id,name,quality,bind,type,label)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q'+quality+'">'+name+'</b><br>Item Level 60<br>'+bind+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
  const rows=normalizeAll([raw(990010,"Epic world helm",4,"Binds when equipped","Drop","World drops"),raw(990011,"Blue world helm",3,"Binds when equipped","Drop","World drops"),raw(990012,"Epic dungeon helm",4,"Binds when equipped","Dungeon","Scholomance")]);
  assert.equal(rows[0].routes[0].boeWorldEpic,true);assert.equal(rows[1].routes[0].boeWorldEpic,false);assert.equal(rows[2].routes[0].boeWorldEpic,false);
 });
@@ -163,4 +163,29 @@ test("blocked equipment reports source or cross-slot unique restriction",()=>{
  const blocked=planEquip({...trinket,uniqueGroup:group},p,f,set,null,future);
  assert.equal(blocked.status,"blocked");assert.ok(blocked.reason.includes("Unique-equipped conflict"));
  assert.equal(planEquip({...trinket,approved:false},p,f,set,null,future).status,"unavailable");
+});
+
+test("numeric test gear and explicit non-player items never reach either list",()=>{
+ const make=(id,name,extra={})=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q4">'+name+'</b><br>Item Level 90<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 60<br>+50 Strength',...extra});
+ const rows=[make(20324,"90 Epic Frost Belt"),make(20149,"90 Epic Warrior Axe"),make(20267,"90 Epic Rogue Belt"),make(990020,"70 Rare Test Ring"),make(990021,"GM's Hood"),make(990022,"Ordinary Name",{availableToPlayers:false}),make(990023,"Placeholder Helm"),make(990024,"Real High-Level Helm")];
+ const normalized=normalizeAll(rows);
+ assert.equal(normalized.length,1);assert.equal(normalized[0].id,990024);assert.ok(eligibility(normalized[0],p,f,future));
+});
+test("Wowhead item identity must match the Forever version, item id and tooltip title",()=>{
+ const raw={itemId:990030,name:"Real Helm",itemUrl:"https://www.wowhead.com/forever/item=990030/real-helm",itemExpansion:"Forever",tooltipHtml:'<b class="q3">Real Helm</b>'};
+ assert.equal(playerRecordReason(raw),null);
+ for(const x of [{...raw,itemUrl:"https://www.wowhead.com/classic/item=990030"},{...raw,itemUrl:"https://www.wowhead.com/forever/item=990031"},{...raw,itemUrl:"https://example.com/forever/item=990030"},{...raw,itemUrl:""},{...raw,tooltipHtml:'<b class="q3">Other Helm</b>'}])assert.ok(playerRecordReason(x));
+});
+test("source references are matched to the Forever source registry and unknown-only records stay hidden",()=>{
+ const registry=[{key:"forever::dungeon::scholomance",expansion:"Forever",name:"Scholomance",type:"Dungeon",phase:1},{key:"forever::other::unknown source",expansion:"Forever",name:"Unknown source",type:"Other",phase:1},{key:"forever::crafted::blacksmithing",expansion:"Forever",name:"Blacksmithing",type:"Crafted",phase:1},{key:"forever::raid::hyjal summit",expansion:"Forever",name:"Hyjal Summit",type:"Raid",phase:2}];
+ const make=(id,name,key,type,label,phase=1)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceKeys:[key],sourceTypes:[type],sourceLabels:[label],sourcePhases:[phase],tooltipHtml:'<b class="q4">'+name+'</b><br>Item Level 65<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 60<br>+20 Strength'});
+ const rows=[make(990041,"Dungeon Helm",registry[0].key,"Dungeon","Scholomance"),make(990042,"Unknown Helm",registry[1].key,"Other","Unknown source"),make(990043,"Recipe Lead Helm",registry[2].key,"Crafted","Blacksmithing"),make(990044,"Wrong Source Helm",registry[1].key,"Dungeon","Scholomance"),make(990045,"Raid Helm",registry[3].key,"Raid","Hyjal Summit",2)];
+ const audit={};const parsed=normalizeAll(rows,registry,audit),by=id=>parsed.find(i=>i.id===id);
+ assert.equal(audit.unmatchedSourceRefs,1);assert.ok(isPublishedGear(by(990041)));assert.ok(!isPublishedGear(by(990042)));assert.ok(isResearchCandidate(by(990043)));assert.ok(!isPublishedGear(by(990044)));
+ assert.ok(!eligibility(by(990045),p,f,future));assert.ok(eligibility(by(990045),p,{...f,raidsEnabled:true},future));assert.ok(!eligibility(by(990045),p,{...f,raidsEnabled:true},Date.parse("2026-12-01")));
+});
+test("generic acquisition categories cannot masquerade as confirmed named research leads",()=>{
+ const make=(id,type,label)=>({itemId:id,name:"Generic Helm "+id,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q4">Generic Helm '+id+'</b><br>Item Level 65<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 60<br>+20 Strength'});
+ const rows=normalizeAll([make(990051,"Other","Unknown source"),make(990052,"Quest","Quest Rewards"),make(990053,"Drop","Drops"),make(990054,"Vendor","Vendors"),make(990055,"PvP","PvP"),make(990056,"Crafted","Blacksmithing")]);
+ assert.equal(rows.filter(isPublishedGear).length,1);assert.equal(rows.filter(isResearchCandidate)[0].id,990056);
 });
