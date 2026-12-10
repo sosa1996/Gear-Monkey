@@ -11,15 +11,25 @@
 .top::before, .top::after, .panel::before, .panel::after,
 .character-bar::before, .character-bar::after { content: none; }
 
-.top {
-  background-image: url("./monkey.webp"), linear-gradient(180deg, #353c3d, #22292c 45%, #1b2224);
-  background-position: right 9% top, center;
-  background-size: auto 94%, cover;
-  background-repeat: no-repeat;
+.top .logo {
+  position: relative;
+  width: 66px;
+  height: 56px;
+  margin-top: 12px;
+}
+.top .logo svg {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  height: calc(100% + 16px);
+  pointer-events: none;
 }
 @media (max-width: 700px) {
   .top { border-width: 13px; }
   .panel { border-width: 9px; }
   .character-bar { border-width: 8px; }
-  .top { background-position: right 1% top, center; background-size: auto clamp(59px, 18vw, 106px), cover; }
+  .top .logo { width: 56px; height: 48px; }
+  .top .logo svg { height: calc(100% + 12px); }
 }
