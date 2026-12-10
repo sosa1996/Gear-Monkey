@@ -1,6 +1,6 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
+  "buildCommand": "npm test && node previews/horde-borders/build.mjs",
+  "outputDirectory": "previews/horde-borders/dist",
   "framework": null,
   "functions": {
     "api/catalog.js": {
