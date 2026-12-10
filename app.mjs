@@ -168,7 +168,7 @@ function showTip(e,i){
    ...set.pieces.map(piece=>line(piece.name,piece.equipped?"tip-worn":"tip-inactive")),
    ...set.bonuses.map(bonus=>line(formatTooltipStats(bonus.text),bonus.active?"tip-active":"tip-inactive")),
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
-  line((i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n"),"extra"));
+  ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[]));
  t.style.display="block";
  const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
  t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";

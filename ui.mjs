@@ -86,9 +86,58 @@ export function stepWeight(value,direction,max){
  return Math.min(max,Math.max(0,Number((n+Math.sign(direction)*0.1).toPrecision(15))));
 }
 
+// Compare whole source names so similarly named quests and locations stay distinct.
+function sourceParts(label){
+ return new Set(label.toLowerCase().replace(/\s+/g," ").replace(/[\u2019\u2018]/g,"'")
+  .replace(/\b(honored|revered|exalted|friendly|neutral) with /g,"$1 \u00b7 ")
+  .replace(/:\s*requires\s+/g," \u00b7 ").replace(/\s+vendor:\s*$/,"")
+  .split(/[\u00b7()\/]|\s+or\s+/).map(part=>part.trim().replace(/^the\s+|[,.:]+$/g,"")).filter(Boolean));
+}
+function groupSourceLabels(labels){
+ const groups=new Map();
+ for(const label of labels){
+  const detail=label.match(/^(.+?)\s+\u00b7\s+(.+)$/)||label.match(/^(.+?)\s+\(([^()]+)\)$/);
+  const name=detail?detail[1]:label;
+  if(!groups.has(name))groups.set(name,{label,details:new Set()});
+  if(detail)groups.get(name).details.add(detail[2]);
+ }
+ return [...groups].map(([name,{label,details}])=>{
+  if(details.size<2)return label;
+  const both=details.delete("both factions");
+  return name+" \u00b7 "+[...details].join(" / ")+(both?" (both factions)":"");
+ });
+}
+function tooltipSourceLines(item,lines){
+ const labels=item.routes?.length?item.routes.map(r=>r.label):item.sourceLabels||[];
+ const entries=labels.filter(Boolean).flatMap(label=>label.split(/(?<=\))\s+\/\s+(?=[^/]+\()/)).map(label=>({label:label.trim(),parts:sourceParts(label)}));
+ const sources=entries.filter((entry,index)=>entry.parts.size&&!entries.some((other,n)=>
+  (other.parts.size>entry.parts.size||other.parts.size===entry.parts.size&&n<index)&&
+  [...entry.parts].every(part=>other.parts.has(part))));
+ const used=new Set();
+ const seen=new Set();
+ const body=[];
+ for(const line of lines){
+  const match=line.match(/^(Dropped by|Sold by):\s*(.+)$/i);
+  if(!match){body.push(line);continue;}
+  const names=sourceParts(match[2]);
+  const key=match[1].toLowerCase()+":"+match[2].toLowerCase();
+  if(seen.has(key))continue;
+  seen.add(key);
+  const source=sources.find(entry=>[...names].every(name=>entry.parts.has(name))&&!used.has(entry));
+  if(!source){body.push(line);continue;}
+  used.add(source);
+  // Keep the drop chance next to the boss and add its dungeon to the same line.
+  const parts=source.label.split(/\s*\u00b7\s*/);
+  if(source.parts.size===names.size)body.push(line);
+  else if(parts.length===2&&parts[1].toLowerCase()===match[2].toLowerCase())body.push(line+" ("+parts[0]+")");
+  else body.push(source.label);
+ }
+ return {lines:body,sources:groupSourceLabels(sources.filter(entry=>!used.has(entry)).map(entry=>entry.label))};
+}
+
 const setHeader=/^(.+?)\s+\(\d+\/(\d+)\)(?:[ \t]+(.*))?$/;
 export function itemTooltip(item,equipped){
- const lines=(item.tooltip||"").split(/\r?\n/).map(line=>line.trim());
+ const {lines,sources}=tooltipSourceLines(item,(item.tooltip||"").split(/\r?\n/).map(line=>line.trim()));
  if(lines[0]===item.name)lines.shift();
  const body=[],header=[];
  const binding=/\b(?:Binds when (?:picked up|equipped|used)|Soulbound|Binds to account)\b/i;
@@ -113,7 +162,7 @@ export function itemTooltip(item,equipped){
  }
  while(body.length&&!body[0])body.shift();
  const index=body.findIndex(line=>setHeader.test(line));
- if(index<0)return {bind,slot,type,header,body};
+ if(index<0)return {bind,slot,type,header,sources,body};
  const [_,name,total,first]=body[index].match(setHeader);
  const tail=body.slice(index+1);
  const names=first?[first]:[];
@@ -150,5 +199,5 @@ export function itemTooltip(item,equipped){
   const required=Number(bonus[1]);
   bonuses.push({text:tail.shift(),effect:bonus[2].trim(),required,active:count>=required});
  }
- return {bind,slot,type,header,body:body.slice(0,index),set:{name,total:Number(total),count,pieces,bonuses},tail};
+ return {bind,slot,type,header,sources,body:body.slice(0,index),set:{name,total:Number(total),count,pieces,bonuses},tail};
 }

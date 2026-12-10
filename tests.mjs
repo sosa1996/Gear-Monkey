@@ -569,9 +569,32 @@ test("Forever cache keeps guide evidence and weapon skill for Fury gear",()=>{
 
 test("tooltip headers separate binding, slot and type while retaining restrictions",()=>{
  const helm={name:"Test Helm",slot:"Head",tooltip:"Test Helm\nCrafted\nItem Level 55\nBinds when equipped\nUnique-Equipped: Artisan's Tier (1) Head Plate\n\n310 Armor\nRequires Level 50"};
- assert.deepEqual(itemTooltip(helm,[]),{bind:"Binds when equipped",slot:"Head",type:"Plate",header:["Crafted","Unique-Equipped: Artisan's Tier (1)"],body:["310 Armor","Requires Level 50"]});
+ assert.deepEqual(itemTooltip(helm,[]),{bind:"Binds when equipped",slot:"Head",type:"Plate",sources:[],header:["Crafted","Unique-Equipped: Artisan's Tier (1)"],body:["310 Armor","Requires Level 50"]});
  const trinket={name:"Charm",slot:"Trinket",tooltip:"Charm\nItem Level 50\nBinds when picked up Trinket\nEquip: +10 Attack Power."};
- assert.deepEqual(itemTooltip(trinket,[]),{bind:"Binds when picked up",slot:"Trinket",type:"",header:[],body:["Equip: +10 Attack Power."]});
+ assert.deepEqual(itemTooltip(trinket,[]),{bind:"Binds when picked up",slot:"Trinket",type:"",header:[],sources:[],body:["Equip: +10 Attack Power."]});
+});
+
+test("tooltips consolidate drop, quest and reputation sources from the guide snapshot",()=>{
+ const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const tip=name=>itemTooltip(snapshot.find(item=>item.name===name),[]);
+ const shield=tip("Aegis of the Scarlet Commander");
+ assert.deepEqual(shield.sources,[]);
+ assert.deepEqual(shield.body.slice(-2),["Dropped by: Scarlet Commander Mograine (Scarlet Monastery)","Drop Chance: 24.37%"]);
+ assert.deepEqual(tip("Warpwood Bracers").sources,["Lethtendris's Web"]);
+ assert.equal(tip("Beads of Ogre Might").sources.length,1);
+ assert.deepEqual(tip("Don Julio's Band").sources,["Alterac Valley \u00b7 Stormpike Guard / Frostwolf Clan \u00b7 Exalted"]);
+ assert.deepEqual(tip("Mark of Fordring").sources,["In Dreams \u00b7 Western Plaguelands (both factions)"]);
+ assert.deepEqual(tip("Darkmantle Cap").sources,["Saving the Best for Last \u00b7 Ironforge / Orgrimmar"]);
+ assert.deepEqual(tip("Belt of Valor").sources,["Blackrock Spire","Stratholme"]);
+});
+
+test("set and fallback tooltips keep unique sources, similar names and drop chances",()=>{
+ const item={name:"Ring",slot:"Finger",tooltip:"Ring\nFinger\nExample Set (0/1) Ring\n(1) Set : +5 Strength.\nDropped by: Example Boss\nDrop Chance: 5%",
+  sourceLabels:["Example Dungeon","Example Dungeon \u00b7 Example Boss","Another Boss","another boss","Into Example Dungeon"]};
+ const tip=itemTooltip(item,[item]);
+ assert.deepEqual(tip.sources,["Another Boss","Into Example Dungeon"]);
+ assert.deepEqual(tip.tail,["Dropped by: Example Boss (Example Dungeon)","Drop Chance: 5%"]);
+ assert.equal(tip.set.bonuses[0].active,true);
 });
 
 test("snapshot and built-in set tooltips track equipped pieces and shared weapon IDs",()=>{
