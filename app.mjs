@@ -1,6 +1,6 @@
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -17,7 +17,7 @@ function load(){
  let saved;try{saved=JSON.parse(decodeURIComponent(location.hash.slice(1))||localStorage.getItem("gm-build-v1")||"null")}catch{}
  if(!saved||typeof saved!=="object")return;
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
- settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,types:Array.isArray(s.types)?s.types.filter(x=>TYPES.includes(x)):d.types,armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
+ settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
  catalog=seedForProfile(pid).slice();
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
@@ -84,16 +84,23 @@ function applyCharacter(field,value){
  // Keep keyboard focus in the updated control group.
  if(!trigger)control.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
 }
+function syncCraftedFilter(){
+ const avoiding=settings.craftedMode!=="include";
+ $("avoidEpicCrafted").checked=avoiding;
+ $("all-crafted-option").hidden=!avoiding;
+ $("avoidAllCrafted").checked=settings.craftedMode==="avoidAll";
+}
 function configure(){
  const p=profile();
  renderCharacter();
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
- for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
+ for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
  $("talent").max=p.talent.max;
  $("talent-label").textContent=p.talent.name+" talent";
  $("hit-mode").checked=settings.hitMode==="world";$("bonus-defense-wrap").hidden=p.role!=="tank";$("bonus-defense").value=settings.bonusDefense;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
- checks("types",TYPES,"types");checks("armor",p.armor,"armor");
+ syncCraftedFilter();
+ checks("types",TYPES.filter(t=>t!=="Crafted"),"types");checks("armor",p.armor,"armor");
  options($("requiredStat"),[["","Any stat"],...Object.entries(statNames)]);$("requiredStat").value=settings.requiredStat;
  options($("slot"),[["","All slots"],...[...new Set(p.slots)].map(x=>[x,x])]);$("slot").value=slot;
  renderWeightControls();
@@ -332,6 +339,10 @@ document.addEventListener("click",event=>{
  }
 });
 load();configure();normalizePicks();
+for(const id of ["avoidEpicCrafted","avoidAllCrafted"])$(id).addEventListener("change",()=>{
+ settings.craftedMode=$("avoidEpicCrafted").checked?($("avoidAllCrafted").checked?"avoidAll":"avoidEpic"):"include";
+ syncCraftedFilter();changed();
+});
 bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activeIndex,index)),index=>{
  if(isLocked(index)||unresolvedLocks())return;
  pendingIds=null;picks[index]=null;lockNotice="";hideTip();render();
@@ -341,7 +352,7 @@ bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activ
  lockNotice="";hideTip();render();
 });
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
-for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>setSlotFilter({slot:$("slot").value,activeIndex:null}));
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});

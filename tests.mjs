@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
+import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -117,6 +117,35 @@ test("BoE world epic filter excludes only epic bind-on-equip world drops",()=>{
  const result=optimize([world,rare,bop,crafted,dungeon],p,filter);
  assert.ok(result.picks.filter(Boolean).every(i=>i.id!==world.id));
 });
+test("crafted filters distinguish quality, include recipe-sourced items and restore legacy preferences",()=>{
+ const helm=item(12640),blue={...helm,quality:3},epics={...f,craftedMode:"avoidEpic"},all={...f,craftedMode:"avoidAll"};
+ assert.ok(eligibility(helm,p,f,future));
+ assert.ok(!eligibility(helm,p,epics,future));assert.ok(eligibility(blue,p,epics,future));
+ assert.ok(!eligibility(blue,p,all,future));assert.ok(lockedItemAllowed(helm,p,all,future));
+ const recipe={...helm,sourceTypes:["Dungeon","Crafted"],routes:[{...helm.routes[0],type:"Dungeon",label:"Recipe drop"}]};
+ assert.ok(!eligibility(recipe,p,epics,future));
+ assert.ok(!canBrowse({...recipe,approved:false,routes:[]},p,epics));
+ assert.equal(savedSourceFilters({types:["Quest"]}).craftedMode,"avoidAll");
+ assert.deepEqual(savedSourceFilters({types:["Quest"]}).types,["Quest","Crafted"]);
+ assert.equal(savedSourceFilters(epics).craftedMode,"avoidEpic");
+ assert.equal(resetGearFilters(all).craftedMode,"include");
+});
+test("rare dungeon epic cutoff applies only to documented dungeon drops",()=>{
+ const w=PROFILES["warrior-fury"],filter={...defaults(w),avoidRareDungeonEpics:true};
+ const iron=FURY_SEED.find(i=>i.id===11684);
+ assert.ok(!eligibility(iron,w,filter,future));assert.ok(lockedItemAllowed(iron,w,filter,future));
+ const rate=value=>({...iron,tooltip:iron.tooltip.replace(/Drop Chance:.*/,value)});
+ assert.ok(!eligibility(rate("Drop Chance: 5%"),w,filter,future));
+ assert.ok(eligibility(rate("Drop Chance: 5.01%"),w,filter,future));
+ assert.ok(eligibility(rate(""),w,filter,future));
+ assert.ok(eligibility({...iron,quality:3},w,filter,future));
+ const other={...iron.routes[0],type:"Vendor",label:"Alternate vendor"};
+ assert.ok(eligibility({...iron,routes:[...iron.routes,other]},w,filter,future));
+ assert.ok(!canBrowse({...iron,routes:[],sourceTypes:["Dungeon"],sourceLabels:["Blackrock Depths"]},w,filter));
+ assert.ok(!optimize([iron],w,filter,future).picks.some(Boolean));
+ assert.equal(resetGearFilters(filter).avoidRareDungeonEpics,false);
+});
+
 test("world epic metadata is derived from source and binding, not quality alone",()=>{
  const raw=(id,name,quality,bind,type,label)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q'+quality+'">'+name+'</b><br>Item Level 60<br>'+bind+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
  const rows=normalizeAll([raw(990010,"Epic world helm",4,"Binds when equipped","Drop","World drops"),raw(990011,"Blue world helm",3,"Binds when equipped","Drop","World drops"),raw(990012,"Epic dungeon helm",4,"Binds when equipped","Dungeon","Scholomance")]);

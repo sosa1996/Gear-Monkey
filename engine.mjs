@@ -163,9 +163,31 @@ function profileWithWeights(p,f){
  const {hit,overcapHit,exp,overcapExp,def,overcapDefense,weaponSkill,...weights}=effectiveStatWeights(p,f);
  return {...p,resolvedWeights:true,weights,hitWeight:hit,overcapHitWeight:overcapHit,expertiseWeight:exp,overcapExpWeight:overcapExp,defenseWeight:def,defenseAfterWeight:overcapDefense,weaponSkillWeight:weaponSkill};
 }
+export function savedSourceFilters(saved){
+ const types=Array.isArray(saved.types)?saved.types.filter(t=>TYPES.includes(t)):[...TYPES];
+ // Older builds expressed "avoid all crafted" by unchecking the Crafted source.
+ const craftedMode=["include","avoidEpic","avoidAll"].includes(saved.craftedMode)?saved.craftedMode:
+  types.includes("Crafted")?"include":"avoidAll";
+ return {types:types.includes("Crafted")?types:[...types,"Crafted"],craftedMode,avoidRareDungeonEpics:saved.avoidRareDungeonEpics===true};
+}
+function excludedCraftedItem(item,f){
+ if(f.craftedMode!=="avoidAll"&&(f.craftedMode!=="avoidEpic"||item.quality!==4))return false;
+ return item.sourceTypes?.includes("Crafted")||item.routes?.some(r=>r.type==="Crafted")||/^Crafted$/m.test(item.tooltip||"");
+}
+function rareDungeonEpic(item,route,routes){
+ if(item.quality!==4||route.type!=="Dungeon")return false;
+ const tooltip=item.tooltip||"",rate=tooltip.match(/\bDrop Chance:\s*(<?)\s*(\d+(?:\.\d+)?)\s*%/i);
+ if(!rate||Number(rate[2])>5)return false;
+ const boss=tooltip.match(/^Dropped by:\s*(.+)$/im)?.[1]?.trim().toLowerCase();
+ const dungeons=routes.filter(r=>r.type==="Dungeon");
+ const named=dungeons.filter(r=>boss&&r.label?.toLowerCase().split(" \u00b7 ").includes(boss));
+ if(named.length)return named.some(r=>r.label===route.label||r.label.split(" \u00b7 ")[0]===route.label);
+ // With multiple possible drop sources, an unattributed rate cannot identify a route.
+ return new Set(dungeons.map(r=>r.label)).size===1&&!routes.some(r=>r.type==="Drop"||r.type==="Raid");
+}
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,
-    raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...profile.armor],
+    raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{}};
 }
 export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
@@ -187,15 +209,21 @@ const questReward=item=>item.tier05===true||/^Beads of Ogre (?:Might|Mojo)$/i.te
 const boeEpic=item=>item.quality===4&&/\bBinds when equipped\b/i.test(item.tooltip||"");
 const worldLabel=/\bworld drops?\b|\brare elites?\b/i;
 function excludedAcquisitionRoute(item,r,f){
+  if(f.avoidRareDungeonEpics&&rareDungeonEpic(item,r,item.routes))return true;
   const quest=r.tier05QuestReward??(questReward(item)||((r.type==="Quest"||r.type==="Vendor")&&t05QuestName.test(r.label||"")));
   const boss=r.tier05Boss??((r.type==="Dungeon"||r.type==="Drop")&&(item.tier05Required===true||t05BossName.test(r.label||"")));
   const world=r.boeWorldEpic??(boeEpic(item)&&r.type==="Drop"&&worldLabel.test(r.label||""));
   return !!(f.avoidT05&&quest||f.avoidT05Bosses&&boss||f.avoidBoeWorldEpics&&world);
 }
 function excludedAcquisitionItem(item,f){
+  if(excludedCraftedItem(item,f))return true;
   if(item.routes?.length)return item.routes.every(r=>excludedAcquisitionRoute(item,r,f));
   // Research-only records never become equippable; filter clear source matches.
   const types=item.sourceTypes||[],labels=item.sourceLabels||[];
+  if(f.avoidRareDungeonEpics&&types.length){
+   const routes=types.map((type,j)=>({type,label:labels[j]}));
+   if(routes.every(r=>rareDungeonEpic(item,r,routes)))return true;
+  }
   const world=boeEpic(item)&&types.includes("Drop")&&(labels.some(s=>worldLabel.test(s))||types.every(t=>t==="Drop"||t==="Other"));
   return !!(f.avoidT05&&questReward(item)||f.avoidT05Bosses&&item.tier05Required||f.avoidBoeWorldEpics&&world);
 }
@@ -205,7 +233,7 @@ export function eligibility(item,p,f,now=Date.now()){
   if(item.faction!=="Both"&&item.faction!==p.races[f.race].faction)return false;
   if(item.armor&&!f.armor.includes(item.armor))return false;
   if(item.quality<f.quality||f.requiredStat&&!(item.stats[f.requiredStat]>0))return false;
-  if(!Array.isArray(item.routes)||!item.routes.length)return false;
+  if(excludedCraftedItem(item,f)||!Array.isArray(item.routes)||!item.routes.length)return false;
   return item.routes.some(r=>{
     if(excludedAcquisitionRoute(item,r,f))return false;
     if(r.verified!==true||!r.label||!Number.isInteger(r.rank)||!Number.isInteger(r.rep)||r.rank<0||r.rank>14||r.rep<0||r.rep>5)return false;
@@ -406,7 +434,7 @@ export function score(p,f,items){
 // reward is treated as one copy unless a separate repeatable route is known.
 // Acquisition filters constrain new gear, not already-owned locked equipment.
 function ownedFilters(p,f){
- return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
+ return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
 }
 export function lockedItemAllowed(item,p,f,now=Date.now()){
  return eligibility(item,p,ownedFilters(p,f),now);
