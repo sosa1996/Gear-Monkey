@@ -117,6 +117,31 @@ function bossSourceLabel(label){
 function tooltipSourceLines(item,lines){
  const labels=item.routes?.length?item.routes:(item.sourceLabels||[]).map((label,index)=>({label,type:item.sourceTypes?.[index]}));
  const entries=labels.filter(r=>r.label).flatMap(r=>r.label.split(/(?<=\))\s+\/\s+(?=[^/]+\()/).map(label=>({type:r.type,label:label.trim(),parts:sourceParts(label)})));
+ // Upstream bossNames is a list of bosses, not a parallel array of locations.
+ // Pair a boss with a dungeon only when the item has one possible instance,
+ // or when a reviewed route already contains that exact boss/location pair.
+ const bossNames=[...new Set((item.bossNames||[]).filter(b=>typeof b==="string"&&b.trim()).map(b=>b.trim()))];
+ const structured=(item.sourceLabels||[]).map((label,index)=>({label,type:item.sourceTypes?.[index]}));
+ const allDropRoutes=[...structured,...labels].filter(r=>dropRoute(r)&&r.label);
+ const instances=new Map();
+ for(const route of allDropRoutes){
+  const location=route.label.split(/\s*\u00b7\s*/)[0].trim();
+  if(location)instances.set(location.toLowerCase(),{label:location,type:route.type});
+ }
+ const hasOtherDrop=[...structured,...labels].some(r=>r.type==="Drop"||r.type==="WorldBoss");
+ for(const boss of bossNames){
+  const parts=sourceParts(boss);
+  const matched=entries.some(entry=>dropRoute(entry)&&entry.label.includes("\u00b7")&&[...parts].every(part=>sourceParts(entry.label.split(/\s*\u00b7\s*/)[1]).has(part)));
+  if(matched)continue;
+  if(instances.size===1&&!hasOtherDrop){
+   const {label:location,type}=instances.values().next().value;
+   const label=location+" \u00b7 "+boss;
+   entries.push({type,label,parts:sourceParts(label)});
+  }else if(!entries.some(entry=>[...parts].every(part=>entry.parts.has(part)))){
+   // Preserve a known boss without claiming an unverified dungeon pairing.
+   entries.push({type:"Boss",label:boss,parts});
+  }
+ }
  const sources=entries.filter((entry,index)=>entry.parts.size&&!entries.some((other,n)=>
   (other.parts.size>entry.parts.size||other.parts.size===entry.parts.size&&n<index)&&
   [...entry.parts].every(part=>other.parts.has(part))));
