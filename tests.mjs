@@ -1,5 +1,6 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
+import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,buildLink,readSharedBuild} from "./sets.mjs";
 import {autoFillHitGoal,referenceDamage} from "./engine.mjs";
 import assert from "node:assert/strict";
@@ -10,6 +11,48 @@ import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,s
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
+test("Hunter PvE presets, tier gates and the 51-point budget",()=>{
+ for(const key of ["bm","mm"]){
+  const ranks=hunterPreset(key);
+  assert.equal(spentRanks(ranks),51);assert.ok(validHunterRanks(ranks));
+  assert.ok(!validHunterRanks({...ranks,improvedRevivePet:1}));
+ }
+ assert.ok(validHunterRanks({}));
+ assert.ok(!validHunterRanks({bestialWrath:1}));
+ assert.ok(!validHunterRanks({unknownTalent:1}));
+ assert.ok(!validHunterRanks({deadlyAspects:5.5}));
+});
+test("Hunter ranged scoring, hand occupancy, saved talents and both hit targets",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ for(const key of ["bm","mm"]){
+  const p=PROFILES["hunter-"+key],f=defaults(p);
+  const main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand"),ranged=p.slots.indexOf("Ranged");
+  const melee=rows.find(i=>i.slot==="One-Hand"&&slotFits(i,"Off Hand",p)&&eligibility(i,p,f,future));
+  const staff=rows.find(i=>i.slot==="Two-Hand"&&slotFits(i,"Main Hand",p)&&eligibility(i,p,f,future));
+  const gear=p.slots.map(()=>null);gear[off]=melee;
+  assert.equal(planEquip(staff,p,f,gear,main,future,[off]).status,"blocked");
+  const swap=planEquip(staff,p,f,gear,main,future).picks;
+  assert.equal(swap[off],null);assert.equal(swap[main].id,staff.id);
+  assert.equal(planEquip(melee,p,f,swap,off,future,[main]).status,"blocked");
+  assert.equal(planEquip(melee,p,f,swap,off,future).picks[main],null);
+  assert.equal(gearSlot({slot:"Ranged",weapon:"Thrown"},p),null);
+  const points={deflection:5,survivalist:5,surefooted:3};
+  assert.ok(validHunterRanks(points));assert.equal(bonusHit(p,{...f,hunterTalents:points}),3);
+  const intItem=p.slots.map((_,j)=>j===0?{stats:{int:10}}:null);
+  assert.equal(score(p,f,intItem).score-score(p,{...f,hunterTalents:{}},intItem).score,10);
+  for(const hitMode of ["raid","world"]){
+   const opts={...f,hitMode};const fixed=p.slots.map(()=>null);fixed[main]=staff;
+   const result=optimize(rows,p,opts,future,fixed);
+   assert.equal(result.picks[main].id,staff.id);assert.equal(result.picks[off],null);
+   assert.ok(result.picks[ranged]);assert.ok(score(p,opts,result.picks).stats.hit>=autoFillHitGoal(opts));
+   assert.ok(Number.isFinite(referenceDamage(p,opts,result.picks)));
+   const modified=result.picks.slice();modified[main]={...staff,stats:{...staff.stats,dps:99999}};
+   assert.equal(score(p,opts,modified).score,score(p,opts,result.picks).score);
+   const bow=modified[ranged];modified[ranged]={...bow,stats:{...bow.stats,dps:bow.stats.dps+1}};
+   assert.ok(score(p,opts,modified).score>score(p,opts,result.picks).score);
+  }
+ }
+});
 test("a specialization retains multiple independent sets and shared snapshots round-trip",()=>{
  const records=new Map();
  const storage={getItem:key=>records.get(key),setItem:(key,value)=>records.set(key,value)};
@@ -342,7 +385,7 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
 
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue"]);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Hunter"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);
@@ -367,7 +410,7 @@ test("faction and race remain synchronized without invalid combinations",()=>{
 test("character choices extend from new implemented profiles",()=>{
  const extra={...p,className:"Rogue",name:"Combat",classIcon:"classicon_rogue",specIcon:"ability_backstab",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
  const profiles={...Object.fromEntries(Object.entries(PROFILES).filter(([,v])=>v.className!=="Rogue")),"rogue-combat":extra};
- assert.equal(characterChoices(f,profiles).class.choices.length,3);
+ assert.equal(characterChoices(f,profiles).class.choices.length,4);
  const next=selectCharacter(f,"class","Rogue",profiles);
  assert.equal(next.profile,"rogue-combat");assert.equal(next.race,"Orc");
  assert.equal(characterChoices({...f,...next},profiles).spec.choices[0].label,"Combat");

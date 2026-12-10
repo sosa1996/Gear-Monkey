@@ -1,10 +1,11 @@
+import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,autoFillHitGoal,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,autoFillHitGoal,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
-const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
+const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -33,6 +34,7 @@ function restore(saved){
  }
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
+ if(p.hunterSpec)settings.hunterTalents=validHunterRanks(s.hunterTalents)?{...s.hunterTalents}:hunterPreset(p.hunterSpec);
  catalog=seedForProfile(pid).slice();
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
@@ -172,13 +174,46 @@ function syncCraftedFilter(){
  $("all-crafted-option").hidden=!avoiding;
  $("avoidAllCrafted").checked=settings.craftedMode==="avoidAll";
 }
+function renderHunterTalents(){
+ const p=profile();
+ $("hunter-talents").hidden=!p.hunterSpec;
+ $("single-talent").hidden=!!p.hunterSpec;
+ $("front").closest("label").hidden=!!p.hunterSpec;
+ if(!p.hunterSpec)return;
+ const tree=hunterTrees[Number($("hunter-tree").value)];
+ const ranks=settings.hunterTalents;
+ $("hunter-points").textContent=spentRanks(ranks);
+ $("hunter-pet-talents").textContent=ranks.loneWolf?"Lone Wolf estimate assumes no active pet.":"Pet talent bonuses: +"+3*(ranks.unleashedFury||0)+"% damage from Unleashed Fury, +"+2*(ranks.ferocity||0)+"% crit from Ferocity.";
+ $("hunter-ranks").replaceChildren(...tree.talents.map(t=>{
+  const rank=ranks[t.key]||0;
+  const adjust=delta=>{
+   const next={...ranks,[t.key]:rank+delta};
+   const button=node("button",{type:"button",text:delta>0?"+":"−","aria-label":(delta>0?"Add":"Remove")+" a point in "+t.name,onClick:()=>{
+    settings.hunterTalents=next;
+    renderHunterTalents();changed();
+   }});
+   button.disabled=!validHunterRanks(next);
+   return button;
+  };
+  const link=node("a",{href:"https://www.wowhead.com/forever/spell="+t.spell,target:"_blank",rel:"noopener noreferrer",text:t.name,title:"Tier "+(t.row+1)+" · "+(5*t.row)+" earlier points required"});
+  return node("div",{class:"hunter-rank"},[link,adjust(-1),node("output",{text:rank+"/"+t.max}),adjust(1)]);
+ }));
+}
+$("hunter-tree").addEventListener("change",renderHunterTalents);
+$("hunter-preset").addEventListener("click",()=>{settings.hunterTalents=hunterPreset(profile().hunterSpec);renderHunterTalents();changed();});
+$("hunter-clear").addEventListener("click",()=>{settings.hunterTalents={};renderHunterTalents();changed();});
 function configure(){
  showSets();
  const p=profile();
  renderCharacter();
+ if(p.hunterSpec){
+  options($("hunter-tree"),hunterTrees.map((tree,j)=>[String(j),tree.name]));
+  $("hunter-tree").value=p.hunterSpec==="bm"?"0":"1";
+ }
+ renderHunterTalents();
+ $("talent").max=p.talent.max;
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
  for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
- $("talent").max=p.talent.max;
  $("talent-label").textContent=p.talent.name+" talent";
  $("hit-mode").checked=settings.hitMode==="world";$("bonus-defense-wrap").hidden=p.role!=="tank";$("bonus-defense").value=settings.bonusDefense;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
@@ -193,6 +228,7 @@ function renderWeightControls(){
  $("tank-presets").hidden=!preset;
  if(preset){$("tank-presets").replaceChildren(...TANK_PRESETS.map(mode=>node("button",{type:"button",class:"tank-preset"+(preset===mode?" selected":""),text:mode[0].toUpperCase()+mode.slice(1),"aria-pressed":preset===mode,onClick:()=>{settings.tankPreset=mode;settings.customWeights={};renderWeightControls();changed();}})));}
  const weightName=k=>{
+  if(p.hunterSpec&&k==="dps")return "Ranged weapon DPS";
   if(p.dualWield&&k==="dps")return "Main-hand weapon DPS";
   if(k==="offhandDps")return "Off-hand weapon DPS";
   if(k==="overcapHit")return settings.hitMode==="world"?"Hit after 5% (inactive)":p.dualWield?"Hit after ability cap":statNames[k];
@@ -349,7 +385,7 @@ function render(){
   if(fury.offhandEquipped)lines.push(["Off-hand weapon skill",fmt(p.level*5+fury.offSkill)]);
   attachMetricTooltip(hitMetric,"warrior-hit-breakdown",lines);
  }
- $("summary").replaceChildren(hitMetric,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
+ $("summary").replaceChildren(hitMetric,p.hunterSpec?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const locked=isLocked(index);
@@ -509,7 +545,7 @@ $("copy-link").addEventListener("click",copyLink);
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=9&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=10&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");

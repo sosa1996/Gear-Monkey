@@ -145,6 +145,9 @@ export function generalUseText(t){
  return t.split(/\n|(?<=\.)\s+(?=[A-Z+])|(?=Equip:|Use:|Chance on hit:)/).filter(line=>!creatureBonus.test(line)).join("\n");
 }
 export function generalUseItem(item){
+ if(item?.stats&&item.stats.rap===undefined&&/ranged attack power/i.test(item.tooltip||"")){
+  const {rap}=parseStats(item.tooltip);if(rap)item={...item,stats:{...item.stats,rap}};
+ }
  if(!item?.tooltip || !creatureBonus.test(item.tooltip))return item;
  const original=parseStats(item.tooltip,false), clean=parseStats(item.tooltip);
  const conditional=item.tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
@@ -166,6 +169,7 @@ export function parseStats(t,filterCreatures=true){
   const m=s.match(new RegExp("([+\\-−]\\d+(?:\\.\\d+)?)\\s+"+name+"\\b","i"));if(m)stats[k]=Number(m[1].replace("−","-"));
  }
  const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|([+\-−][\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:([+\-−][\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
+ patterns.rap=/(?:([+\-−]\d+(?:\.\d+)?)\s+Ranged Attack Power\b|Increases (?:your )?ranged attack power by\s+(\d+(?:\.\d+)?))/i;
  for(const [k,re] of Object.entries(patterns)){const m=s.match(re);if(m){const v=Number((m[1]||m[2]).replace("−","-"));if(Number.isFinite(v))stats[k]=v;}}
  for(const m of s.matchAll(/(?:Increases your skill (?:in|with)|Increases (?:your )?|Increased)\s*(?:two-handed\s+)?(axes|swords|maces|polearms|daggers|staves|fist weapons)(?:\s+skill)?\s*(?:by\s+|\+)([\d.]+)/gi)){
   const type={axes:"Axe",swords:"Sword",maces:"Mace",polearms:"Polearm",daggers:"Dagger",staves:"Staff","fist weapons":"Fist Weapon"}[m[1].toLowerCase()];if(type)stats["skill:"+type]=+m[2];
