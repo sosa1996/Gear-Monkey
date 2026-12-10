@@ -1,14 +1,26 @@
-.top .view-toggle {
+.top #legacy-view {
   position: absolute;
   top: 6px;
   right: 10px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-shadow: none;
   cursor: pointer;
 }
-.view-toggle input { margin: 0; }
+.top #legacy-view:is(:hover, [aria-pressed="true"]) {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .top .logo .mascot { display: none; }
 :root:not(.legacy-view) .top .logo .shield { display: none; }
 :root:not(.legacy-view) .top .logo .mascot {

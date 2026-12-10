@@ -176,6 +176,8 @@ function excludedCraftedItem(item,f){
 }
 function rareDungeonEpic(item,route,routes){
  if(item.quality!==4||route.type!=="Dungeon")return false;
+ // Savage Gladiator Chain requires Gorosh to appear in the Ring of Law.
+ if(item.id===11726)return true;
  const tooltip=item.tooltip||"",rate=tooltip.match(/\bDrop Chance:\s*(<?)\s*(\d+(?:\.\d+)?)\s*%/i);
  if(!rate||Number(rate[2])>5)return false;
  const boss=tooltip.match(/^Dropped by:\s*(.+)$/im)?.[1]?.trim().toLowerCase();

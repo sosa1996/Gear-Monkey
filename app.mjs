@@ -18,10 +18,11 @@ function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+
 let storage;
 try{storage=window.localStorage}catch{}
 const viewToggle=$("legacy-view");
-viewToggle.checked=document.documentElement.classList.contains("legacy-view");
-viewToggle.addEventListener("change",()=>{
- document.documentElement.classList.toggle("legacy-view",viewToggle.checked);
- try { storage?.setItem("gm-view",viewToggle.checked?"legacy":"horde"); } catch {}
+viewToggle.setAttribute("aria-pressed",String(document.documentElement.classList.contains("legacy-view")));
+viewToggle.addEventListener("click",()=>{
+ const legacy=document.documentElement.classList.toggle("legacy-view");
+ viewToggle.setAttribute("aria-pressed",String(legacy));
+ try { storage?.setItem("gm-view",legacy?"legacy":"horde"); } catch {}
 });
 const library=setLibrary(storage);
 let currentId,currentName;

@@ -207,6 +207,17 @@ test("rare dungeon epic cutoff applies only to documented dungeon drops",()=>{
  assert.equal(resetGearFilters(filter).avoidRareDungeonEpics,false);
 });
 
+test("Savage Gladiator Chain counts as a rare dungeon epic",()=>{
+ const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const chain=snapshot.find(i=>i.id===11726);
+ const warrior=PROFILES["warrior-fury"],settings=defaults(warrior);
+ const avoid={...settings,avoidRareDungeonEpics:true};
+ assert.ok(eligibility(chain,warrior,settings,future));
+ assert.equal(eligibility(chain,warrior,avoid,future),false);
+ assert.ok(!optimize([chain],warrior,avoid,future).picks.some(Boolean));
+ assert.ok(lockedItemAllowed(chain,warrior,avoid,future));
+});
+
 test("world epic metadata is derived from source and binding, not quality alone",()=>{
  const raw=(id,name,quality,bind,type,label)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[label],sourcePhases:[1],tooltipHtml:'<b class="q'+quality+'">'+name+'</b><br>Item Level 60<br>'+bind+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'});
  const rows=normalizeAll([raw(990010,"Epic world helm",4,"Binds when equipped","Drop","World drops"),raw(990011,"Blue world helm",3,"Binds when equipped","Drop","World drops"),raw(990012,"Epic dungeon helm",4,"Binds when equipped","Dungeon","Scholomance")]);
