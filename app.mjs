@@ -163,7 +163,17 @@ function showTip(e,i){
 function hideTip(){$("tooltip").style.display="none"}
 function itemLink(i,icon=false){
  const a=node("a",{href:"https://www.wowhead.com/forever/item="+i.id,target:"_blank",rel:"noopener noreferrer",class:icon?"":"itemname q"+i.quality,"aria-label":i.name+" on Wowhead Forever"});
- if(icon){const img=node("img",{class:"icon q"+i.quality,src:"https://wow.zamimg.com/images/wow/icons/medium/"+i.icon+".jpg",alt:i.name,loading:"lazy"});a.append(img)}else a.textContent=i.name;
+ if(icon){
+  a.classList.add("item-art","item-loading");
+  a.setAttribute("aria-busy","true");
+  const finish=()=>{a.classList.remove("item-loading");a.removeAttribute("aria-busy");};
+  const img=node("img",{class:"icon q"+i.quality,alt:"",loading:"lazy",onload:finish,onerror:()=>{
+   finish();
+   a.classList.add("item-art-missing");
+  }});
+  a.append(img);
+  img.src="https://wow.zamimg.com/images/wow/icons/medium/"+i.icon+".jpg";
+ } else a.textContent=i.name;
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
@@ -227,6 +237,7 @@ function render(){
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const selected=activeIndex===index,locked=isLocked(index);
+  const waiting=!i&&refreshing&&Number.isSafeInteger(pendingIds?.[index]);
   const browseLabel=selected?"Show all slots":"Browse "+label;
   const actions=[node("button",{type:"button",class:"slot-toggle",text:selected?"✓":"›","aria-pressed":selected,"aria-label":browseLabel,title:browseLabel})];
   if(i||locked){
@@ -235,7 +246,7 @@ function render(){
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
-  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":"")+(locked?" locked-slot":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:"emptyIcon",text:"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:locked?"Waiting for saved item":selected?"Click again to show all":"Choose item"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
+  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":"")+(locked?" locked-slot":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":selected?"Click again to show all":"Choose item"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }));
  const activeSets=equippedSetBonuses(picks);
  $("gear-set-bonuses").hidden=activeSets.length===0;
