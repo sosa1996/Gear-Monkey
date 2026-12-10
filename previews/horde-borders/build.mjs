@@ -6,7 +6,7 @@ const preview = new URL("./dist/", import.meta.url);
 const original = new URL("../../dist/", import.meta.url);
 await mkdir(preview, {recursive: true});
 await cp(original, preview, {recursive: true});
-for (const asset of ["horde.css", "frame.webp", "trophies.webp"]) {
+for (const asset of ["horde.css", "frame.webp", "monkey.webp"]) {
   await copyFile(new URL(asset, import.meta.url), new URL(asset, preview));
 }
 const html = await readFile(new URL("index.html", original), "utf8");

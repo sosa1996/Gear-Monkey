@@ -11,35 +11,15 @@
 .top::before, .top::after, .panel::before, .panel::after,
 .character-bar::before, .character-bar::after { content: none; }
 
-.top::before, .top::after, .panelhead::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  background: url("./trophies.webp") center top / contain no-repeat;
-  height: auto;
-  aspect-ratio: 3;
-  border: 0;
-  box-shadow: none;
-  transform: none;
+.top {
+  background-image: url("./monkey.webp"), linear-gradient(180deg, #353c3d, #22292c 45%, #1b2224);
+  background-position: right 9% top, center;
+  background-size: auto 94%, cover;
+  background-repeat: no-repeat;
 }
-.top::before {
-  width: clamp(62px, 16vw, 215px);
-  inset: -9px auto auto 5%;
-}
-.top::after {
-  width: clamp(54px, 12vw, 160px);
-  inset: -7px 7% auto auto;
-  transform: scaleX(-1);
-}
-.panelhead { position: relative; }
-.panelhead::before { width: 52px; inset: 0 18% auto auto; }
-.layout > section:nth-child(2) .panelhead::before { inset-inline-end: 62%; transform: scaleX(-1); }
-.catalog .panelhead::before { inset-inline-end: 9%; }
-.panelhead { padding-block-start: 23px; }
 @media (max-width: 700px) {
   .top { border-width: 13px; }
   .panel { border-width: 9px; }
   .character-bar { border-width: 8px; }
-  .top::before { left: 1%; }
-  .top::after { right: 2%; }
+  .top { background-position: right 1% top, center; background-size: auto clamp(59px, 18vw, 106px), cover; }
 }
