@@ -1,3 +1,4 @@
+import {rogueProcDps} from "./rogue-procs.mjs";
 import {generalUseItem} from "./catalog.mjs";
 // Gear Monkey: spec-independent eligibility and set optimization.
 export const RAIDS = Object.freeze({
@@ -330,7 +331,8 @@ export function base(p,i,weapon=null,slot=null,f){
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
   +n(i.stats,"def")*(p.defenseAfterWeight||0)
-  +furyWeaponAdjustment(p,i,slot,f);
+  +furyWeaponAdjustment(p,i,slot,f)
+  +rogueProcDps(p,i,slot,f)*14*(p.weights.ap??1);
 }
 function furySkillValue(p,mainSkill,offSkill){
  return (Math.min(p.weaponSkillCap??5,mainSkill)+Math.min(p.weaponSkillCap??5,offSkill)*.625)*p.weaponSkillWeight;

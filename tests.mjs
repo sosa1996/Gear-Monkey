@@ -653,7 +653,7 @@ test("Rogue offline gear optimizes both hands without Warrior-only proc scores",
   assert.equal(result.score,score(profile,settings,result.picks).score);
   const blade={...rows.find(i=>i.id===12590),stats:{dps:40},tooltip:"",speed:1.8};
   const picks=profile.slots.map(slot=>slot==="Main Hand"?blade:null);
-  assert.equal(score(profile,settings,picks).score,score(profile,{...settings,weaponRawStats:true},picks).score);
+  assert.ok(score(profile,settings,picks).score>score(profile,{...settings,weaponRawStats:true},picks).score);
  }
 });
 
@@ -678,4 +678,22 @@ test("Rogue guides and offline snapshot retain verified weapon alternatives",()=
   const weapons=rows.filter(i=>eligibility(i,profile,defaults(profile),future)&&["Main Hand","Off Hand"].some(slot=>slotFits(i,slot,profile)));
   assert.ok(weapons.length>=30,profile.name+" weapon coverage regressed");
  }
+});
+
+test("Rogue proc DPS uses landed hits, the selected hand and general-target damage",async()=>{
+ const {rogueProcDps}=await import("./rogue-procs.mjs");
+ const profile=PROFILES["rogue-daggers"],cfg=defaults(profile);
+ const dagger={...item(17713),id:14555,classes:["Rogue"],uniqueGroup:null,name:"Alcor's Sunrazor",weapon:"Dagger",slot:"One-Hand",speed:1.3,stats:{dps:40}};
+ const expected=105.5*1.95*(0.8+0.2*1.3)/60;
+ assert.ok(Math.abs(rogueProcDps(profile,dagger,"Main Hand",cfg)-expected)<1e-10);
+ assert.ok(rogueProcDps(profile,dagger,"Off Hand",cfg)<expected);
+ assert.equal(rogueProcDps(profile,dagger,"Main Hand",{...cfg,weaponRawStats:true}),0);
+ assert.equal(rogueProcDps(PROFILES["warrior-fury"],dagger,"Main Hand",cfg),0);
+ const drain={...dagger,id:10805,speed:2.2};
+ assert.ok(Math.abs(rogueProcDps(profile,drain,"Off Hand",cfg)-21*1.8*0.8/60)<1e-10);
+ const plain={...dagger,id:990081,name:"Plain dagger",stats:{dps:41}};
+ const pool=[plain,dagger];
+ const main=profile.slots.indexOf("Main Hand");
+ assert.equal(optimize(pool,profile,cfg,future).picks[main]?.id,dagger.id);
+ assert.equal(optimize(pool,profile,{...cfg,weaponRawStats:true},future).picks[main]?.id,plain.id);
 });
