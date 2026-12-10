@@ -625,7 +625,7 @@ test("tooltips consolidate drop, quest and reputation sources from the guide sna
  const tip=name=>itemTooltip(snapshot.find(item=>item.name===name),[]);
  const shield=tip("Aegis of the Scarlet Commander");
  assert.deepEqual(shield.sources,[]);
- assert.deepEqual(shield.body.slice(-2),["Dropped by: Scarlet Commander Mograine (Scarlet Monastery)","Drop Chance: 24.37%"]);
+ assert.deepEqual(shield.body.slice(-2),["Dropped by: Scarlet Commander Mograine - Scarlet Monastery","Drop Chance: 24.37%"]);
  assert.deepEqual(tip("Warpwood Bracers").sources,["Lethtendris's Web"]);
  assert.equal(tip("Beads of Ogre Might").sources.length,1);
  assert.deepEqual(tip("Don Julio's Band").sources,["Alterac Valley \u00b7 Stormpike Guard / Frostwolf Clan \u00b7 Exalted"]);
@@ -639,8 +639,21 @@ test("set and fallback tooltips keep unique sources, similar names and drop chan
   sourceLabels:["Example Dungeon","Example Dungeon \u00b7 Example Boss","Another Boss","another boss","Into Example Dungeon"]};
  const tip=itemTooltip(item,[item]);
  assert.deepEqual(tip.sources,["Another Boss","Into Example Dungeon"]);
- assert.deepEqual(tip.tail,["Dropped by: Example Boss (Example Dungeon)","Drop Chance: 5%"]);
+ assert.deepEqual(tip.tail,["Dropped by: Example Boss - Example Dungeon","Drop Chance: 5%"]);
  assert.equal(tip.set.bonuses[0].active,true);
+});
+
+test("tooltip omits sell prices and shows a boss and its dungeon once",()=>{
+ const item={name:"Charm",slot:"Trinket",tooltip:"Charm\nTrinket\nSell Price: 2 40 12\nDropped by: Example Boss\nDrop Chance: 5%\nDropped by: Example Boss (Example Dungeon)\nDrop Chance: 5%\nDropped by: Other Boss\nDrop Chance: 5%",routes:[{type:"Dungeon",label:"Example Dungeon"},{type:"Dungeon",label:"Example Dungeon · Example Boss"},{type:"Dungeon",label:"Example Dungeon · Other Boss"}]};
+ const tip=itemTooltip(item,[]);
+ assert.deepEqual(tip.body,["Dropped by: Example Boss - Example Dungeon","Drop Chance: 5%","Dropped by: Other Boss - Example Dungeon","Drop Chance: 5%"]);
+ assert.deepEqual(tip.sources,[]);
+ const generic={...item,tooltip:"Charm\nTrinket\nSell Price: 1 2 3\nDropped by: Example Boss\nDrop Chance: 5%",routes:[{type:"Dungeon",label:"Example Dungeon"}]};
+ assert.deepEqual(itemTooltip(generic,[]).body,["Dropped by: Example Boss - Example Dungeon","Drop Chance: 5%"]);
+ assert.deepEqual(itemTooltip(generic,[]).sources,[]);
+ const routeOnly={...item,tooltip:"Charm\nTrinket\nSell Price: 2 4 5",routes:[{type:"Raid",label:"Example Raid · Raid Boss"}]};
+ assert.deepEqual(itemTooltip(routeOnly,[]).sources,["Raid Boss - Example Raid"]);
+ assert.deepEqual(itemTooltip(routeOnly,[]).body,[]);
 });
 
 test("snapshot and built-in set tooltips track equipped pieces and shared weapon IDs",()=>{
