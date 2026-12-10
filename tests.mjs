@@ -597,3 +597,25 @@ test("Fury weapon scoring uses tested proc and main-hand speed estimates in both
  assert.equal(optimize(candidates,p,raw,future).picks[off],baseline);
  assert.ok(planEquip(baseline,p,settings,equipped,off,future).value<0);
 });
+
+// Creature restrictions must never inflate general-purpose rankings.
+test("creature bonuses are excluded from parsing and stale trinket scoring",async()=>{
+ const {parseStats,generalUseItem}=await import("./catalog.mjs");
+ for(const creature of ["undead","demons","beasts","dragonkin","elementals","giants","humanoids","mechanicals"]){
+  const tooltip="Trinket\nEquip: +100 Attack Power against "+creature+".\nEquip: +80 Spell Power vs "+creature+".\nEquip: +20 Attack Power.\n+7 Stamina";
+  assert.deepEqual(parseStats(tooltip),{sta:7,ap:20});
+  const stale={...item(17713),slot:"Trinket",tooltip,stats:{ap:120,sp:80,sta:7}};
+  const clean={...stale,stats:{ap:20,sta:7}};
+  assert.deepEqual(generalUseItem(stale).stats,clean.stats);
+  assert.equal(generalUseItem(stale).tooltip,tooltip);
+  for(const profile of Object.values(PROFILES)){
+   const settings=defaults(profile);
+   assert.equal(score(profile,settings,[stale]).score,score(profile,settings,[clean]).score);
+   assert.deepEqual(score(profile,settings,[stale]).stats,clean.stats);
+  }
+ }
+ for(const prefix of ["Use:","Chance on hit:","Equip:"]){
+  assert.deepEqual(parseStats(prefix+" +100 Attack Power against undead."),{});
+ }
+ assert.deepEqual(parseStats("Equip: +20 Attack Power. Equip: +100 Attack Power against undead."),{ap:20});
+});

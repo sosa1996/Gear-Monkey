@@ -18,7 +18,7 @@ export function normalize(raw, records){
   const x=byId.get(id);
   if(!x||x.itemExpansion!=="Forever"||!x.sourceLabels?.includes(expected)||!x.sourcePhases?.includes(1)||!x.tooltipHtml||!x.name||/^\[|test item|deprecated|unused|not obtainable/i.test(x.name))continue;
   if(x.sourceLabels.some(v=>/Hyjal|Barrow Deeps|Onyxia|Molten Core|Blackwing Lair|Ahn.Qiraj|Naxxramas|Zul.Gurub/i.test(v)))continue;
-  const h=x.tooltipHtml,t=clean(h);const statPart=t.split(/(?:Sell Price:|\(\d+\/\d+\)|\(2\) Set\s*:)/i)[0];
+  const h=x.tooltipHtml,t=clean(h);const statPart=generalUseText(t).split(/(?:Sell Price:|\(\d+\/\d+\)|\(2\) Set\s*:)/i)[0];
   const match=h.match(/<table width="100%"><tr><td>([^<]+)<\/td>(?:<th>[\s\S]*?<span class="q1">([^<]*)<\/span>[\s\S]*?<\/th>)?/);
   if(!match)continue;
   const slot=match[1],sub=match[2]||"";
@@ -140,7 +140,24 @@ addFuryGuide([260205],"Quest","Your Final Reward",{questVerified:true});
 addFuryGuide([15806],"Quest","Kirtonos the Herald · Scholomance",{questVerified:true,evidence:"https://www.wowhead.com/forever/quest=5384/kirtonos-the-herald"});
 addFuryGuide([19107],"Quest","Hero of the Stormpike or Hero of the Frostwolf · Alterac Valley",{questVerified:true,evidence:"https://www.wowhead.com/forever/guide/pvp/alterac-valley-overview-guide"});
 
-function parseStats(t){
+export const creatureBonus = /\b(?:against|versus|vs\.?|to|on)\s+(?:(?:all|the)\s+)?(?:undead|demons?|beasts?|dragonkin|dragons?|elementals?|giants?|humanoids?|mechanicals?|critters?|aberrations?)\b/i;
+export function generalUseText(t){
+ return t.split(/\n|(?<=\.)\s+(?=[A-Z+])|(?=Equip:|Use:|Chance on hit:)/).filter(line=>!creatureBonus.test(line)).join("\n");
+}
+export function generalUseItem(item){
+ if(!item?.tooltip || !creatureBonus.test(item.tooltip))return item;
+ const original=parseStats(item.tooltip,false), clean=parseStats(item.tooltip);
+ const conditional=item.tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
+ if(/attack power/i.test(conditional))original.ap=NaN;
+ if(/spell (?:power|damage)|magical spells/i.test(conditional))original.sp=NaN;
+ const stats={...item.stats};
+ for(const key of Object.keys(original)){
+  if(original[key]!==clean[key]){delete stats[key];if(clean[key]!==undefined)stats[key]=clean[key];}
+ }
+ return {...item,stats};
+}
+export function parseStats(t,filterCreatures=true){
+ if(filterCreatures)t=generalUseText(t);
  const stats={};
  // Item set lines, sell price and triggered/temporary effects are not passive stats.
  const passive=t.split(/(?:\(\d+\/\d+\)|\(\d+\)\s*Set\s*:|Sell Price:|Dropped by:)/i)[0];

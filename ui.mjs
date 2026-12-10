@@ -1,3 +1,4 @@
+import {creatureBonus,parseStats} from "./catalog.mjs";
 // DOM event names are case-sensitive: onClick must register "click".
 export function createNode(tag,props={},children=[],doc=document){
  const element=doc.createElement(tag);
@@ -39,9 +40,22 @@ export function formatItemStats(item,names,format=String,weaponOnly=false){
  const stats=Object.entries(item.stats||{}).filter(([k,v])=>v!==0&&(!weaponOnly||k==="dps")).map(([k,v])=>
   ["hit","exp","crit","haste","block","dodge","parry"].includes(k)?format(v)+"% "+(names[k]||k).replace(" %",""):
   format(v)+" "+(names[k]||k));
+ if(!weaponOnly){
+  for(const line of (item.tooltip||"").split(/\n|(?=Equip:|Use:|Chance on hit:)/)){
+   if(!creatureBonus.test(line))continue;
+   const types=[...line.matchAll(/\b(undead|demons?|beasts?|dragonkin|dragons?|elementals?|giants?|humanoids?|mechanicals?|critters?|aberrations?)\b/gi)].map(m=>m[0][0].toUpperCase()+m[0].slice(1).toLowerCase());
+   const label=[...new Set(types)].join(" / ");
+   const conditional=parseStats(line,false);
+   for(const [k,v] of Object.entries(conditional)){
+    if(!v)continue;
+    const percent=["hit","exp","crit","haste","block","dodge","parry"].includes(k);
+    stats.push(format(v)+(percent?"%":"")+" "+(names[k]||k).replace(" %","")+" vs "+label);
+   }
+  }
+ }
  const speed=weaponSpeed(item);
  if(speed>0)stats.push(speed.toFixed(2)+" Weapon speed");
- return stats.join(" · ")||(weaponOnly?"":"Special effect (unscored)");
+ return stats.join(" · ")||(weaponOnly?"":"Special effect");
 }
 
 export function equippedSetBonuses(items){

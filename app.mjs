@@ -1,15 +1,15 @@
 import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
-import {SEED,FURY_SEED,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
+import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
-const seedForProfile=id=>PROFILES[id].dualWield?FURY_SEED:SEED;
+const seedForProfile=id=>(PROFILES[id].dualWield?FURY_SEED:SEED).map(generalUseItem);
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
-let catalog=SEED.slice(),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
+let catalog=SEED.map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 function profile(){return PROFILES[settings.profile]}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
 function load(){
@@ -136,7 +136,7 @@ function gearStatLine(i){
  const keys=Object.entries(i.stats||{}).filter(([,v])=>v!==0).map(([k])=>k);
  return node("div",{class:"statline"},details(i).split(" · ").flatMap((text,index)=>{
   const key=keys[index];
-  const special=key?!baseGearStats.has(key):text==="Special effect (unscored)";
+  const special=key?!baseGearStats.has(key):text==="Special effect"||/\bvs \S/.test(text);
   const part=node("span",{text,style:special?equipStatColor:null});
   return index?[" · ",part]:[part];
  }));
@@ -347,7 +347,7 @@ async function refresh(manual=false){
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
-  const next=data.items.filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
+  const next=data.items.map(generalUseItem).filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
   if(!next.length)throw new Error("Empty gear database");catalog=next;
   if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
   status="Checked "+new Date(data.checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
@@ -361,7 +361,7 @@ async function refresh(manual=false){
     const items=await snapshot.json();
     if(requestedProfile!==settings.profile)return;
     const p=profile();
-    const included=items.filter(i=>isPublishedGear(i)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor)));
+    const included=items.map(generalUseItem).filter(i=>isPublishedGear(i)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor)));
     if(included.length){
      catalog=[...new Map([...catalog,...included].map(i=>[i.id,i])).values()];
      if(pendingIds)picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);

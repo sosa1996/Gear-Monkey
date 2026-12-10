@@ -1,3 +1,4 @@
+import {generalUseItem} from "./catalog.mjs";
 // Gear Monkey: spec-independent eligibility and set optimization.
 export const RAIDS = Object.freeze({
   "The Barrow Deeps": "2026-12-09T23:00:00Z",
@@ -302,6 +303,7 @@ function furyWeaponAdjustment(p,i,slot,f){
  return (speed+(FURY_PROC_VALUES[i.id]?.[slot]||0))*(p.weights.ap??1);
 }
 export function base(p,i,weapon=null,slot=null,f){
+ i=generalUseItem(i);
  const dpsWeight=p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.dualWield&&slot==="Ranged"?0:p.weights.dps;
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
@@ -312,6 +314,7 @@ function furySkillValue(p,mainSkill,offSkill){
  return (Math.min(5,mainSkill)+Math.min(5,offSkill)*.625)*p.weaponSkillWeight;
 }
 export function score(p,f,items){
+ items=items.map(generalUseItem);
  p=profileWithWeights(p,f);
  const equipped=items.filter(Boolean),weapon=equipped.find(i=>["Two-Hand","Main Hand","One-Hand"].includes(i.slot))?.weapon||null,s={};
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
@@ -396,6 +399,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  return best||fail(blockedReason||"No compatible slot is available.");
 }
 export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
+ items=items.map(generalUseItem);fixedItems=fixedItems.map(generalUseItem);
  p=profileWithWeights(p,f);
  const fixed=p.slots.map((_,j)=>fixedItems[j]||null),lockedIndices=fixed.flatMap((i,j)=>i?[j]:[]);
  const normalized=normalizeEquipped(fixed,p,f,now,lockedIndices);
