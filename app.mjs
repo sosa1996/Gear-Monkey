@@ -1,6 +1,6 @@
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -277,17 +277,18 @@ function render(){
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,slot,sort));
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
- $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason})=>{
+ $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason,picks:planned})=>{
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
   const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
+  const setChange=weaponSetChange(picks,planned);
   const procDps=rogueProcDps(p,i,p.slots[index],settings);
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;

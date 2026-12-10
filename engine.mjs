@@ -73,7 +73,7 @@ PROFILES["warrior-fury"]={
  // Editable AP-equivalent weights estimated from Wowhead's ordering.
  weights:{str:2,agi:1.6,ap:1,crit:32,haste:10,dps:12.59,offhandDps:2.66},
  hitWeight:60,overcapHitWeight:12,expertiseWeight:42,weaponSkillWeight:24,
- setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}},{key:"dalrend",pieces:2,stats:{ap:50}}]
+ setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}}]
 };
 // Editable AP-equivalent estimates from Forever guide priorities, not simulations.
 const rogueBase={
@@ -84,7 +84,7 @@ const rogueBase={
  meleeHit:8,spellHit:17,dualWieldMissPenalty:19,expertiseBehind:6.5,expertiseFront:14,
  weaponSkillCap:8,hitWeight:60,overcapHitWeight:24,expertiseWeight:50,weaponSkillWeight:35,
  weights:{str:1.1,agi:2.4,ap:1,crit:32,haste:30,dps:14,offhandDps:5},
- setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}},{key:"dalrend",pieces:2,stats:{ap:50}}]
+ setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}}]
 };
 PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
  weapons:["Sword","Axe","Mace","Fist Weapon"],offhandWeapons:["Sword","Axe","Mace","Fist Weapon","Dagger"],
@@ -309,10 +309,60 @@ export function compareCandidates(a,b,p,f,enabled,slot,sort="score"){
  }
  return (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||delta||byName();
 }
-function activeSetStats(p,items){
- const s={};
- for(const b of p.setBonuses||[])if(items.filter(i=>i.setKey===b.key).length>=b.pieces)for(const [k,v] of Object.entries(b.stats))s[k]=(s[k]||0)+v;
- return s;
+// Use distinct item IDs: two copies of a set weapon never complete its pair.
+// Proc scores use the same single-target reference cadence as the Rogue weapon model.
+const spiderHitsPerSecond=.8/1.6+.8/1.9+.2;
+const spiderUptime=-Math.expm1(-spiderHitsPerSecond*.05*10);
+const spiderDps=200*100/(5500+3731-100)*spiderUptime;
+const riderProcRate=(.8/2.7+.2)*.15;
+const weaponSetBonuses=[
+ {name:"Dal'Rend's Arms",members:[12940,12939],stats:{ap:50},label:"+50 Attack Power"},
+ {name:"Spider's Kiss",members:[13218,13183],stats:{},procDps:spiderDps,label:"100 armor reduction proc"},
+ {name:"Rider of the Plaguelands",members:[284101,284100,284102],stats:{},procDps:140/(45+1/riderProcRate),label:"140 Shadow damage proc"}
+];
+function hasSetMembers(items,rule){
+ return rule.members.every(id=>items.some(item=>item?.id===id));
+}
+function setRules(p,f,items){
+ const rules=[...(p.setBonuses||[])];
+ for(const rule of weaponSetBonuses){
+  if(rule.procDps&&f.weaponRawStats)continue;
+  if(hasSetMembers(items,rule))rules.push(rule);
+ }
+ return rules;
+}
+function setState(rule,items){
+ if(!rule.members)return Math.min(rule.pieces,items.filter(i=>i.setKey===rule.key).length);
+ return items.reduce((mask,i)=>{
+  const index=rule.members.indexOf(i.id);
+  return index<0?mask:mask|(1<<index);
+ },0);
+}
+function setProgress(rule,state){
+ if(!rule.members)return state/rule.pieces;
+ return rule.members.reduce((n,_,j)=>n+((state>>j)&1),0)/rule.members.length;
+}
+function setProcValue(p,rule){
+ return (rule.procDps||0)*14*(p.weights.ap??1);
+}
+function activeSetEffects(p,rules,states){
+ const stats={};
+ let procValue=0;
+ for(const [j,rule] of rules.entries()){
+  if(setProgress(rule,states[j])<1)continue;
+  for(const [k,v] of Object.entries(rule.stats))stats[k]=(stats[k]||0)+v;
+  procValue+=setProcValue(p,rule);
+ }
+ return {stats,procValue};
+}
+export function weaponSetChange(before,after){
+ if(!after)return "";
+ const messages=[];
+ for(const rule of weaponSetBonuses){
+  const was=hasSetMembers(before,rule),now=hasSetMembers(after,rule);
+  if(was!==now)messages.push((now?"Completes ":"Breaks ")+rule.name+" ("+rule.label+")");
+ }
+ return messages.join(" / ");
 }
 // Rounded AP equivalents from on/off-proc swaps in WoWSims Forever v1.0.35.
 const FURY_PROC_VALUES={
@@ -342,11 +392,13 @@ export function score(p,f,items){
  p=profileWithWeights(p,f);
  const equipped=items.filter(Boolean),weapon=equipped.find(i=>["Two-Hand","Main Hand","One-Hand"].includes(i.slot))?.weapon||null,s={};
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
- const bonus=activeSetStats(p,equipped);for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
+ const rules=setRules(p,f,equipped);
+ const {stats:bonus,procValue}=activeSetEffects(p,rules,rules.map(rule=>setState(rule,equipped)));
+ for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
  const fury=p.dualWield?furyHitDetails(p,f,s,items):null;
  const passive=items.reduce((sum,i,index)=>sum+(i?base(p,i,weapon,p.slots[index],f):0),0)+base(p,{stats:bonus},weapon);
  const skills=fury?furySkillValue(p,fury.mainSkill,fury.offSkill):0;
- return {stats:s,score:passive+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,fury?.offhandEquipped)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
+ return {stats:s,score:passive+procValue+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,fury?.offhandEquipped)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
 }
 // Compress same-slot options by capped hit/expertise and cross-slot uniqueness before
 // dynamic programming. For the same state only the best additive score can win.
@@ -454,13 +506,13 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
  const weaponPairs=(mainWeapons.length?mainWeapons:[null]).flatMap(weapon=>
   (offWeapons.length?offWeapons:[null]).map(offWeapon=>[weapon,offWeapon])
  );
- const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=p.setBonuses||[];
+ const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=setRules(p,f,allItems);
  const stateLimit=pool.length>80?(p.dualWield?320:p.role==="tank"?640:Infinity):Infinity;
  const hitTargetUnits=Math.round(hitCap(p,f)*100),prioritizeHit=lockedIndices.length>0||f.hitMode==="world";
  let bounded=false;
  const partialValue=(st,offWeapon)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)+hitValue(p,f,st.h/100,st.m,st.o,!!offWeapon)+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
-  const progress=Math.min(1,st.sets[j]/b.pieces);
-  return v+progress*(base(p,{stats:b.stats})+n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
+  const progress=setProgress(b,st.sets[j]);
+  return v+progress*(setProcValue(p,b)+base(p,{stats:b.stats})+n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
  },0);
  function trimStates(next,offWeapon){
   if(next.size<=stateLimit)return next;
@@ -498,7 +550,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
     const o=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,offWeapon),0):0;
     const b=chosen.reduce((sum,i)=>sum+base(p,i,weapon,slot,f),0),filled=chosen.length;
     const priority=chosen.reduce((sum,i)=>sum+(p.name==="Retribution"?rankingTieRank(i,f):p.dualWield&&slot===mainSlot&&!rawStatsOnly(i,f)?i.speed||0:0),0);
-    const sets=bonuses.map(set=>Math.min(set.pieces,chosen.filter(i=>i.setKey===set.key).length)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
+    const sets=bonuses.map(set=>setState(set,chosen)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
     const key=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,d,m,o,b,filled,priority,groups,picks:group,sets,guide};
     if(prefer(op,old))opts.set(key,op);
    }
@@ -513,18 +565,18 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
     if(op.groups.some(g=>st.groups.includes(g)))continue;
     const h=Math.min(H,st.h+op.h),e=Math.min(E,st.e+op.e),d=Math.min(D,st.d+op.d),b=st.b+op.b,filled=st.filled+op.filled,priority=st.priority+op.priority;
     const m=st.m+op.m,o=st.o+op.o;
-    const groups=[...st.groups,...op.groups].sort(),sets=st.sets.map((v,j)=>Math.min(bonuses[j].pieces,v+op.sets[j])),guide=st.guide+op.guide,k=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=next.get(k),candidate={h,e,d,m,o,b,filled,priority,groups,picks:st.picks.concat(op.picks),sets,guide};
+    const groups=[...st.groups,...op.groups].sort(),sets=st.sets.map((v,j)=>bonuses[j].members?(v|op.sets[j]):Math.min(bonuses[j].pieces,v+op.sets[j])),guide=st.guide+op.guide,k=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=next.get(k),candidate={h,e,d,m,o,b,filled,priority,groups,picks:st.picks.concat(op.picks),sets,guide};
     if(prefer(candidate,old))next.set(k,candidate);
    }
    states=trimStates(next,offWeapon);
   }
   for(const st of states.values()){
-   const bonusStats={};bonuses.forEach((bonus,j)=>{if(st.sets[j]>=bonus.pieces)for(const [k,v] of Object.entries(bonus.stats))bonusStats[k]=(bonusStats[k]||0)+v;});
+   const {stats:bonusStats,procValue}=activeSetEffects(p,bonuses,st.sets);
    const totalHit=st.h/100+n(bonusStats,"hit"),totalExp=st.e/100+n(bonusStats,"exp");
    const mainSkill=st.m+furyWeaponSkill(bonusStats,p.dualWield&&weapon);
    const offSkill=st.o+furyWeaponSkill(bonusStats,p.dualWield&&offWeapon);
    const skills=p.dualWield?furySkillValue(p,mainSkill,offSkill):0;
-   const value=st.b+skills+base(p,{stats:bonusStats},weapon)+hitValue(p,f,totalHit,mainSkill,offSkill,!!offWeapon)+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
+   const value=st.b+skills+procValue+base(p,{stats:bonusStats},weapon)+hitValue(p,f,totalHit,mainSkill,offSkill,!!offWeapon)+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
    // With locks, meet the melee hit target whenever feasible; if it cannot be
    // reached, minimize the shortfall before comparing the existing ranking objective.
    const hitTarget=Math.min(0,Math.round(totalHit*100)-Math.round(hitCap(p,f,mainSkill)*100));

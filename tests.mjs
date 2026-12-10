@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
-import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates ,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
+import {PROFILES,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
@@ -635,6 +635,59 @@ test("equipped set bonuses use distinct pieces and show each active effect once"
  assert.deepEqual(equippedSetBonuses([{name:"Helm",tooltip:sample},{name:"Boots",tooltip:sample}]),[
   {name:"Example Set",bonuses:[{pieces:2,text:"+10 Strength."},{pieces:2,text:"Improves your chance to hit by 1%."}]}
  ]);
+});
+
+test("Dal'Rend swaps and Auto-fill value both distinct swords once, including a locked partner",()=>{
+ const sacred=FURY_SEED.find(i=>i.id===12940),guardian=FURY_SEED.find(i=>i.id===12939);
+ const alternate={...guardian,id:990439,name:"Comparison sword",uniqueGroup:"990439",stats:{...guardian.stats,ap:30}};
+ for(const profile of ["rogue-swords","warrior-fury"]){
+  const p=PROFILES[profile],f={...defaults(p),weaponRawStats:true,customWeights:{ap:2}};
+  const main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand"),gear=p.slots.map(()=>null);
+  gear[main]=sacred;
+  assert.equal(score(p,f,gear).stats.ap||0,0);
+  assert.equal(score(p,f,[guardian,guardian]).stats.ap||0,0);
+  gear[off]=alternate;
+  const equip=planEquip(guardian,p,f,gear,off,future,[main]);
+  assert.equal(score(p,f,equip.picks).stats.ap,50);
+  assert.ok(Math.abs(equip.value-40)<1e-8);
+  assert.match(weaponSetChange(gear,equip.picks),/Completes Dal'Rend's Arms.*50 Attack Power/);
+  const replace=planEquip(alternate,p,f,equip.picks,off,future);
+  assert.ok(Math.abs(replace.value+40)<1e-8);
+  assert.match(weaponSetChange(equip.picks,replace.picks),/Breaks Dal'Rend's Arms/);
+  for(const fixed of [[],gear.map((i,j)=>j===main?i:null)]){
+   const best=optimize([sacred,guardian,alternate],p,f,future,fixed);
+   assert.equal(best.picks[main],sacred);assert.equal(best.picks[off],guardian);
+   assert.ok(Math.abs(best.score-score(p,f,best.picks).score)<1e-8);
+  }
+ }
+});
+
+test("Spider's Kiss adds one estimated armor debuff for the pair, independently of weapon procs",()=>{
+ const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const fang=snapshot.find(i=>i.id===13218),mace=snapshot.find(i=>i.id===13183);
+ const alt={...fang,id:995565,name:"Comparison dagger",uniqueGroup:"995565",stats:{...fang.stats,ap:1}};
+ const p=PROFILES["rogue-swords"],f=defaults(p),main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand");
+ const fixed=p.slots.map((_,j)=>j===main?mace:null),gear=[...fixed];gear[off]=alt;
+ const gain=planEquip(fang,p,f,gear,off,future,[main]);
+ assert.ok(gain.value>0);
+ assert.deepEqual(score(p,f,gain.picks).stats,score(p,{...f,weaponRawStats:true},gain.picks).stats);
+ for(const raw of [false,true]){
+  const settings={...f,weaponRawStats:raw},best=optimize([mace,fang,alt],p,settings,future,fixed);
+  assert.equal(best.picks[off].id,raw?alt.id:fang.id);
+  assert.ok(Math.abs(best.score-score(p,settings,best.picks).score)<1e-8);
+ }
+});
+
+test("Rider damage needs the blade, ring and cloak, with no combat credit for mounted speed",()=>{
+ const p=PROFILES["rogue-swords"],f=defaults(p),gear=p.slots.map(()=>null);
+ const part=id=>({id,stats:{}}),blade=part(284101),ring=part(284102),cloak=part(284100);
+ gear[p.slots.indexOf("Main Hand")]=blade;
+ gear[p.slots.indexOf("Finger")]=ring;
+ gear[p.slots.lastIndexOf("Finger")]=ring;
+ assert.equal(score(p,f,gear).score,score(p,{...f,weaponRawStats:true},gear).score);
+ gear[p.slots.indexOf("Back")]=cloak;
+ const expected=14*140/(45+1/((.8/2.7+.2)*.15));
+ assert.ok(Math.abs(score(p,f,gear).score-score(p,{...f,weaponRawStats:true},gear).score-expected)<1e-8);
 });
 
 test("Fury weapon scoring uses tested proc and main-hand speed estimates in both equip and Auto-fill",()=>{
