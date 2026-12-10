@@ -1,6 +1,7 @@
+import {setLibrary,readSharedBuild,buildLink} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,autoFillHitGoal,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -14,9 +15,12 @@ let catalog=SEED.map(generalUseItem),settings=defaults(),picks=[],status="Review
 const autoFillExclusions=new Map();
 function profile(){return PROFILES[settings.profile]}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
-function load(){
- let saved;try{saved=JSON.parse(decodeURIComponent(location.hash.slice(1))||localStorage.getItem("gm-build-v1")||"null")}catch{}
- if(!saved||typeof saved!=="object")return;
+let storage;
+try{storage=window.localStorage}catch{}
+const library=setLibrary(storage);
+let currentId,currentName;
+function restore(saved){
+ autoFillExclusions.clear();
  if(Array.isArray(saved.autoFillExclusions))for(const item of saved.autoFillExclusions){
   if(Number.isSafeInteger(item?.id)&&item.id>0&&typeof item.name==="string")autoFillExclusions.set(item.id,item.name);
  }
@@ -26,15 +30,83 @@ function load(){
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
 }
-function buildData(){return {settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks],autoFillExclusions:[...autoFillExclusions].map(([id,name])=>({id,name}))};}
-function save(){try{localStorage.setItem("gm-build-v1",JSON.stringify(buildData()))}catch{}}
+function buildData(){return {name:currentName,settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks],autoFillExclusions:[...autoFillExclusions].map(([id,name])=>({id,name}))};}
+function save(){if(currentId)library.put(currentId,buildData());}
+function activate(id){
+ const build=library.get(id);
+ currentId=id;
+ currentName=build.name;
+ const oldCatalog=settings.profile===build.settings.profile?catalog:null;
+ restore(build);
+ if(oldCatalog?.length>catalog.length){
+  catalog=oldCatalog;
+  picks=(pendingIds||[]).map(id=>catalog.find(i=>i.id===id)||null);
+  if(pendingIds?.every((id,j)=>!id||picks[j]))pendingIds=null;
+ }
+ slot="";activeIndex=null;search="";$("query").value="";lockNotice="";
+ library.activate(settings.profile,id);
+}
+function remembered(pid,race){
+ const active=library.last(pid);
+ if(active&&library.get(active))return active;
+ const fresh=defaults(PROFILES[pid]);
+ if(race&&Object.hasOwn(PROFILES[pid].races,race))fresh.race=race;
+ return library.create({settings:fresh,picks:[]}, "Set 1");
+}
+function importShared(){
+ const shared=readSharedBuild(location.hash);
+ if(!shared||!Object.hasOwn(PROFILES,shared.settings.profile))return false;
+ const id=library.create(shared,String(shared.name||"Shared set").slice(0,60));
+ activate(id);
+ history.replaceState(null,"",location.pathname+location.search);
+ return true;
+}
+function load(){
+ const legacy=library.legacy();
+ if(legacy&&Object.hasOwn(PROFILES,legacy.settings?.profile)&&!library.list(legacy.settings.profile).length){
+  const id=library.create(legacy,"Set 1");
+  library.activate(legacy.settings.profile,id);
+ }
+ if(importShared())return;
+ const pid=library.profile();
+ activate(remembered(Object.hasOwn(PROFILES,pid)?pid:"paladin-ret"));
+}
+function showSets(){
+ const ids=library.list(settings.profile);
+ options($("gear-set-choice"),ids.map(id=>[id,library.get(id)?.name||"Gear Set"]));
+ $("gear-set-choice").value=currentId;
+}
+function switchSet(id){
+ save();activate(id);configure();changed();refresh();
+}
+window.addEventListener("hashchange",()=>{save();if(importShared()){configure();changed();refresh();}});
+$("gear-set-choice").addEventListener("change",event=>switchSet(event.target.value));
+let namingAction;
+for(const action of ["new","rename"]){
+ $("set-"+action).addEventListener("click",()=>{
+  namingAction=action;
+  $("set-dialog-title").textContent=action==="new"?"New gear set":"Rename gear set";
+  $("set-name").value=action==="new"?"Set "+(library.list(settings.profile).length+1):currentName;
+  $("set-dialog").showModal();$("set-name").select();
+ });
+}
+$("set-form").addEventListener("submit",event=>{
+ event.preventDefault();
+ const name=$("set-name").value.trim();if(!name)return;
+ $("set-dialog").close();
+ if(namingAction==="rename"){currentName=name;save();showSets();return;}
+ switchSet(library.create({settings:{...settings},picks:[]},name));
+});
+for(const dialog of document.querySelectorAll("dialog"))dialog.querySelector("[data-close]")?.addEventListener("click",()=>dialog.close());
+$("open-blacklist").addEventListener("click",()=>$("autofill-exclusions").showModal());
+
 function unresolvedLocks(){return !!pendingIds&&locks.some(j=>!picks[j]);}
 function isLocked(j){return locks.includes(j);}
 function fixedItems(){return picks.map((i,j)=>isLocked(j)?i:null);}
 function eligible(i){return eligibility(i,profile(),settings)}
 function normalizePicks(){
  const byId=new Map(catalog.map(i=>[i.id,i]));
- const next=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings,Date.now(),locks);
+ const next=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings,Date.now(),locks,true);
  if(!pendingIds){
   const lost=locks.filter(j=>!next[j]);
   if(lost.length){lockNotice="Removed "+lost.length+" locked item(s) no longer valid in the current catalog or character.";locks=locks.filter(j=>next[j]);}
@@ -76,12 +148,11 @@ function applyCharacter(field,value){
  }
  const next=selectCharacter(settings,field,value);
  if(!next||next.profile===settings.profile&&next.race===settings.race)return;
- if(locks.length&&(unresolvedLocks()||next.profile!==settings.profile||locks.some(j=>!lockedItemAllowed(picks[j],PROFILES[next.profile],{...settings,...next})))){
+ if(next.profile===settings.profile&&locks.length&&(unresolvedLocks()||locks.some(j=>!lockedItemAllowed(picks[j],PROFILES[next.profile],{...settings,...next})))){
   lockNotice="Unlock incompatible or unresolved items before changing character.";render();return;
  }
  if(next.profile!==settings.profile){
-  settings={...defaults(PROFILES[next.profile]),...next,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance};catalog=seedForProfile(next.profile).slice();pendingIds=null;picks=[];locks=[];lockNotice="";slot="";activeIndex=null;
-  configure();changed();refresh(true);
+  switchSet(remembered(next.profile,next.race));
  }else{
   settings.race=next.race;renderCharacter();changed();
  }
@@ -95,6 +166,7 @@ function syncCraftedFilter(){
  $("avoidAllCrafted").checked=settings.craftedMode==="avoidAll";
 }
 function configure(){
+ showSets();
  const p=profile();
  renderCharacter();
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
@@ -106,7 +178,7 @@ function configure(){
  syncCraftedFilter();
  checks("types",TYPES.filter(t=>t!=="Crafted"),"types");checks("armor",p.armor,"armor");
  options($("requiredStat"),[["","Any stat"],...Object.entries(statNames)]);$("requiredStat").value=settings.requiredStat;
- options($("slot"),[["","All slots"],...[...new Set(p.slots)].map(x=>[x,x])]);$("slot").value=slot;
+ options($("slot"),[["","All slots"],...p.slots.map((x,j)=>p.slots.indexOf(x)===p.slots.lastIndexOf(x)?[x,x]:["slot-"+j,x+" "+p.slots.slice(0,j+1).filter(v=>v===x).length])]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
  renderWeightControls();
 }
 function renderWeightControls(){
@@ -218,17 +290,15 @@ function toggleAutoFillExclusion(id,name){
  render();
 }
 function renderAutoFillExclusions(){
- const panel=$("autofill-exclusions");
- panel.hidden=!autoFillExclusions.size;
- $("exclusions-count").textContent="Auto-fill blacklist ("+autoFillExclusions.size+")";
+ $("blacklist-empty").hidden=autoFillExclusions.size>0;
  $("exclusions-list").replaceChildren(...[...autoFillExclusions].map(([id,name])=>
-  node("li",{},[node("span",{text:name}),node("button",{type:"button",text:"Allow","aria-label":"Allow "+name+" in Auto-fill",onClick:()=>toggleAutoFillExclusion(id,name)})])
+  node("li",{},[node("span",{text:name}),node("button",{type:"button",text:"Remove","aria-label":"Remove "+name+" in Auto-fill",onClick:()=>toggleAutoFillExclusion(id,name)})])
  ));
 }
 function render(){
  hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
- const mainSkill=fury?.mainSkill||0,need=hitCap(p,settings,mainSkill),target=meleeHitTarget(p,settings,mainSkill);
+ const target=autoFillHitGoal(settings),need=Math.max(0,target-bonusHit(p,settings));
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
  $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+fmt(p.talent.offhandHit?offhandTalentHit(p,settings):settings.talent*p.talent.hitPerPoint)+(p.talent.offhandHit?"% off-hand hit":"% hit");
  $("gearHitNeed").textContent=fmt(need)+"% from gear";
@@ -260,7 +330,7 @@ function render(){
   }
   tankMetrics.push(metric("Defense",fmt(defenseTotal(p,settings,s.stats)),p.defenseCap+" target · "+fmt(s.stats.def||0)+" gear"),avoidance);
  }
- const hitMetric=metric("Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%"+(fury&&settings.hitMode!=="world"?" modeled target":""),Math.min(100,totalHit/target*100));
+ const hitMetric=metric("Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%",Math.min(100,totalHit/target*100));
  if(fury){
   const autoHit=(current,target)=>fmt(current)+"% / "+fmt(target)+"%";
   const lines=[
@@ -274,17 +344,16 @@ function render(){
  $("summary").replaceChildren(hitMetric,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
-  const selected=activeIndex===index,locked=isLocked(index);
+  const locked=isLocked(index);
   const waiting=!i&&refreshing&&Number.isSafeInteger(pendingIds?.[index]);
-  const browseLabel=selected?"Show all slots":"Browse "+label;
-  const actions=[node("button",{type:"button",class:"slot-toggle",text:selected?"✓":"›","aria-pressed":selected,"aria-label":browseLabel,title:browseLabel})];
+  const actions=[];
   if(i||locked){
    const lockLabel=(locked?"Unlock ":"Lock ")+label;
    actions.push(node("button",{type:"button",class:"slot-lock"+(locked?" is-locked":""),text:locked?"🔒":"🔓","data-slot-lock":"","aria-pressed":locked,"aria-label":lockLabel,title:locked?"Unlock "+label+" to allow changes":"Lock "+label+" — keep this item during Auto-fill"}));
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
-  return node("div",{class:"slot"+(!i?" empty":"")+(selected?" active":"")+(locked?" locked-slot":""),"data-gear-slot":index,title:browseLabel},[i?itemLink(i,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":selected?"Click again to show all":"Choose item"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
+  return node("div",{class:"slot"+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }));
  const activeSets=equippedSetBonuses(picks);
  $("gear-set-bonuses").hidden=activeSets.length===0;
@@ -292,30 +361,38 @@ function render(){
   node("strong",{text:set.name}),
   node("ul",{},set.bonuses.map(bonus=>node("li",{text:bonus.pieces+"-piece · "+bonus.text,style:equipStatColor})))
  ])));
- $("slot").value=slot;
+ $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
  const pool=catalog.filter(eligible);
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&(i.guideSources?.length||i.sourceTypes?.some(t=>settings.types.includes(t)))):pool;
  const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).toLowerCase().includes(search)));
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
  function candidate(i){return unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,targetIndex,Date.now(),locks);}
+ const baselineDamage=referenceDamage(p,settings,picks);
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,slot,sort));
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason,picks:planned})=>{
+  const worn=picks.some(x=>x?.id===i.id),locked=locks.some(j=>picks[j]?.id===i.id)||action==="blocked"&&/locked/.test(reason);
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
-  const b=node("button",{text:research?"Unverified source":equipped?"Equipped":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
+  const b=node("button",{text:research?"Unverified source":locked&&(blocked||equipped)?"Locked":equipped?"Worn":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
   const excluded=autoFillExclusions.has(i.id);
-  const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Allow in Auto-fill":"Exclude from Auto-fill","aria-label":(excluded?"Allow "+i.name+" in":"Exclude "+i.name+" from")+" Auto-fill",onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
+  const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
+  let damageHint;
+  if(planned&&index>=0){
+   const delta=referenceDamage(p,settings,planned)-baselineDamage;
+   const change=(delta>=0?"+":"")+delta.toFixed(1);
+   damageHint=change+" estimated DPS vs. "+(picks[index]?.name||"empty "+p.slots[index])+" · single-target reference build";
+  }
   const setChange=weaponSetChange(picks,planned);
   const procDps=rogueProcDps(p,i,p.slots[index],settings);
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-dps":damageHint,tabindex:damageHint?0:null,"aria-label":damageHint,text:locked?"Locked":worn?"Worn":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
@@ -364,7 +441,7 @@ for(const id of ["avoidEpicCrafted","avoidAllCrafted"])$(id).addEventListener("c
  settings.craftedMode=$("avoidEpicCrafted").checked?($("avoidAllCrafted").checked?"avoidAll":"avoidEpic"):"include";
  syncCraftedFilter();changed();
 });
-bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activeIndex,index)),index=>{
+bindGearSlots($("gear"),null,index=>{
  if(isLocked(index)||unresolvedLocks())return;
  pendingIds=null;picks[index]=null;lockNotice="";hideTip();render();
 },index=>{
@@ -375,7 +452,7 @@ bindGearSlots($("gear"),index=>setSlotFilter(toggleSlotSelection(profile(),activ
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?8:k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
 for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
-$("slot").addEventListener("change",()=>setSlotFilter({slot:$("slot").value,activeIndex:null}));
+$("slot").addEventListener("change",()=>{const v=$("slot").value;const j=v.startsWith("slot-")?Number(v.slice(5)):null;setSlotFilter({slot:j===null?v:profile().slots[j],activeIndex:j});});
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=$("query").value.trim().toLowerCase();changed()});
 $("hit-mode").addEventListener("change",()=>{settings.hitMode=$("hit-mode").checked?"world":"raid";lockNotice="";renderWeightControls();changed();});
 $("bonus-defense").addEventListener("change",()=>{settings.bonusDefense=clamp($("bonus-defense").value,0,140);$("bonus-defense").value=settings.bonusDefense;changed();});
@@ -397,14 +474,25 @@ $("autofill").addEventListener("click",()=>{
   const p=profile(),result=optimize(catalog,p,settings,Date.now(),fixedItems(),autoFillExclusions.keys());
   pendingIds=null;picks=result.picks;
   const stats=score(p,settings,picks).stats;
-  const mainSkill=p.dualWield?furyHitDetails(p,settings,stats,picks).mainSkill:0;
-  const short=Math.max(0,hitCap(p,settings,mainSkill)-(stats.hit||0));
-  lockNotice=locks.length||settings.hitMode==="world"?(short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+fmt(meleeHitTarget(p,settings,mainSkill))+"% target.":"Melee hit target reached."+(locks.length?" Locked items preserved.":"")):"";
+  const target=autoFillHitGoal(settings);
+  const short=Math.max(0,target-bonusHit(p,settings)-(stats.hit||0));
+  lockNotice=short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+target+"% target with these filters, locks and blacklist.":target+"% hit target reached.";
   if(result.bounded)lockNotice+=(lockNotice?" ":"")+"Gear set optimized with a bounded search.";
   slot="";activeIndex=null;$("slot").value="";render();
  }catch(err){lockNotice=err.message;render();}
 });
-$("share").addEventListener("click",async()=>{let url=new URL(location.href);url.hash=encodeURIComponent(JSON.stringify(buildData()));try{await navigator.clipboard.writeText(url.href);$("share").textContent="Link copied!";setTimeout(()=>$("share").textContent="Copy build link",1800)}catch{location.hash=url.hash;prompt("Copy this build link",url.href)}});
+$("share").addEventListener("click",async()=>{
+ const url=buildLink(location.href,buildData());
+ $("share-link").value=url;
+ $("share-feedback").textContent="";
+ $("share-dialog").showModal();$("share-link").select();
+ await copyLink();
+});
+async function copyLink(){
+ try{await navigator.clipboard.writeText($("share-link").value);$("share-feedback").textContent="Link copied.";}
+ catch{$("share-link").focus();$("share-link").select();$("share-feedback").textContent="Select and copy the build link.";}
+}
+$("copy-link").addEventListener("click",copyLink);
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{

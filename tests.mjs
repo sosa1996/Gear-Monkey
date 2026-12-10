@@ -1,5 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
+import {setLibrary,buildLink,readSharedBuild} from "./sets.mjs";
+import {autoFillHitGoal,referenceDamage} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
@@ -8,6 +10,48 @@ import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,s
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
+test("a specialization retains multiple independent sets and shared snapshots round-trip",()=>{
+ const records=new Map();
+ const storage={getItem:key=>records.get(key),setItem:(key,value)=>records.set(key,value)};
+ const sets=setLibrary(storage);
+ const raid={settings:{profile:"paladin-ret"},picks:[12640],locked:[0],excludedIds:[123]};
+ const first=sets.create(raid,"Ráid #1 & 50%");
+ const second=sets.create({...raid,picks:[]},"Dungeon");
+ sets.activate("paladin-ret",second);
+ const other=sets.create({settings:{profile:"warrior-fury"},picks:[]},"Warrior");
+ sets.activate("warrior-fury",other);
+ const reload=setLibrary(storage);
+ assert.deepEqual(reload.list("paladin-ret"),[first,second]);
+ assert.equal(reload.last("paladin-ret"),second);
+ assert.equal(reload.profile(),"warrior-fury");
+ const link=new URL(buildLink("https://example.org/planner?old=1#old",sets.get(first)));
+ const shared=readSharedBuild(link.hash);
+ assert.deepEqual(shared,sets.get(first));
+ const copy=reload.create(shared,shared.name);
+ reload.put(copy,{...shared,picks:[]});
+ assert.deepEqual(reload.get(first).picks,[12640]);
+ assert.equal(readSharedBuild("#%"),null);
+});
+test("Auto-fill prioritizes the selected hit target with and without locks and exclusions",()=>{
+ const settings={...f,talent:0,extraHit:0,race:"Human"};
+ const helm=(id,stats)=>({...item(12640),id,stats,priorityRank:0});
+ const eight=helm(990201,{hit:8}),five=helm(990202,{hit:5,ap:1000}),zero=helm(990203,{ap:5000});
+ const pool=[eight,five,zero],head=p.slots.indexOf("Head");
+ assert.equal(autoFillHitGoal(settings),8);
+ assert.equal(optimize(pool,p,settings,future).picks[head].id,eight.id);
+ assert.equal(optimize(pool,p,{...settings,hitMode:"world"},future).picks[head].id,five.id);
+ assert.equal(optimize(pool,p,settings,future,[],[eight.id]).picks[head].id,five.id);
+ const fixed=p.slots.map((_,j)=>j===head?zero:null);
+ assert.equal(optimize(pool,p,settings,future,fixed).picks[head].id,zero.id);
+});
+test("AP hover uses the damage model regardless of custom ranking or stamina",()=>{
+ const gear=(profile,stats)=>profile.slots.map(slot=>slot==="Head"?{...item(12640),stats}:null);
+ const retSettings={...f,customWeights:{ap:200}};
+ const gain=referenceDamage(p,retSettings,gear(p,{ap:100}))-referenceDamage(p,retSettings,gear(p,{}));
+ assert.ok(Math.abs(gain-20.076)<0.001);
+ const tank=PROFILES["paladin-prot"];
+ assert.equal(referenceDamage(tank,defaults(tank),gear(tank,{sta:100})),referenceDamage(tank,defaults(tank),gear(tank,{})));
+});
 test("reviewed BiS gear survives source deduplication, phase filters and snapshot loading",()=>{
  const registry=[
   {key:"vendor",expansion:"Forever",name:"Vendors",type:"Vendor",phase:1},

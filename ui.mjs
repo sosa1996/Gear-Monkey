@@ -28,7 +28,7 @@ export function bindGearSlots(gear,onToggle,onRemove,onLock=()=>{}){
    event.preventDefault();event.stopPropagation();onRemove(index);return;
   }
   if(target.closest("a"))return;
-  event.preventDefault();event.stopPropagation();onToggle(index);
+  if(onToggle){event.preventDefault();event.stopPropagation();onToggle(index);}
  });
 }
 
