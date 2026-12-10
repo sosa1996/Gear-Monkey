@@ -62,24 +62,18 @@ export function equippedSetBonuses(items){
  const sets=new Map();
  for(const item of items){
   if(!item?.tooltip)continue;
-  const header=/^([^\n]+?)[ \t]+\(\d+\/([1-9]\d*)\)(?:[ \t]|$)/m.exec(item.tooltip);
-  if(!header)continue;
-  const name=header[1].trim();
-  if(!sets.has(name))sets.set(name,{pieces:new Set(),bonuses:new Map()});
-  const set=sets.get(name);
-  set.pieces.add(item.name);
-  const effects=item.tooltip.slice(header.index+header[0].length);
-  for(const match of effects.matchAll(/^[ \t]*\(([1-9]\d*)\)[ \t]*Set[ \t]*:[ \t]*(.+)$/gim)){
-   const pieces=Number(match[1]),text=match[2].trim();
-   if(text&&pieces<=Number(header[2]))set.bonuses.set(pieces+" "+text,{pieces,text});
+  const set=itemTooltip(item,items).set;
+  if(!set)continue;
+  const key=item.tooltipSetId||set.name;
+  if(!sets.has(key))sets.set(key,{name:set.name,bonuses:new Map()});
+  const group=sets.get(key);
+  for(const bonus of set.bonuses){
+   if(bonus.active)group.bonuses.set(bonus.text,{pieces:bonus.required,text:bonus.effect});
   }
  }
- const active=[];
- for(const [name,set] of sets){
-  const bonuses=[...set.bonuses.values()].filter(bonus=>bonus.pieces<=set.pieces.size).sort((a,b)=>a.pieces-b.pieces);
-  if(bonuses.length)active.push({name,bonuses});
- }
- return active;
+ return [...sets.values()].filter(set=>set.bonuses.size).map(set=>({
+  name:set.name,bonuses:[...set.bonuses.values()].sort((a,b)=>a.pieces-b.pieces)
+ }));
 }
 
 export function formatTooltipStats(text){
@@ -90,4 +84,71 @@ export function formatTooltipStats(text){
 export function stepWeight(value,direction,max){
  const n=Number.isFinite(value)?value:0;
  return Math.min(max,Math.max(0,Number((n+Math.sign(direction)*0.1).toPrecision(15))));
+}
+
+const setHeader=/^(.+?)\s+\(\d+\/(\d+)\)(?:[ \t]+(.*))?$/;
+export function itemTooltip(item,equipped){
+ const lines=(item.tooltip||"").split(/\r?\n/).map(line=>line.trim());
+ if(lines[0]===item.name)lines.shift();
+ const body=[],header=[];
+ const binding=/\b(?:Binds when (?:picked up|equipped|used)|Soulbound|Binds to account)\b/i;
+ let bind="",slot=item.slot,type=item.armor||item.weapon||"",inHeader=true;
+ for(let line of lines){
+  if(inHeader){
+   line=line.replace(/^Item Level\s+\d+\s*/i,"");
+   const match=line.match(binding);
+   if(match){bind=match[0];line=line.replace(bind,"").trim();}
+   if(!line)continue;
+   const slotAt=item.slot&&line.match(/(?:^|\s)(Head|Neck|Shoulder|Back|Chest|Robe|Wrist|Hands|Waist|Legs|Feet|Finger|Trinket|Two-Hand|One-Hand|Main Hand|Off Hand|Ranged|Thrown|Relic|Shield|Libram|Idol|Totem)(?:\s+([\w -]+))?$/i);
+   if(slotAt){
+    const prefix=line.slice(0,slotAt.index).trim();
+    if(prefix)header.push(prefix);
+    slot=slotAt[1];type=slotAt[2]||type;
+    inHeader=false;continue;
+   }
+   if(/^(?:Unique\b|Crafted$|Sanctified$)/.test(line)){header.push(line);continue;}
+   inHeader=false;
+  }
+  body.push(line);
+ }
+ while(body.length&&!body[0])body.shift();
+ const index=body.findIndex(line=>setHeader.test(line));
+ if(index<0)return {bind,slot,type,header,body};
+ const [_,name,total,first]=body[index].match(setHeader);
+ const tail=body.slice(index+1);
+ const names=first?[first]:[];
+ while(names.length<Number(total)&&tail.length){
+  if(/^\(\d+\)\s*Set|^Sell Price:|^Dropped by:/i.test(tail[0]))break;
+  const line=tail.shift();if(line)names.push(line);
+ }
+ const members=item.setMembers?.length===Number(total)?item.setMembers:names.map(name=>({name,ids:[]}));
+ const unidentified=new Map();
+ const pieces=members.map(member=>({name:member.name,equipped:false}));
+ for(const piece of equipped){
+  if(!piece)continue;
+  if(item.tooltipSetId&&piece.tooltipSetId&&item.tooltipSetId!==piece.tooltipSetId)continue;
+  // A related ID can itself be the primary ID of another piece in the set.
+  let index=members.findIndex(member=>piece.id!=null&&member.ids[0]===piece.id);
+  if(index<0)index=members.findIndex(member=>member.ids.includes(piece.id));
+  if(index<0&&piece.tooltip?.split("\n").some(line=>line.trim().match(setHeader)?.[1]===name)){
+   index=members.findIndex(member=>member.name===piece.name);
+  }
+  if(index<0&&item.tooltipSetId&&item.tooltipSetId===piece.tooltipSetId){
+   // Some upstream armor rosters only identify a piece as "Item #...".
+   const key=piece.id??piece.name;
+   index=unidentified.get(key)??members.findIndex((member,n)=>/^Item #\d+$/.test(member.name)&&!pieces[n].equipped);
+   if(index>=0)unidentified.set(key,index);
+  }
+  if(index>=0)pieces[index]={name:piece.name,equipped:true};
+ }
+ const count=pieces.filter(piece=>piece.equipped).length;
+ const bonuses=[];
+ while(tail.length){
+  if(!tail[0]){tail.shift();continue;}
+  const bonus=tail[0].match(/^\((\d+)\)\s*Set\s*:\s*(.*)/i);
+  if(!bonus)break;
+  const required=Number(bonus[1]);
+  bonuses.push({text:tail.shift(),effect:bonus[2].trim(),required,active:count>=required});
+ }
+ return {bind,slot,type,header,body:body.slice(0,index),set:{name,total:Number(total),count,pieces,bonuses},tail};
 }

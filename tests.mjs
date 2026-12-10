@@ -1,4 +1,4 @@
-import {createNode,bindGearSlots,formatItemStats,weaponSpeed,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
+import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -565,6 +565,40 @@ test("Forever cache keeps guide evidence and weapon skill for Fury gear",()=>{
  assert.ok(eligibility(gloves,fury,furyDefaults,future));
  assert.deepEqual(gloves.stats,{"skill:Axe":1,"skill:Dagger":1,"skill:Sword":1});
  assert.ok(gloves.routes.some(route=>route.evidence.includes("/warrior/fury/")));
+});
+
+test("tooltip headers separate binding, slot and type while retaining restrictions",()=>{
+ const helm={name:"Test Helm",slot:"Head",tooltip:"Test Helm\nCrafted\nItem Level 55\nBinds when equipped\nUnique-Equipped: Artisan's Tier (1) Head Plate\n\n310 Armor\nRequires Level 50"};
+ assert.deepEqual(itemTooltip(helm,[]),{bind:"Binds when equipped",slot:"Head",type:"Plate",header:["Crafted","Unique-Equipped: Artisan's Tier (1)"],body:["310 Armor","Requires Level 50"]});
+ const trinket={name:"Charm",slot:"Trinket",tooltip:"Charm\nItem Level 50\nBinds when picked up Trinket\nEquip: +10 Attack Power."};
+ assert.deepEqual(itemTooltip(trinket,[]),{bind:"Binds when picked up",slot:"Trinket",type:"",header:[],body:["Equip: +10 Attack Power."]});
+});
+
+test("snapshot and built-in set tooltips track equipped pieces and shared weapon IDs",()=>{
+ const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ for(const item of [...snapshot,...SEED,...FURY_SEED]){
+  const tip=itemTooltip(item,[item]);
+  assert.doesNotMatch(tip.body.join("\n"),/Item Level\s+\d+|Binds when/i,item.name);
+  if(item.tooltipSetId){
+   assert.equal(tip.set.count,1,item.name);
+   assert.equal(tip.set.pieces.length,tip.set.total,item.name);
+  }
+ }
+ const fang=snapshot.find(i=>i.id===13218),mace=snapshot.find(i=>i.id===13183);
+ for(const [gear,count] of [[[],0],[[fang,fang],1],[[fang,mace],2],[[null,mace],1]]){
+  const set=itemTooltip(fang,gear).set;
+  assert.equal(set.count,count);
+  assert.deepEqual(set.pieces.filter(p=>p.equipped).map(p=>p.name),[...new Set(gear.filter(Boolean).map(i=>i.name))]);
+  assert.equal(set.bonuses[0].active,count===2);
+ }
+ const boots=FURY_SEED.find(i=>i.name==="Battleboots of Heroism");
+ assert.ok(itemTooltip(boots,[boots]).set.pieces.some(p=>p.name===boots.name&&p.equipped));
+ const parts=snapshot.filter(i=>i.name.startsWith("Darkmantle ")&&i.tooltipSetId=== "1676");
+ const one=parts.find(i=>i.slot==="Feet"),two=parts.find(i=>i.slot==="Head");
+ const set=itemTooltip(two,[one,two]).set;
+ assert.equal(set.count,2);
+ assert.ok(set.bonuses.some(b=>b.required===2&&b.active));
+ assert.ok(set.bonuses.some(b=>b.required>2&&!b.active));
 });
 
 test("equipped set bonuses use distinct pieces and show each active effect once",()=>{

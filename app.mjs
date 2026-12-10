@@ -1,5 +1,5 @@
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {createNode as node,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
+import {createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import {PROFILES,RAIDS,TYPES,REPS,defaults,hitCap,expCap,eligibility,score,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -156,7 +156,20 @@ function tooltipStatLines(text){
  });
 }
 function showTip(e,i){
- const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{},tooltipStatLines(i.tooltip.replace(i.name,"").trim())),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
+ const tip=itemTooltip(i,picks),t=$("tooltip");
+ const line=(text,cls)=>node("div",{class:cls||"",text});
+ const set=tip.set;
+ t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),
+  ...(tip.bind?[line(tip.bind)]:[]),
+  node("div",{class:"tip-slot"},[node("span",{text:tip.slot}),node("span",{text:tip.type})]),
+  ...tip.header.map(text=>line(text)),
+  node("div",{},tooltipStatLines(tip.body.join("\n").trim())),
+  ...(set?[line(set.name+" ("+set.count+"/"+set.total+")","tip-set"),
+   ...set.pieces.map(piece=>line(piece.name,piece.equipped?"tip-worn":"tip-inactive")),
+   ...set.bonuses.map(bonus=>line(formatTooltipStats(bonus.text),bonus.active?"tip-active":"tip-inactive")),
+   node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
+  line((i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n"),"extra"));
+ t.style.display="block";
  const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
  t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";
 }
@@ -188,7 +201,7 @@ function attachMetricTooltip(card,id,lines){
  ])));
 }
 function render(){
- normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
+ hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const mainSkill=fury?.mainSkill||0,need=hitCap(p,settings,mainSkill),target=meleeHitTarget(p,settings,mainSkill);
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
@@ -362,7 +375,7 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=7&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=8&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
