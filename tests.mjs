@@ -615,6 +615,30 @@ const fury=PROFILES["warrior-fury"],furyDefaults=defaults(fury);
 const furyItem=id=>FURY_SEED.find(i=>i.id===id);
 const furyMain=fury.slots.indexOf("Main Hand"),furyOff=fury.slots.indexOf("Off Hand");
 
+test("Arms and Protection use their own weapons, talents and physical stat models",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ for(const id of ["warrior-arms","warrior-prot"]){
+  const p=PROFILES[id],f=defaults(p),result=optimize(rows,p,f,future);
+  const pick=slot=>result.picks[p.slots.indexOf(slot)];
+  assert.ok((score(p,f,result.picks).stats.hit||0)+bonusHit(p,f)>=8);
+  assert.ok(Number.isFinite(referenceDamage(p,f,result.picks)));
+  assert.ok(pick("Ranged"));
+  if(p.role==="tank"){
+   assert.ok(pick("Main Hand"));assert.equal(pick("Off Hand").weapon,"Shield");
+   assert.equal(gearSlot({slot:"Two-Hand",weapon:"Axe"},p),null);
+   assert.ok(Math.abs(avoidanceBreakdown(p,f,{},true).block-avoidanceBreakdown(p,{...f,talent:0},{},true).block-5)<1e-8);
+   assert.equal(avoidanceBreakdown(p,f,{},false).block,0);
+   assert.equal(defaultStatWeights(p).sp,undefined);
+  }else{
+   assert.equal(pick("Two-Hand").slot,"Two-Hand");assert.equal(p.slots.includes("Off Hand"),false);
+   assert.ok(referenceDamage(p,f,result.picks)>referenceDamage(p,{...f,talent:0},result.picks));
+  }
+  const ranged=p.slots.indexOf("Ranged"),copy=result.picks.slice();
+  copy[ranged]={...copy[ranged],stats:{...copy[ranged].stats,dps:9999}};
+  assert.equal(score(p,f,copy).score,score(p,f,result.picks).score);
+ }
+});
+
 test("Fury equips one-handed weapons in either hand and respects hand restrictions",()=>{
  const mace=furyItem(22384),mainOnly=furyItem(12940),offOnly=furyItem(12939);
  assert.equal(selectCharacter(f,"class","Warrior").profile,"warrior-fury");

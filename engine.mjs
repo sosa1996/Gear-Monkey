@@ -75,6 +75,38 @@ PROFILES["warrior-fury"]={
  hitWeight:60,overcapHitWeight:12,expertiseWeight:42,weaponSkillWeight:24,
  setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}}]
 };
+const warrior=PROFILES["warrior-fury"];
+const warriorAgility={Human:80,Dwarf:76,"Night Elf":85,Gnome:83,"High Order Skyborne":84,Orc:77,Undead:78,Tauren:75,Troll:82,"Windshaper Skyborne":83};
+const singleWeaponWarrior={
+ className:"Warrior",role:"dps",level:60,classIcon:warrior.classIcon,armor:warrior.armor,
+ races:Object.fromEntries(Object.entries(warrior.races).map(([race,data])=>[race,{...data,baseAgility:warriorAgility[race]}])),
+ rangedWeapons:warrior.rangedWeapons,meleeHit:8,expertiseBehind:6.5,expertiseFront:14,
+ damageEstimate:"main-hand auto-attacks, before armor",setBonuses:warrior.setBonuses
+};
+PROFILES["warrior-arms"]={
+ ...singleWeaponWarrior,name:"Arms",specIcon:"ability_warrior_savageblow",
+ slots:PROFILES["paladin-ret"].slots.map(s=>s==="Relic"?"Ranged":s),
+ weapons:["Axe","Mace","Sword","Polearm","Staff"],
+ talent:{name:"Two-Handed Weapon Specialization",max:5,hitPerPoint:0,damagePerPoint:.01,effect:"% two-hand damage"},
+ weights:{str:2,agi:1.35,ap:1,crit:32,haste:12,dps:17},hitWeight:60,expertiseWeight:48,weaponSkillWeight:24,
+ source:"https://www.wowhead.com/forever/guide/classes/warrior/arms/stat-priority-pve-dps"
+};
+// Offensive AP equivalents follow Wowhead's Forever Protection guide. Mitigation weights are editable estimates.
+const warriorThreat={hit:60,overcapHit:0,exp:115,overcapExp:46,crit:34,haste:21,str:2,ap:1,dps:14,weaponSkill:20};
+PROFILES["warrior-prot"]={
+ ...singleWeaponWarrior,name:"Protection",role:"tank",specIcon:"inv_shield_06",slots:warrior.slots,
+ weapons:furyWeapons,offhandWeapons:["Shield"],scoreUnit:"AP eq.",
+ talent:{name:"Shield Specialization",max:5,hitPerPoint:0,blockPerPoint:1,effect:"% shield block"},
+ weights:{},hitWeight:60,expertiseWeight:115,weaponSkillWeight:20,
+ baseDefense:300,defenseCap:440,defaultBonusDefense:20,
+ baseAvoidance:{dodge:0,parry:5,miss:5,block:5},dodgePerAgility:.05,
+ tankPresets:{
+  defensive:{...warriorThreat,sta:12,def:8,overcapDefense:3,armor:.23,agi:3,parry:22,dodge:20,block:8,blockValue:2},
+  balanced:{...warriorThreat,sta:6,def:4,overcapDefense:2,armor:.13,agi:2,parry:14,dodge:12,block:5,blockValue:1.8},
+  offensive:{...warriorThreat,sta:2.5,def:1.2,overcapDefense:.6,armor:.04,agi:1.7,parry:5,dodge:4,block:2,blockValue:1.5}
+ },
+ source:"https://www.wowhead.com/forever/guide/classes/warrior/protection/stat-priority-pve-tank"
+};
 // Editable AP-equivalent estimates from Forever guide priorities, not simulations.
 const rogueBase={
  className:"Rogue",role:"dps",level:60,dualWield:true,classIcon:"classicon_rogue",
@@ -260,7 +292,7 @@ export function avoidanceBreakdown(p,f,stats,shieldEquipped=false){
  const dodge=n(base,"dodge")+n(stats,"dodge")+agility*(p.dodgePerAgility||0)+defenseBonus;
  const parry=n(base,"parry")+n(stats,"parry")+defenseBonus;
  const miss=n(base,"miss")+defenseBonus;
- const block=canBlock(p)&&shieldEquipped?n(base,"block")+n(stats,"block")+defenseBonus:0;
+ const block=canBlock(p)&&shieldEquipped?n(base,"block")+n(stats,"block")+defenseBonus+f.talent*(p.talent.blockPerPoint||0):0;
  const total=dodge+parry+miss+(f.excludeBlockFromAvoidance?0:block);
  return {total,dodge,parry,miss,block,blockValue:n(stats,"blockValue")};
 }
@@ -407,11 +439,15 @@ function furyWeaponAdjustment(p,i,slot,f){
 }
 export function base(p,i,weapon=null,slot=null,f){
  i=generalUseItem(i);
- const dpsWeight=p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.dualWield&&slot==="Ranged"?0:p.weights.dps;
+ const dpsWeight=slot==="Ranged"?0:p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.weights.dps;
+ // Mortal Strike uses actual weapon damage. Compare its weapon component on a six-second cadence.
+ const armsWeapon=slot==="Two-Hand"&&p.talent?.damagePerPoint;
+ const speedAdjustment=armsWeapon&&i.speed&&!rawStatsOnly(i,f)?(i.speed-3.3)/6:0;
+ const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
   +n(i.stats,"def")*(p.defenseAfterWeight||0)
-  +furyWeaponAdjustment(p,i,slot,f)
+  +twoHandBonus+furyWeaponAdjustment(p,i,slot,f)
   +rogueProcDps(p,i,slot,f)*14*(p.weights.ap??1);
 }
 function furySkillValue(p,mainSkill,offSkill){
@@ -641,6 +677,15 @@ const damagePerAp={"paladin-ret":.20076,"warrior-fury":.18481,"rogue-swords":.19
 export function referenceDamage(p,settings,items){
  const f={...settings,customWeights:{}};
  const rated=score(p,f,items);
+ if(p.damageEstimate){
+  const weapon=items[p.slots.indexOf(p.slots.includes("Two-Hand")?"Two-Hand":"Main Hand")];
+  if(!weapon)return 0;
+  const s=rated.stats,ap=n(s,"ap")+2*n(s,"str");
+  const miss=Math.max(0,autoFillHitGoal(f)-bonusHit(p,f)-n(s,"hit"));
+  const dodge=Math.max(0,p.expertiseBehind-n(s,"exp")),parry=f.front?Math.max(0,p.expertiseFront-n(s,"exp")):0;
+  return (n(weapon.stats,"dps")+ap/14)*(1+(p.talent.damagePerPoint||0)*f.talent)
+   *(1+n(s,"haste")/100)*(1+(n(s,"crit")+n(s,"agi")*.05-miss-dodge-parry)/100);
+ }
  const setProcs=setRules(p,f,items.filter(Boolean)).filter(rule=>rule.procDps&&hasSetMembers(items.filter(Boolean),rule)).reduce((sum,rule)=>sum+rule.procDps,0);
  if(p.role==="tank"){
   const s=rated.stats;

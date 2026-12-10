@@ -9,7 +9,7 @@ const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Serge
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
-const seedForProfile=id=>(PROFILES[id].dualWield?FURY_SEED:SEED).map(generalUseItem).filter(i=>i.classes.includes(PROFILES[id].className)&&gearSlot(i,PROFILES[id])&&(!i.armor||PROFILES[id].armor.includes(i.armor)));
+const seedForProfile=id=>(PROFILES[id].className==="Paladin"?SEED:FURY_SEED).map(generalUseItem).filter(i=>i.classes.includes(PROFILES[id].className)&&gearSlot(i,PROFILES[id])&&(!i.armor||PROFILES[id].armor.includes(i.armor)));
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 const autoFillExclusions=new Map();
@@ -307,7 +307,8 @@ function render(){
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const target=autoFillHitGoal(settings),need=Math.max(0,target-bonusHit(p,settings));
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
- $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+fmt(p.talent.offhandHit?offhandTalentHit(p,settings):settings.talent*p.talent.hitPerPoint)+(p.talent.offhandHit?"% off-hand hit":"% hit");
+ const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off-hand hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
+ $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+talentEffect;
  $("gearHitNeed").textContent=fmt(need)+"% from gear";
  $("rankVal").textContent="Rank "+settings.rank+" · "+(p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank];
  $("repVal").textContent=REPS[settings.rep];raidControls();
@@ -393,7 +394,7 @@ function render(){
   if(planned&&index>=0){
    const delta=referenceDamage(p,settings,planned)-baselineDamage;
    const change=(delta>=0?"+":"")+delta.toFixed(1);
-   damageHint=change+" estimated DPS vs. "+(picks[index]?.name||"empty "+p.slots[index])+" · single-target reference build";
+   damageHint=change+" estimated DPS vs. "+(picks[index]?.name||"empty "+p.slots[index])+" · "+(p.damageEstimate||"single-target reference build");
   }
   const setChange=weaponSetChange(picks,planned);
   const procDps=rogueProcDps(p,i,p.slots[index],settings);
