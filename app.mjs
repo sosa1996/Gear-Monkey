@@ -178,7 +178,7 @@ function configure(){
  syncCraftedFilter();
  checks("types",TYPES.filter(t=>t!=="Crafted"),"types");checks("armor",p.armor,"armor");
  options($("requiredStat"),[["","Any stat"],...Object.entries(statNames)]);$("requiredStat").value=settings.requiredStat;
- options($("slot"),[["","All slots"],...p.slots.map((x,j)=>p.slots.indexOf(x)===p.slots.lastIndexOf(x)?[x,x]:["slot-"+j,x+" "+p.slots.slice(0,j+1).filter(v=>v===x).length])]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
+ options($("slot"),[["","All slots"],...p.slots.map((x,j)=>["slot-"+j,p.slots.indexOf(x)===p.slots.lastIndexOf(x)?x:x+" "+p.slots.slice(0,j+1).filter(v=>v===x).length])]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
  renderWeightControls();
 }
 function renderWeightControls(){
@@ -345,6 +345,7 @@ function render(){
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const locked=isLocked(index);
+  const active=activeIndex===index;
   const waiting=!i&&refreshing&&Number.isSafeInteger(pendingIds?.[index]);
   const actions=[];
   if(i||locked){
@@ -353,7 +354,7 @@ function render(){
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
-  return node("div",{class:"slot"+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("div",{class:"slotlabel",text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
+  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }));
  const activeSets=equippedSetBonuses(picks);
  $("gear-set-bonuses").hidden=activeSets.length===0;
@@ -441,7 +442,11 @@ for(const id of ["avoidEpicCrafted","avoidAllCrafted"])$(id).addEventListener("c
  settings.craftedMode=$("avoidEpicCrafted").checked?($("avoidAllCrafted").checked?"avoidAll":"avoidEpic"):"include";
  syncCraftedFilter();changed();
 });
-bindGearSlots($("gear"),null,index=>{
+bindGearSlots($("gear"),index=>{
+ const restoreFocus=document.activeElement?.matches("#gear .slotlabel");
+ setSlotFilter(toggleSlotSelection(profile(),activeIndex,index));
+ if(restoreFocus)$("gear").querySelector('[data-gear-slot="'+index+'"] .slotlabel').focus({preventScroll:true});
+},index=>{
  if(isLocked(index)||unresolvedLocks())return;
  pendingIds=null;picks[index]=null;lockNotice="";hideTip();render();
 },index=>{
