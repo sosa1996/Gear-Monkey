@@ -13,6 +13,9 @@
 
 .top .logo {
   position: relative;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   width: 66px;
   height: 56px;
   margin-top: 12px;
