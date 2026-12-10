@@ -74,6 +74,23 @@ PROFILES["warrior-fury"]={
  hitWeight:60,overcapHitWeight:12,expertiseWeight:42,weaponSkillWeight:24,
  setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}},{key:"dalrend",pieces:2,stats:{ap:50}}]
 };
+// Editable AP-equivalent estimates from Forever guide priorities, not simulations.
+const rogueBase={
+ className:"Rogue",role:"dps",level:60,dualWield:true,classIcon:"classicon_rogue",
+ races:Object.fromEntries(Object.entries(PROFILES["warrior-fury"].races).filter(([race])=>race!=="Tauren")),
+ armor:["Cloth","Leather"],slots:[...PROFILES["warrior-fury"].slots],
+ rangedWeapons:["Bow","Crossbow","Gun","Thrown"],talent:{name:"Precision",max:3,hitPerPoint:1},
+ meleeHit:8,spellHit:17,dualWieldMissPenalty:19,expertiseBehind:6.5,expertiseFront:14,
+ weaponSkillCap:8,hitWeight:60,overcapHitWeight:24,expertiseWeight:50,weaponSkillWeight:35,
+ weights:{str:1.1,agi:2.4,ap:1,crit:32,haste:30,dps:14,offhandDps:5},
+ setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}},{key:"dalrend",pieces:2,stats:{ap:50}}]
+};
+PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
+ weapons:["Sword"],offhandWeapons:["Sword"],
+ source:"https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps"};
+PROFILES["rogue-daggers"]={...rogueBase,name:"Daggers",specIcon:"ability_stealth",specIconSecondary:"ability_rogue_eviscerate",
+ weapons:["Dagger"],offhandWeapons:["Dagger"],overcapHitWeight:30,
+ source:"https://www.wowhead.com/forever/guide/classes/rogue/assassination/stat-priority-pve-dps"};
 export function tankPreset(p,value){return p.tankPresets?(TANK_PRESETS.includes(value)&&Object.hasOwn(p.tankPresets,value)?value:"balanced"):null;}
 export function slotFits(item,slot,p){
  if(!item)return false;
@@ -93,7 +110,7 @@ export function characterChoices(settings,profiles=PROFILES){
  const faction=p.races[race].faction;
  const classes=new Map();
  for(const v of Object.values(profiles))if(!classes.has(v.className))classes.set(v.className,{value:v.className,label:v.className,icon:v.classIcon||"classicon_"+v.className.toLowerCase().replace(/\s+/g,"")});
- const spec=Object.entries(profiles).filter(([,v])=>v.className===className).map(([id,v])=>({value:id,label:v.name,icon:v.specIcon||"inv_misc_questionmark"}));
+ const spec=Object.entries(profiles).filter(([,v])=>v.className===className).map(([id,v])=>({value:id,label:v.name,icon:v.specIcon||"inv_misc_questionmark",secondaryIcon:v.specIconSecondary}));
  const races=Object.entries(p.races).map(([name,v])=>({value:name,label:name,icon:v.icon||"inv_misc_questionmark",description:v.faction}));
  const factions=[...new Set(races.map(v=>v.description))].map(v=>({value:v,label:v,icon:factionIcons[v]||"inv_misc_questionmark"}));
  return {class:{selected:className,choices:[...classes.values()]},spec:{selected:settings.profile,choices:spec},race:{selected:race,choices:races},faction:{selected:faction,choices:factions}};
@@ -241,6 +258,11 @@ export function hitValue(p,f,h,mainSkill=0,offSkill=0,hasOffhand=!!p.dualWield){
   const bonus=bonusHit(p,f);
   const mainExtra=Math.max(0,Math.min(gearHit,meleeHitTarget(p,f,mainSkill)+p.dualWieldMissPenalty-bonus)-melee);
   const offExtra=hasOffhand?Math.max(0,Math.min(gearHit,meleeHitTarget(p,f,offSkill)+p.dualWieldMissPenalty-bonus-offhandTalentHit(p,f))-melee):0;
+  if(p.className==="Rogue"){
+   const poisonExtra=Math.max(0,Math.min(gearHit,p.spellHit-bonus)-melee);
+   const autoExtra=Math.max(0,mainExtra-poisonExtra)*.65+Math.max(0,offExtra-poisonExtra)*.35;
+   return melee*p.hitWeight+poisonExtra*p.overcapHitWeight+autoExtra*p.overcapHitWeight*.2;
+  }
   return melee*p.hitWeight+(mainExtra*.65+offExtra*.35)*p.overcapHitWeight;
  }
  const spell=Math.min(spellGearCap(p,f),gearHit);
@@ -298,7 +320,7 @@ const FURY_PROC_VALUES={
  12590:{"Main Hand":85,"Off Hand":55}     // Felstriker
 };
 function furyWeaponAdjustment(p,i,slot,f){
- if(!p.dualWield||rawStatsOnly(i,f))return 0;
+ if(p.className!=="Warrior"||!p.dualWield||rawStatsOnly(i,f))return 0;
  const speed=i.speed>0&&slot==="Main Hand"?100*(Math.min(2.8,Math.max(1.7,i.speed))-2.4):0;
  return (speed+(FURY_PROC_VALUES[i.id]?.[slot]||0))*(p.weights.ap??1);
 }
@@ -311,7 +333,7 @@ export function base(p,i,weapon=null,slot=null,f){
   +furyWeaponAdjustment(p,i,slot,f);
 }
 function furySkillValue(p,mainSkill,offSkill){
- return (Math.min(5,mainSkill)+Math.min(5,offSkill)*.625)*p.weaponSkillWeight;
+ return (Math.min(p.weaponSkillCap??5,mainSkill)+Math.min(p.weaponSkillCap??5,offSkill)*.625)*p.weaponSkillWeight;
 }
 export function score(p,f,items){
  items=items.map(generalUseItem);

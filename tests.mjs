@@ -241,7 +241,7 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
 
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior"]);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);
@@ -265,7 +265,7 @@ test("faction and race remain synchronized without invalid combinations",()=>{
 });
 test("character choices extend from new implemented profiles",()=>{
  const extra={...p,className:"Rogue",name:"Combat",classIcon:"classicon_rogue",specIcon:"ability_backstab",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
- const profiles={...PROFILES,"rogue-combat":extra};
+ const profiles={...Object.fromEntries(Object.entries(PROFILES).filter(([,v])=>v.className!=="Rogue")),"rogue-combat":extra};
  assert.equal(characterChoices(f,profiles).class.choices.length,3);
  const next=selectCharacter(f,"class","Rogue",profiles);
  assert.equal(next.profile,"rogue-combat");assert.equal(next.race,"Orc");
@@ -618,4 +618,41 @@ test("creature bonuses are excluded from parsing and stale trinket scoring",asyn
   assert.deepEqual(parseStats(prefix+" +100 Attack Power against undead."),{});
  }
  assert.deepEqual(parseStats("Equip: +20 Attack Power. Equip: +100 Attack Power against undead."),{ap:20});
+});
+
+test("Rogue profiles expose two weapon builds with the combined Daggers icon",()=>{
+ const swords=PROFILES["rogue-swords"],daggers=PROFILES["rogue-daggers"],settings=defaults(swords);
+ assert.equal(selectCharacter(f,"class","Rogue").profile,"rogue-swords");
+ const choices=characterChoices(settings).spec.choices;
+ assert.deepEqual(choices.map(c=>c.label),["Swords","Daggers"]);
+ assert.equal(choices[1].secondaryIcon,"ability_rogue_eviscerate");
+ assert.equal(choices[1].icon,"ability_stealth");
+ assert.equal(swords.races.Tauren,undefined);
+ for(const profile of [swords,daggers]){
+  const weapon=profile.weapons[0];
+  assert.ok(slotFits({slot:"One-Hand",weapon},"Off Hand",profile));
+  assert.ok(slotFits({slot:"Main Hand",weapon},"Main Hand",profile));
+  assert.ok(!slotFits({slot:"Main Hand",weapon},"Off Hand",profile));
+  assert.ok(!slotFits({slot:"One-Hand",weapon:weapon==="Sword"?"Dagger":"Sword"},"Main Hand",profile));
+  assert.equal(bonusHit(profile,defaults(profile)),3);
+  assert.equal(offhandTalentHit(profile,defaults(profile)),0);
+  const cfg={...defaults(profile),talent:0};
+  assert.ok(hitValue(profile,cfg,17)-hitValue(profile,cfg,16)>hitValue(profile,cfg,18)-hitValue(profile,cfg,17));
+  assert.equal(hitValue(profile,cfg,27),hitValue(profile,cfg,28));
+ }
+});
+test("Rogue offline gear optimizes both hands without Warrior-only proc scores",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ for(const id of ["rogue-swords","rogue-daggers"]){
+  const profile=PROFILES[id],settings=defaults(profile);
+  const pool=rows.filter(i=>eligibility(i,profile,settings,future));
+  const result=optimize(pool,profile,settings,future);
+  assert.ok(result.picks[profile.slots.indexOf("Main Hand")]);
+  assert.ok(result.picks[profile.slots.indexOf("Off Hand")]);
+  assert.ok(result.picks.filter(Boolean).every(i=>!i.armor||profile.armor.includes(i.armor)));
+  assert.equal(result.score,score(profile,settings,result.picks).score);
+  const blade={...rows.find(i=>i.id===12590),stats:{dps:40},tooltip:"",speed:1.8};
+  const picks=profile.slots.map(slot=>slot==="Main Hand"?blade:null);
+  assert.equal(score(profile,settings,picks).score,score(profile,{...settings,weaponRawStats:true},picks).score);
+ }
 });

@@ -7,7 +7,7 @@ const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Serge
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
-const seedForProfile=id=>(PROFILES[id].dualWield?FURY_SEED:SEED).map(generalUseItem);
+const seedForProfile=id=>(PROFILES[id].dualWield?FURY_SEED:SEED).map(generalUseItem).filter(i=>i.classes.includes(PROFILES[id].className)&&gearSlot(i,PROFILES[id])&&(!i.armor||PROFILES[id].armor.includes(i.armor)));
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 function profile(){return PROFILES[settings.profile]}
@@ -37,6 +37,12 @@ function normalizePicks(){
  picks=next;
 }
 function characterIcon(option){
+ if(option.secondaryIcon){
+  const first=characterIcon({...option,secondaryIcon:null}),second=characterIcon({icon:option.secondaryIcon});
+  first.setAttribute("style","position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;clip-path:polygon(0 0,100% 0,0 100%);box-shadow:none");
+  second.setAttribute("style","position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;clip-path:polygon(100% 0,100% 100%,0 100%);box-shadow:none");
+  return node("span",{class:"character-icon",style:"position:relative;overflow:hidden","aria-hidden":"true"},[first,second]);
+ }
  return node("img",{class:"character-icon",src:"https://wow.zamimg.com/images/wow/icons/medium/"+option.icon+".jpg",alt:"",width:28,height:28,onerror:event=>{const img=event.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="https://wow.zamimg.com/images/wow/icons/medium/inv_misc_questionmark.jpg";}}});
 }
 function renderCharacter(){
@@ -175,7 +181,7 @@ function render(){
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const mainSkill=fury?.mainSkill||0,need=hitCap(p,settings,mainSkill),target=meleeHitTarget(p,settings,mainSkill);
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
- $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+fmt(p.dualWield?offhandTalentHit(p,settings):settings.talent*p.talent.hitPerPoint)+(p.dualWield?"% off-hand hit":"% hit");
+ $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+fmt(p.talent.offhandHit?offhandTalentHit(p,settings):settings.talent*p.talent.hitPerPoint)+(p.talent.offhandHit?"% off-hand hit":"% hit");
  $("gearHitNeed").textContent=fmt(need)+"% from gear";
  $("rankVal").textContent="Rank "+settings.rank+" · "+(p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank];
  $("repVal").textContent=REPS[settings.rep];raidControls();
