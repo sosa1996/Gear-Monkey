@@ -656,6 +656,26 @@ test("tooltip omits sell prices and shows a boss and its dungeon once",()=>{
  assert.deepEqual(itemTooltip(routeOnly,[]).body,[]);
 });
 
+test("tooltip recovers boss names even when the raw tooltip has no dropped-by line",()=>{
+ const item={name:"Charm",slot:"Trinket",tooltip:"Charm\nTrinket\nEquip: 10 Attack Power.",routes:[{type:"Dungeon",label:"Example Dungeon"}],bossNames:["Example Boss","Other Boss","Example Boss"]};
+ assert.deepEqual(itemTooltip(item,[]).sources,["Example Boss - Example Dungeon","Other Boss - Example Dungeon"]);
+ const ambiguous={...item,routes:[{type:"Dungeon",label:"Example Dungeon"},{type:"Dungeon",label:"Other Dungeon"}]};
+ const sources=itemTooltip(ambiguous,[]).sources;
+ assert.ok(sources.includes("Example Boss"));
+ assert.ok(sources.includes("Other Boss"));
+ assert.ok(!sources.some(s=>s.includes(" - ")));
+ const reviewed={...ambiguous,routes:[...ambiguous.routes,{type:"Dungeon",label:"Example Dungeon · Example Boss"}]};
+ const known=itemTooltip(reviewed,[]).sources;
+ assert.ok(known.includes("Example Boss - Example Dungeon"));
+ assert.ok(!known.includes("Example Boss"));
+ assert.ok(known.includes("Other Boss"));
+ const registry=[{key:"dungeon",expansion:"Forever",name:"Example Dungeon",type:"Dungeon",phase:1}];
+ const raw={itemId:990047,name:"Example Helm",itemExpansion:"Forever",itemUrl:"https://www.wowhead.com/forever/item=990047",tooltipHtml:'<b class="q3">Example Helm</b><br>Item Level 60<table width="100%"><tr><td>Head</td></tr></table>',sourceKeys:["dungeon"],sourceLabels:["Example Dungeon"],sourceTypes:["Dungeon"],sourcePhases:[1],bossNames:["Example Boss","Example Boss"]};
+ const normalized=normalizeAll([raw],registry)[0];
+ assert.deepEqual(normalized.bossNames,["Example Boss"]);
+ assert.deepEqual(itemTooltip(normalized,[]).sources,["Example Boss - Example Dungeon"]);
+});
+
 test("snapshot and built-in set tooltips track equipped pieces and shared weapon IDs",()=>{
  const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const item of [...snapshot,...SEED,...FURY_SEED]){
