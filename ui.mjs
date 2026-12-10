@@ -154,15 +154,17 @@ function tooltipSourceLines(item,lines){
    // Some cache entries provide just the dungeon route and the boss in the tooltip.
    const location=uniqueLocations[0];
    const locationEntries=sources.filter(entry=>entry.label===location);
-   if(locationEntries.length&&!sourceParts(match[2]).has(location.toLowerCase())){
-    rendered="Dropped by: "+match[2]+" - "+location;
+   if(locationEntries.length){
+    const qualified=sourceParts(match[2]).has(location.toLowerCase());
+    if(qualified){
+     // Normalize an already qualified raw source without repeating the dungeon.
+     const suffix=match[2].match(/^(.+?)\s+\(([^()]+)\)$/);
+     if(suffix&&suffix[2].toLowerCase()===location.toLowerCase())rendered="Dropped by: "+suffix[1]+" - "+location;
+    }else rendered="Dropped by: "+match[2]+" - "+location;
     locationEntries.forEach(entry=>used.add(entry));
    }
   }
-  if(isDrop){
-   rendered=rendered.replace(/^Dropped by:\s*(.+?)\s+\(([^()]+)\)$/i,"Dropped by: $1 - $2");
-   lastDrop=rendered.toLowerCase();
-  }
+  if(isDrop)lastDrop=rendered.toLowerCase();
   const key=rendered.toLowerCase();
   if(!seen.has(key)){body.push(rendered);seen.add(key);}
  }
