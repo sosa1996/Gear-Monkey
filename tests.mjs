@@ -117,6 +117,23 @@ test("BoE world epic filter excludes only epic bind-on-equip world drops",()=>{
  const result=optimize([world,rare,bop,crafted,dungeon],p,filter);
  assert.ok(result.picks.filter(Boolean).every(i=>i.id!==world.id));
 });
+test("Auto-fill excludes every open-slot copy by ID, preserves locks and allows manual equip",()=>{
+ const slot=p.slots.indexOf("Finger"),second=p.slots.lastIndexOf("Finger"),base=item(12640);
+ const ring={...base,slot:"Finger",armor:null,id:994500,name:"Repeatable ring",uniqueGroup:null,tooltip:"",stats:{ap:50}};
+ const other={...ring,id:994501,name:"Repeatable ring",stats:{ap:5}};
+ assert.ok(eligibility(ring,p,f,future));
+ assert.equal(optimize([ring,other],p,f,future).picks[slot].id,ring.id);
+ const excluded=optimize([ring,other],p,f,future,[],[ring.id]);
+ assert.equal(excluded.picks[slot].id,other.id);
+ assert.equal(excluded.picks[second].id,other.id);
+ assert.equal(planEquip(ring,p,f,excluded.picks,slot,future).picks[slot].id,ring.id);
+ const locks=p.slots.map((_,j)=>j===slot?ring:null);
+ const locked=optimize([ring,other],p,f,future,locks,[ring.id]);
+ assert.equal(locked.picks[slot].id,ring.id);
+ assert.equal(locked.picks[second].id,other.id);
+ assert.ok(!optimize([ring,other],p,f,future,[],[ring.id,other.id]).picks.some(Boolean));
+});
+
 test("crafted filters distinguish quality, include recipe-sourced items and restore legacy preferences",()=>{
  const helm=item(12640),blue={...helm,quality:3},epics={...f,craftedMode:"avoidEpic"},all={...f,craftedMode:"avoidAll"};
  assert.ok(eligibility(helm,p,f,future));

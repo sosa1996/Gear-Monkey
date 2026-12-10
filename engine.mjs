@@ -502,14 +502,15 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  }
  return best||fail(blockedReason||"No compatible slot is available.");
 }
-export function optimize(items,p,f,now=Date.now(),fixedItems=[]){
+export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  items=items.map(generalUseItem);fixedItems=fixedItems.map(generalUseItem);
  p=profileWithWeights(p,f);
  const fixed=p.slots.map((_,j)=>fixedItems[j]||null),lockedIndices=fixed.flatMap((i,j)=>i?[j]:[]);
  const normalized=normalizeEquipped(fixed,p,f,now,lockedIndices);
  if(fixed.some((i,j)=>i!==normalized[j]))throw Error("A locked item no longer meets equipment restrictions.");
  const lockedGroups=new Set(fixed.filter(Boolean).map(i=>equipmentGroup(i,p,f,now)).filter(Boolean));
- const pool=items.filter(i=>eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
+ const excluded=new Set(excludedIds);
+ const pool=items.filter(i=>!excluded.has(i?.id)&&eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
  const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100),E=Math.round(expCap(p,f)*100),D=p.defenseWeight!==undefined?defenseGearTarget(p,f):0;
  const allSlots=[...new Set(p.slots)],groupSlots=new Map(),allItems=[...pool,...fixed.filter(Boolean)];
  const slotIndices=slot=>p.slots.flatMap((s,j)=>s===slot?[j]:[]);
