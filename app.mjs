@@ -233,7 +233,7 @@ function render(){
   if(fury.offhandEquipped)lines.push(["Off-hand weapon skill",fmt(p.level*5+fury.offSkill)]);
   attachMetricTooltip(hitMetric,"warrior-hit-breakdown",lines);
  }
- $("summary").replaceChildren(metric("Weighted score",fmt(s.score),p.role==="tank"?"Tank score (SP eq.)":"AP equivalent"),metric("Equipped",picks.filter(Boolean).length+"/"+p.slots.length,"reviewed slots"),hitMetric,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
+ $("summary").replaceChildren(hitMetric,metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   const i=picks[index],label=name+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
   const selected=activeIndex===index,locked=isLocked(index);
