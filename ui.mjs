@@ -91,7 +91,7 @@ function sourceParts(label){
  return new Set(label.toLowerCase().replace(/\s+/g," ").replace(/[\u2019\u2018]/g,"'")
   .replace(/\b(honored|revered|exalted|friendly|neutral) with /g,"$1 \u00b7 ")
   .replace(/:\s*requires\s+/g," \u00b7 ").replace(/\s+vendor:\s*$/,"")
-  .split(/[\u00b7()\/]|\s+or\s+/).map(part=>part.trim().replace(/^the\s+|[,.:]+$/g,"")).filter(Boolean));
+  .split(/[\u00b7()\/]|\s+-\s+|\s+or\s+/).map(part=>part.trim().replace(/^the\s+|[,.:]+$/g,"")).filter(Boolean));
 }
 function groupSourceLabels(labels){
  const groups=new Map();
@@ -107,32 +107,67 @@ function groupSourceLabels(labels){
   return name+" \u00b7 "+[...details].join(" / ")+(both?" (both factions)":"");
  });
 }
+function dropRoute(entry){
+ return entry.type==="Dungeon"||entry.type==="Raid";
+}
+function bossSourceLabel(label){
+ const parts=label.split(/\s*\u00b7\s*/);
+ return parts.length===2&&!/^(?:trash|multiple NPCs|multiple bosses|various bosses)$/i.test(parts[1])?parts[1]+" - "+parts[0]:label;
+}
 function tooltipSourceLines(item,lines){
- const labels=item.routes?.length?item.routes.map(r=>r.label):item.sourceLabels||[];
- const entries=labels.filter(Boolean).flatMap(label=>label.split(/(?<=\))\s+\/\s+(?=[^/]+\()/)).map(label=>({label:label.trim(),parts:sourceParts(label)}));
+ const labels=item.routes?.length?item.routes:(item.sourceLabels||[]).map((label,index)=>({label,type:item.sourceTypes?.[index]}));
+ const entries=labels.filter(r=>r.label).flatMap(r=>r.label.split(/(?<=\))\s+\/\s+(?=[^/]+\()/).map(label=>({type:r.type,label:label.trim(),parts:sourceParts(label)})));
  const sources=entries.filter((entry,index)=>entry.parts.size&&!entries.some((other,n)=>
   (other.parts.size>entry.parts.size||other.parts.size===entry.parts.size&&n<index)&&
   [...entry.parts].every(part=>other.parts.has(part))));
+ const locations=entries.filter(entry=>dropRoute(entry)&&!entry.label.includes("\u00b7"));
+ const uniqueLocations=[...new Set(locations.map(entry=>entry.label))];
  const used=new Set();
- const seen=new Set();
+ const seen=new Set(),seenChances=new Set();
  const body=[];
- for(const line of lines){
+ let lastDrop="";
+ for(let line of lines){
+  // Sell price is not useful for equipment planning; leave acquisition and drop chances intact.
+  if(/^Sell Price\s*:/i.test(line))continue;
+  line=line.replace(/\s*Sell Price:\s*(?:\d+\s*)+(?=$|(?:Dropped by|Sold by|Drop Chance):)/i,"").trim();
+  if(/^Drop Chance:/i.test(line)){
+   const key=lastDrop+":"+line.toLowerCase();
+   if(!seenChances.has(key)){body.push(line);seenChances.add(key);}
+   continue;
+  }
   const match=line.match(/^(Dropped by|Sold by):\s*(.+)$/i);
   if(!match){body.push(line);continue;}
   const names=sourceParts(match[2]);
-  const key=match[1].toLowerCase()+":"+match[2].toLowerCase();
-  if(seen.has(key))continue;
-  seen.add(key);
-  const source=sources.find(entry=>[...names].every(name=>entry.parts.has(name))&&!used.has(entry));
-  if(!source){body.push(line);continue;}
-  used.add(source);
-  // Keep the drop chance next to the boss and add its dungeon to the same line.
-  const parts=source.label.split(/\s*\u00b7\s*/);
-  if(source.parts.size===names.size)body.push(line);
-  else if(parts.length===2&&parts[1].toLowerCase()===match[2].toLowerCase())body.push(line+" ("+parts[0]+")");
-  else body.push(source.label);
+  const isDrop=match[1].toLowerCase()==="dropped by";
+  const source=sources.find(entry=>[...names].every(name=>entry.parts.has(name)));
+  let rendered=line;
+  if(source){
+   used.add(source);
+   const parts=source.label.split(/\s*\u00b7\s*/);
+   if(isDrop&&parts.length===2&&[...names].every(name=>sourceParts(parts[1]).has(name)||sourceParts(parts[0]).has(name))){
+    rendered="Dropped by: "+bossSourceLabel(source.label);
+   }else if(source.parts.size!==names.size){
+    if(parts.length===2&&parts[1].toLowerCase()===match[2].toLowerCase())rendered=line+" ("+parts[0]+")";
+    else rendered=source.label;
+   }
+  }else if(isDrop&&uniqueLocations.length===1){
+   // Some cache entries provide just the dungeon route and the boss in the tooltip.
+   const location=uniqueLocations[0];
+   const locationEntries=sources.filter(entry=>entry.label===location);
+   if(locationEntries.length&&!sourceParts(match[2]).has(location.toLowerCase())){
+    rendered="Dropped by: "+match[2]+" - "+location;
+    locationEntries.forEach(entry=>used.add(entry));
+   }
+  }
+  if(isDrop){
+   rendered=rendered.replace(/^Dropped by:\s*(.+?)\s+\(([^()]+)\)$/i,"Dropped by: $1 - $2");
+   lastDrop=rendered.toLowerCase();
+  }
+  const key=rendered.toLowerCase();
+  if(!seen.has(key)){body.push(rendered);seen.add(key);}
  }
- return {lines:body,sources:groupSourceLabels(sources.filter(entry=>!used.has(entry)).map(entry=>entry.label))};
+ const remaining=sources.filter(entry=>!used.has(entry)).map(entry=>dropRoute(entry)?bossSourceLabel(entry.label):entry.label);
+ return {lines:body,sources:groupSourceLabels(remaining)};
 }
 
 const setHeader=/^(.+?)\s+\(\d+\/(\d+)\)(?:[ \t]+(.*))?$/;
