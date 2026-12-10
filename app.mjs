@@ -162,7 +162,8 @@ function gearStatLine(i){
 function tooltipStatLines(text){
  return formatTooltipStats(text).split("\n").flatMap((line,index)=>{
   const special=/^\s*(?:Equip:|Use:|Chance on hit:)/i.test(line)||/^\s*[+\-−]?\d+(?:\.\d+)?%?\s+(?:Attack Power|Spell Power|Healing Power|Spell (?:Hit|Crit|Piercing|Penetration)|(?:Melee )?(?:Hit|Crit|Haste|Expertise)|Defense|Dodge|Parry|Mana per 5)\b/i.test(line);
-  const part=node("span",{text:line,style:special?equipStatColor:null});
+  const source=/^\s*(?:Dropped by:|Sold by:|Drop Chance:)/i.test(line);
+  const part=node("span",{text:line,style:source?"color:#fff":special?equipStatColor:null});
   return index?["\n",part]:[part];
  });
 }
@@ -407,7 +408,7 @@ $("share").addEventListener("click",async()=>{let url=new URL(location.href);url
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=8&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=9&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
