@@ -1,0 +1,49 @@
+.top .view-toggle {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.view-toggle input { margin: 0; }
+.top .logo .mascot { display: none; }
+:root:not(.legacy-view) .top .logo .shield { display: none; }
+:root:not(.legacy-view) .top .logo .mascot {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  height: calc(100% + 16px);
+  pointer-events: none;
+}
+
+:root:not(.legacy-view) :is(.top, .panel, .character-bar) {
+  border: 14px solid #573323;
+  border-image: url("./frame.webp") 13.5% / 1 / 0 round;
+  border-radius: 0;
+}
+:root:not(.legacy-view) .top { border-width: 20px; }
+:root:not(.legacy-view) .character-bar { border-width: 10px; }
+:root:not(.legacy-view) :is(.top, .panel, .character-bar)::before,
+:root:not(.legacy-view) :is(.top, .panel, .character-bar)::after { content: none; }
+:root:not(.legacy-view) .top .logo {
+  position: relative;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  width: 66px;
+  height: 56px;
+  margin-top: 12px;
+}
+@media (max-width: 700px) {
+  :root:not(.legacy-view) .top { border-width: 13px; }
+  :root:not(.legacy-view) .panel { border-width: 9px; }
+  :root:not(.legacy-view) .character-bar { border-width: 8px; }
+  :root:not(.legacy-view) .top .logo { width: 56px; height: 48px; }
+  :root:not(.legacy-view) .top .logo .mascot { height: calc(100% + 12px); }
+}
