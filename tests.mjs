@@ -656,3 +656,26 @@ test("Rogue offline gear optimizes both hands without Warrior-only proc scores",
   assert.equal(score(profile,settings,picks).score,score(profile,{...settings,weaponRawStats:true},picks).score);
  }
 });
+
+test("Rogue guides and offline snapshot retain verified weapon alternatives",()=>{
+ const lists=Object.entries(guideItems).filter(([url])=>url.includes("rogue"));
+ assert.equal(lists.length,9);
+ const ids=new Set(lists.flatMap(([,ids])=>ids));
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const indexed=new Map(rows.map(i=>[i.id,i]));
+ for(const id of ids)assert.ok(indexed.has(id),"Missing Rogue guide item "+id);
+ for(const id of [1728,14555,18392,13368,12709,286613,19324,226829,226826,226831])assert.ok(indexed.get(id)?.approved,"Missing verified source "+id);
+ for(const id of [22002,22003,22004,22005,22006,22007,22008,22009])assert.ok(!indexed.has(id));
+ assert.equal(indexed.get(15057).approved,false);
+ const swords=PROFILES["rogue-swords"],daggers=PROFILES["rogue-daggers"];
+ assert.ok(slotFits(indexed.get(871),"Off Hand",swords));
+ assert.ok(slotFits(indexed.get(11684),"Main Hand",swords));
+ assert.ok(slotFits(indexed.get(12590),"Off Hand",swords));
+ assert.ok(slotFits(indexed.get(18392),"Off Hand",daggers));
+ assert.ok(!eligibility(indexed.get(19324),daggers,{...defaults(daggers),rep:3},future));
+ assert.ok(!eligibility(indexed.get(14555),daggers,{...defaults(daggers),avoidBoeWorldEpics:true},future));
+ for(const profile of [swords,daggers]){
+  const weapons=rows.filter(i=>eligibility(i,profile,defaults(profile),future)&&["Main Hand","Off Hand"].some(slot=>slotFits(i,slot,profile)));
+  assert.ok(weapons.length>=30,profile.name+" weapon coverage regressed");
+ }
+});

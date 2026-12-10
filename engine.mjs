@@ -86,7 +86,7 @@ const rogueBase={
  setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}},{key:"dalrend",pieces:2,stats:{ap:50}}]
 };
 PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
- weapons:["Sword"],offhandWeapons:["Sword"],
+ weapons:["Sword","Axe","Mace","Fist Weapon"],offhandWeapons:["Sword","Axe","Mace","Fist Weapon","Dagger"],
  source:"https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps"};
 PROFILES["rogue-daggers"]={...rogueBase,name:"Daggers",specIcon:"ability_stealth",specIconSecondary:"ability_rogue_eviscerate",
  weapons:["Dagger"],offhandWeapons:["Dagger"],overcapHitWeight:30,

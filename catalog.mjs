@@ -228,6 +228,7 @@ function parseItem(x){
  if(!x||x.itemExpansion!=="Forever")return null;
  // Recipes contain the tooltip of their product: never treat the recipe itself as equipment.
  if(x.sourceTypes?.includes("Recipe")||/^(?:Formula|Pattern|Plans|Recipe|Schematic|Design):/i.test(x.name)||/^\d+\s+(?:Green|Blue|Purple|White|Orange)\b/i.test(x.name))return null;
+ if(/^Darkmantle\b/i.test(x.name)&&x.itemId>=22002&&x.itemId<=22009)return null;
  if(/^Soulforge\b/i.test(x.name)&&!currentSoulforgeItem(x.itemId,x.name))return null;
  const h=x.tooltipHtml,t=cleanTooltip(h),q=+(h.match(/<b class="q(\d)">/)||[])[1];
  if(!Number.isInteger(q)||q<(guidesById.has(x.itemId)?1:2)||q>5)return null;
