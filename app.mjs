@@ -130,8 +130,26 @@ function raidControls(){
  }));
 }
 function details(i){return formatItemStats(i,statNames,fmt);}
+const equipStatColor="color:#00ff00";
+const baseGearStats=new Set(["str","agi","int","sta","spirit","armor","dps","blockValue","resist","arcaneRes","fireRes","frostRes","natureRes","shadowRes"]);
+function gearStatLine(i){
+ const keys=Object.entries(i.stats||{}).filter(([,v])=>v!==0).map(([k])=>k);
+ return node("div",{class:"statline"},details(i).split(" · ").flatMap((text,index)=>{
+  const key=keys[index];
+  const special=key?!baseGearStats.has(key):text==="Special effect (unscored)";
+  const part=node("span",{text,style:special?equipStatColor:null});
+  return index?[" · ",part]:[part];
+ }));
+}
+function tooltipStatLines(text){
+ return formatTooltipStats(text).split("\n").flatMap((line,index)=>{
+  const special=/^\s*(?:Equip:|Use:|Chance on hit:)/i.test(line)||/^\s*[+\-−]?\d+(?:\.\d+)?%?\s+(?:Attack Power|Spell Power|Healing Power|Spell (?:Hit|Crit|Piercing|Penetration)|(?:Melee )?(?:Hit|Crit|Haste|Expertise)|Defense|Dodge|Parry|Mana per 5)\b/i.test(line);
+  const part=node("span",{text:line,style:special?equipStatColor:null});
+  return index?["\n",part]:[part];
+ });
+}
 function showTip(e,i){
- const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{text:formatTooltipStats(i.tooltip.replace(i.name,"").trim())}),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
+ const t=$("tooltip");t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),node("div",{},tooltipStatLines(i.tooltip.replace(i.name,"").trim())),node("div",{class:"extra",text:(i.routes.length?i.routes.map(r=>r.label):i.sourceLabels||[]).join("\n")}));t.style.display="block";
  const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
  t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";
 }
@@ -216,7 +234,7 @@ function render(){
  $("gear-set-bonuses").hidden=activeSets.length===0;
  $("gear-set-bonuses-list").replaceChildren(...activeSets.map(set=>node("div",{class:"gear-set-bonus"},[
   node("strong",{text:set.name}),
-  node("ul",{},set.bonuses.map(bonus=>node("li",{text:bonus.pieces+"-piece · "+bonus.text})))
+  node("ul",{},set.bonuses.map(bonus=>node("li",{text:bonus.pieces+"-piece · "+bonus.text,style:equipStatColor})))
  ])));
  $("slot").value=slot;
  const pool=catalog.filter(eligible);
@@ -237,7 +255,7 @@ function render(){
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),node("div",{class:"statline",text:details(i)}),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score",text:equipped?"In set":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
