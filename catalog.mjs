@@ -137,7 +137,7 @@ addFuryGuide([226857,226859,226861],"Quest","Dungeon Tier 0.5 · Warrior quest c
 addFuryGuide([15411],"Quest","In Dreams · Western Plaguelands",{questVerified:true});
 addFuryGuide([12548],"Quest","The Princess's Surprise · Blackrock Depths",{questVerified:true,faction:"Alliance"});
 addFuryGuide([13209],"Quest","The Active Agent · Stratholme",{questVerified:true});
-addFuryGuide([260205],"Quest","Your Final Reward",{questVerified:true});
+addFuryGuide([260205],"Quest","Your Final Reward",{questVerified:true,faction:"Alliance",evidence:"https://www.wowhead.com/forever/quest=89053"});
 addFuryGuide([15806],"Quest","Kirtonos the Herald · Scholomance",{questVerified:true,evidence:"https://www.wowhead.com/forever/quest=5384/kirtonos-the-herald"});
 addFuryGuide([19107],"Quest","Hero of the Stormpike or Hero of the Frostwolf · Alterac Valley",{questVerified:true,evidence:"https://www.wowhead.com/forever/guide/pvp/alterac-valley-overview-guide"});
 
@@ -171,6 +171,7 @@ export function parseStats(t,filterCreatures=true){
  }
  const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|([+\-−][\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:([+\-−][\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
  patterns.rap=/(?:([+\-−]\d+(?:\.\d+)?)\s+Ranged Attack Power\b|Increases (?:your )?ranged attack power by\s+(\d+(?:\.\d+)?))/i;
+ patterns.spellCrit=/Improves your chance to get a critical strike with spells by\s+([\d.]+)%/i;
  for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"]]){
   const bonus=s.match(new RegExp("(?:Increases damage done by "+school+" spells and effects by up to (\\d+)|\\+(\\d+) "+school+" (?:Spell )?Damage\\b)","i"));
   if(bonus)stats[key]=Number(bonus[1]||bonus[2]);
@@ -191,6 +192,8 @@ export function parseStats(t,filterCreatures=true){
  if(blockValues.length)stats.blockValue=blockValues.reduce((a,b)=>a+b,0);
  const healing=s.match(/Increases healing done by up to\s+([\d.]+)\s+and damage done by up to\s+([\d.]+)/i);
  if(healing){stats.healing=+healing[1];stats.sp=+healing[2];}
+ const spellDamageAndHealing=s.match(/Increases spell damage and healing by up to\s+([\d.]+)/i);
+ if(spellDamageAndHealing)stats.sp=+spellDamageAndHealing[1];
  return stats;
 }
 // A tooltip in a client database does not prove an item is obtainable.
@@ -356,7 +359,7 @@ export function normalizeAll(raw,registry=null,audit=null){
   i.routes=i.routes.map(r=>{
    const drop=r.type==="Dungeon"||r.type==="Drop";
    const namedOtherBoss=drop&&r.label.includes(" · ")&&!summonRX.test(r.label)&&!/Tier 0\.5 summon/i.test(r.label);
-   const tier05Boss=drop&&(summonRX.test(r.label)||/Tier 0\.5 summon/i.test(r.label)||i.tier05Required&&!namedOtherBoss);
+   const tier05Boss=r.tier05Boss===true||drop&&(summonRX.test(r.label)||/Tier 0\.5 summon/i.test(r.label)||i.tier05Required&&!namedOtherBoss);
    const tier05QuestReward=i.tier05||((r.type==="Quest"||r.type==="Vendor")&&tierQuestRX.test(r.label));
    const boeWorldEpic=r.boeWorldEpic===true||i.quality===4&&/\bBinds when equipped\b/i.test(i.tooltip)&&r.type==="Drop"&&/\b(?:world drops?|rare elites?)\b/i.test(r.label);
    return {...r,tier05Boss,tier05QuestReward,boeWorldEpic};

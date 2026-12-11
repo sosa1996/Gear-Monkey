@@ -100,6 +100,32 @@ test("reviewed weapons appear for each compatible spec with matching acquisition
   }
  }
 });
+test("Hunter and Shaman trinket lists and Auto-fill follow guide tiers by default",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(i=>[i.id,i]));
+ const pickedIds=result=>result.picks.filter(Boolean).map(i=>i.id).sort((a,b)=>a-b);
+ for(const [profile,first,second] of [
+  ["hunter-bm",13965,22321],["hunter-mm",13965,22321],
+  ["shaman-ele",272438,18471],["shaman-enh",13965,22321]
+ ]){
+  const p=PROFILES[profile],f=defaults(p),guide=byId.get(first),other=byId.get(second);
+  const raw=[990061,990062].map(id=>({...guide,id,uniqueGroup:String(id),stats:{agi:200,ap:200,sp:200}}));
+  const pool=[guide,other,...raw],settings={...f,trinketRawStats:true};
+  assert.ok(compareCandidates({i:guide,value:0},{i:raw[0],value:200},p,f,false,"Trinket")<0,profile);
+  assert.ok(compareCandidates({i:guide,value:0},{i:raw[0],value:200},p,settings,false,"Trinket")>0,profile);
+  assert.deepEqual(pickedIds(optimize(pool,p,f,future)),[first,second].sort((a,b)=>a-b),profile);
+  assert.deepEqual(pickedIds(optimize(pool,p,settings,future)),raw.map(i=>i.id),profile);
+  const hit={...raw[0],stats:{hit:17}};
+  assert.ok(pickedIds(optimize([guide,other,hit],p,f,future)).includes(hit.id),profile+" hit target");
+  assert.ok(!pickedIds(optimize(pool,p,f,future,[],[first])).includes(first),profile+" blacklist");
+ }
+ const p=PROFILES["shaman-ele"],f=defaults(p),crafted=byId.get(249469);
+ assert.ok(eligibility(crafted,p,f,future));
+ assert.ok(!eligibility(crafted,p,{...f,avoidT05Bosses:true},future));
+ assert.equal(byId.get(18471).stats.sp,18);
+ assert.equal(byId.get(13968).stats.spellCrit,1);
+ assert.ok(!eligibility(byId.get(260205),PROFILES["hunter-bm"],{...defaults(PROFILES["hunter-bm"]),race:"Orc"},future));
+});
 test("Shaman equipment, spell damage and hit talents follow the selected specialization",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const id of ["shaman-ele","shaman-enh"]){

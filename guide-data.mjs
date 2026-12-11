@@ -350,6 +350,27 @@ for(const [url,ids] of Object.entries({
  guideItems[url]=[...new Set([...(guideItems[url]||[]),...ids])];
 }
 
+// Wowhead Forever pre-raid tiers, indexed from optional to best in slot.
+export const trinketGuides={
+ "hunter-bm":{url:hunterBIS,tiers:[[],[18537,18473],[260205,280071,280065],[13965,22321]]},
+ "hunter-mm":{url:"https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/bis-gear",tiers:[[280071],[280065,18537,18473],[260205],[13965,22321]]},
+ "shaman-ele":{url:elementalBIS,tiers:[[],[270276,270225,270275,22268],[12930,13968,13213,249469],[272438,18471]]},
+ "shaman-enh":{url:"https://www.wowhead.com/forever/guide/classes/shaman/enhancement/bis-gear",tiers:[[272437],[11815],[22321],[13965]]}
+};
+for(const {url,tiers} of Object.values(trinketGuides)){
+ guideItems[url]=[...new Set([...(guideItems[url]||[]),...tiers.flat()])];
+}
+Object.assign(guideAcquisition,{
+ 13968:[
+  questWeapon("General Drakkisath's Demise · Blackrock Spire",elementalBIS,{faction:"Alliance"}),
+  questWeapon("For The Horde! · Blackrock Spire",elementalBIS,{faction:"Horde"})
+ ],
+ 18471:[questWeapon("Frost Shock and You · Dire Maul",elementalBIS,{classNames:["Shaman"]})],
+ 18473:[questWeapon("The Greatest Race of Hunters · Dire Maul",hunterBIS,{classNames:["Hunter"]})],
+ 249469:[{type:"Crafted",label:"Enchanting · Mor Grayhoof formula (Blackrock Spire)",tier05Boss:true,evidence:"https://foreverdb.net/item/249519-formula-frozen-heart-of-the-mountain"}],
+ 270276:[questWeapon("Saving Sharpbeak · The Hinterlands",elementalBIS,{faction:"Alliance"})]
+});
+
 // Phase 1 raid weapon loot matched by ID to the current Wowhead Forever tooltip.
 const phaseOneRaidGuide="https://www.method.gg/wow-forever/all-wow-forever-phase-1-raid-loot-hyjal-summit-the-barrow-deeps-and-onyxias-lair";
 const phaseOneWeaponLoot=[

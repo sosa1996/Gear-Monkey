@@ -1,5 +1,6 @@
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {generalUseItem} from "./catalog.mjs";
+import {trinketGuides} from "./guide-data.mjs";
 import {hunterPreset} from "./hunter-talents.mjs";
 // Gear Monkey: spec-independent eligibility and set optimization.
 export const RAIDS = Object.freeze({
@@ -133,12 +134,12 @@ const shamanBase={
  talent:{name:"Tidal Focus",max:5,hitPerPoint:1},meleeHit:8,spellHit:17,weaponSkillWeight:0
 };
 // Editable estimates follow the Forever guides' stat priorities.
-PROFILES["shaman-ele"]={...shamanBase,name:"Elemental",specIcon:"spell_nature_lightning",spellCaster:true,
+PROFILES["shaman-ele"]={...shamanBase,name:"Elemental",specIcon:"spell_nature_lightning",spellCaster:true,trinketGuide:trinketGuides["shaman-ele"],
  expertiseBehind:0,expertiseFront:0,hitWeight:15,expertiseWeight:0,scoreUnit:"SP eq.",
- weights:{sp:1,naturePower:.8,firePower:.2,boltDamage:.8,boltCrit:9,shockDamage:1.5,crit:12,haste:16,pen:.65,int:.28,spirit:.08,mp5:.7},
+ weights:{sp:1,naturePower:.8,firePower:.2,boltDamage:.8,boltCrit:9,shockDamage:1.5,crit:12,spellCrit:12,haste:16,pen:.65,int:.28,spirit:.08,mp5:.7},
  damageEstimate:"rank 10 Lightning Bolt, before resistance",
  source:"https://www.wowhead.com/forever/guide/classes/shaman/elemental/stat-priority-pve-dps"};
-PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",twoHandOption:true,specIcon:"spell_nature_lightningshield",
+PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",twoHandOption:true,specIcon:"spell_nature_lightningshield",trinketGuide:trinketGuides["shaman-enh"],
  expertiseBehind:6.5,expertiseFront:14,hitWeight:65,expertiseWeight:50,overcapHitWeight:14,apPerInt:1,maelstromSpellHit:[0,1,3,5,7,9],
  weights:{str:2,agi:1.2,int:2.1,ap:1,sp:1.7,naturePower:1,firePower:.7,boltDamage:.4,boltCrit:3,shockDamage:5,crit:38,haste:28,dps:14,pen:.75},
  damageEstimate:"main-hand auto-attacks, before armor",
@@ -153,10 +154,10 @@ const hunterBase={
  expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,scoreUnit:"RAP eq.",damageEstimate:"Auto Shot before armor; excludes pet and abilities",
  setBonuses:warrior.setBonuses
 };
-PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIcon:"ability_hunter_beasttaming",
+PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIcon:"ability_hunter_beasttaming",trinketGuide:trinketGuides["hunter-bm"],
  weights:{agi:2.75,int:.4,ap:1,rap:1,crit:36,haste:23,dps:14,mp5:1},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/stat-priority-pve-dps"};
-PROFILES["hunter-mm"]={...hunterBase,hunterSpec:"mm",name:"Marksmanship",specIcon:"ability_marksmanship",
+PROFILES["hunter-mm"]={...hunterBase,hunterSpec:"mm",name:"Marksmanship",specIcon:"ability_marksmanship",trinketGuide:trinketGuides["hunter-mm"],
  weights:{agi:2.6,int:.4,ap:1,rap:1,crit:32,haste:22,dps:17,mp5:1.5},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps"};
 export function hunterRangedAP(p,f,s){
@@ -407,7 +408,14 @@ export function rawStatsOnly(i,f={}){
 export function rankingTieRank(i,f={}){
  return rawStatsOnly(i,f)?0:(i.priorityRank||0);
 }
+export function guideTrinketRank(i,p,f={}){
+ if(i.slot!=="Trinket"||f.trinketRawStats||!p.trinketGuide)return 0;
+ return p.trinketGuide.tiers.findIndex(ids=>ids.includes(i.id))+1;
+}
 export function rankingPreference(i,p,enabled,f={}){
+ const trinketRank=guideTrinketRank(i,p,f);
+ // A higher guide tier takes priority over both trinket slots at lower tiers.
+ if(trinketRank)return 3**(trinketRank-1);
  return enabled&&([...WEAPON_SLOTS,"Trinket","Relic"].includes(i.slot))?rankingTieRank(i,f):0;
 }
 // The item browser and optimizer must both respect the independent raw-stat overrides.
@@ -422,7 +430,7 @@ export function compareCandidates(a,b,p,f,enabled,slot,sort="score"){
    const mainHand=slot==="Main Hand"||!slot&&p.slots[a.index]==="Main Hand"&&p.slots[b.index]==="Main Hand";
    return delta||(mainHand&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(b.i.speed||0)-(a.i.speed||0):0)||byName();
   }
-  const specialOrder=slot?rankingPreference(b.i,p,enabled,f)-rankingPreference(a.i,p,enabled,f):0;
+  const specialOrder=slot==="Trinket"||enabled&&slot?rankingPreference(b.i,p,enabled,f)-rankingPreference(a.i,p,enabled,f):0;
   const speedOrder=WEAPON_SLOTS.includes(a.i.slot)&&gearSlot(a.i,p)===gearSlot(b.i,p)&&a.i.speed>0&&b.i.speed>0&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(p.role==="tank"?a.i.speed-b.i.speed:b.i.speed-a.i.speed):0;
   return specialOrder||delta||priorityOrder||speedOrder||byName();
  }
@@ -681,7 +689,7 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  function trimStates(next,offWeapon){
   if(next.size<=stateLimit)return next;
   bounded=true;
-  const ranked=[...next].map(([k,st])=>({k,st,value:partialValue(st,offWeapon)})).sort((a,b)=>b.value-a.value||b.st.filled-a.st.filled);
+  const ranked=[...next].map(([k,st])=>({k,st,value:partialValue(st,offWeapon)})).sort((a,b)=>(p.trinketGuide?b.st.guide-a.st.guide:0)||b.value-a.value||b.st.filled-a.st.filled);
   const keep=new Map(),buckets=new Set();
   const add=x=>keep.set(x.k,x.st);
   for(const x of ranked.slice(0,Math.floor(stateLimit*.60)))add(x);
@@ -766,7 +774,7 @@ export function referenceDamage(p,settings,items){
   // Level 60 rank 10, with Elemental Alacrity and Elemental Fury.
   const s=rated.stats,hit=1-Math.max(0,autoFillHitGoal(f,p)-bonusHit(p,f)-n(s,"hit"))/100;
   const damage=361.5+.714*(n(s,"sp")+n(s,"naturePower"))+n(s,"boltDamage");
-  const crit=(n(s,"crit")+n(s,"boltCrit")+n(s,"int")*.0169)/100;
+  const crit=(n(s,"crit")+n(s,"spellCrit")+n(s,"boltCrit")+n(s,"int")*.0169)/100;
   return damage*hit*(1+crit)*(1+n(s,"haste")/100)/2;
  }
  if(p.hunterSpec){
