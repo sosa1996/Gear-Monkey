@@ -170,6 +170,13 @@ export function parseStats(t,filterCreatures=true){
  }
  const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|([+\-−][\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:([+\-−][\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
  patterns.rap=/(?:([+\-−]\d+(?:\.\d+)?)\s+Ranged Attack Power\b|Increases (?:your )?ranged attack power by\s+(\d+(?:\.\d+)?))/i;
+ for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"]]){
+  const bonus=s.match(new RegExp("(?:Increases damage done by "+school+" spells and effects by up to (\\d+)|\\+(\\d+) "+school+" (?:Spell )?Damage\\b)","i"));
+  if(bonus)stats[key]=Number(bonus[1]||bonus[2]);
+ }
+ patterns.boltDamage=/Increases damage done by Chain Lightning and Lightning Bolt by up to (\d+)/i;
+ patterns.boltCrit=/Increases the critical strike chance of (?:your )?Lightning Bolt by ([\d.]+)%/i;
+ patterns.shockDamage=/Increases the damage of your Shock spells by ([\d.]+)%/i;
  for(const [k,re] of Object.entries(patterns)){const m=s.match(re);if(m){const v=Number((m[1]||m[2]).replace("−","-"));if(Number.isFinite(v))stats[k]=v;}}
  for(const m of s.matchAll(/(?:Increases your skill (?:in|with)|Increases (?:your )?|Increased)\s*(?:two-handed\s+)?(axes|swords|maces|polearms|daggers|staves|fist weapons)(?:\s+skill)?\s*(?:by\s+|\+)([\d.]+)/gi)){
   const type={axes:"Axe",swords:"Sword",maces:"Mace",polearms:"Polearm",daggers:"Dagger",staves:"Staff","fist weapons":"Fist Weapon"}[m[1].toLowerCase()];if(type)stats["skill:"+type]=+m[2];
@@ -239,6 +246,7 @@ function parseItem(x){
  const m=h.match(/<table\s+width=["']100%["']>\s*<tr>\s*<td>([^<]+)<\/td>(?:\s*<th>[\s\S]*?<span class="q1">([^<]*)<\/span>[\s\S]*?<\/th>)?/i);
  if(!m)return null;
  let slot=m[1].trim(),sub=(m[2]||"").trim();if(slot==="Robe")slot="Chest";if(slot==="Thrown"){slot="Ranged";sub="Thrown";}if(slot==="Shield"){slot="Off Hand";sub="Shield";}if(slot==="Off Hand"&&/^Shields?$/i.test(sub))sub="Shield";if(["Libram","Totem","Idol"].includes(slot)){sub=slot;slot="Relic";}
+ if(/^held in off.hand$/i.test(slot)){slot="Off Hand";sub="Held In Off-hand";}
  if(!EQUIP_SLOTS.includes(slot))return null;
  const requiredLevel=+(t.match(/Requires Level\s+(\d+)/i)||[])[1]||0,itemLevel=+(t.match(/Item Level\s+(\d+)/i)||[])[1]||0;
  if(requiredLevel>60)return null;

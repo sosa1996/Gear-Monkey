@@ -119,12 +119,6 @@ const rogueBase={
  weights:{str:1.1,agi:2.4,ap:1,crit:32,haste:30,dps:14,offhandDps:5},
  setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}}]
 };
-PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
- weapons:["Sword","Axe","Mace","Fist Weapon"],offhandWeapons:["Sword","Axe","Mace","Fist Weapon","Dagger"],
- source:"https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps"};
-PROFILES["rogue-daggers"]={...rogueBase,name:"Daggers",specIcon:"ability_stealth",specIconSecondary:"ability_rogue_eviscerate",
- weapons:["Dagger"],offhandWeapons:["Dagger"],overcapHitWeight:30,
- source:"https://www.wowhead.com/forever/guide/classes/rogue/assassination/stat-priority-pve-dps"};
 const hunterInt={Human:65,Dwarf:64,"Night Elf":65,"High Order Skyborne":69,Orc:62,Tauren:60,Troll:61,"Windshaper Skyborne":64};
 const hunterBase={
  className:"Hunter",classIcon:"classicon_hunter",role:"dps",level:60,slots:warrior.slots,
@@ -141,6 +135,30 @@ PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIc
 PROFILES["hunter-mm"]={...hunterBase,hunterSpec:"mm",name:"Marksmanship",specIcon:"ability_marksmanship",
  weights:{agi:2.6,int:.4,ap:1,rap:1,crit:32,haste:22,dps:17,mp5:1.5},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps"};
+const shamanBase={
+ className:"Shaman",classIcon:"classicon_shaman",role:"dps",level:60,
+ races:Object.fromEntries(["Dwarf","Orc","Tauren","Troll","Windshaper Skyborne"].map(name=>[name,warrior.races[name]])),
+ slots:PROFILES["paladin-prot"].slots,armor:["Cloth","Leather","Mail"],
+ weapons:["Axe","Mace","Dagger","Fist Weapon"],twoHandWeapons:["Axe","Mace","Staff"],offhandWeapons:["Shield","Held In Off-hand"],
+ talent:{name:"Tidal Focus",max:5,hitPerPoint:1},meleeHit:8,spellHit:17,weaponSkillWeight:0
+};
+// Editable estimates follow the Forever guides' stat priorities.
+PROFILES["shaman-ele"]={...shamanBase,name:"Elemental",specIcon:"spell_nature_lightning",spellCaster:true,
+ expertiseBehind:0,expertiseFront:0,hitWeight:15,expertiseWeight:0,scoreUnit:"SP eq.",
+ weights:{sp:1,naturePower:.8,firePower:.2,boltDamage:.8,boltCrit:9,shockDamage:1.5,crit:12,haste:16,pen:.65,int:.28,spirit:.08,mp5:.7},
+ damageEstimate:"rank 10 Lightning Bolt, before resistance",
+ source:"https://www.wowhead.com/forever/guide/classes/shaman/elemental/stat-priority-pve-dps"};
+PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",specIcon:"spell_nature_lightningshield",
+ expertiseBehind:6.5,expertiseFront:14,hitWeight:65,expertiseWeight:50,overcapHitWeight:14,apPerInt:1,maelstromSpellHit:[0,1,3,5,7,9],
+ weights:{str:2,agi:1.2,int:2.1,ap:1,sp:1.7,naturePower:1,firePower:.7,boltDamage:.4,boltCrit:3,shockDamage:5,crit:38,haste:28,dps:14,pen:.75},
+ damageEstimate:"main-hand auto-attacks, before armor",
+ source:"https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps"};
+PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
+ weapons:["Sword","Axe","Mace","Fist Weapon"],offhandWeapons:["Sword","Axe","Mace","Fist Weapon","Dagger"],
+ source:"https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps"};
+PROFILES["rogue-daggers"]={...rogueBase,name:"Daggers",specIcon:"ability_stealth",specIconSecondary:"ability_rogue_eviscerate",
+ weapons:["Dagger"],offhandWeapons:["Dagger"],overcapHitWeight:30,
+ source:"https://www.wowhead.com/forever/guide/classes/rogue/assassination/stat-priority-pve-dps"};
 export function hunterRangedAP(p,f,s){
  const t=f.hunterTalents,race=p.races[f.race];
  const agility=(race.baseAgility+n(s,"agi"))*(1+.03*n(t,"lightningReflexes"));
@@ -199,6 +217,7 @@ export function selectCharacter(settings,field,value,profiles=PROFILES){
 export const MAX_STAT_WEIGHT=10000;
 export function defaultStatWeights(p,preset){
  if(p.tankPresets)return {...p.tankPresets[tankPreset(p,preset)]};
+ if(p.spellCaster)return {...p.weights,hit:p.hitWeight};
  return {...p.weights,sta:p.weights.sta??0,spirit:p.weights.spirit??0,hit:p.hitWeight,overcapHit:p.overcapHitWeight??0,exp:p.expertiseWeight,weaponSkill:p.weaponSkillWeight??0};
 }
 function validWeight(v){return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=MAX_STAT_WEIGHT;}
@@ -216,7 +235,7 @@ function profileWithWeights(p,f){
  const overrides=sanitizeWeightOverrides(p,f?.customWeights,f?.tankPreset);
  if(!p.tankPresets&&!Object.keys(overrides).length)return p;
  const {hit,overcapHit,exp,overcapExp,def,overcapDefense,weaponSkill,...weights}=effectiveStatWeights(p,f);
- return {...p,resolvedWeights:true,weights,hitWeight:hit,overcapHitWeight:overcapHit,expertiseWeight:exp,overcapExpWeight:overcapExp,defenseWeight:def,defenseAfterWeight:overcapDefense,weaponSkillWeight:weaponSkill};
+ return {...p,resolvedWeights:true,weights,hitWeight:hit,overcapHitWeight:overcapHit,expertiseWeight:exp??p.expertiseWeight,overcapExpWeight:overcapExp,defenseWeight:def,defenseAfterWeight:overcapDefense,weaponSkillWeight:weaponSkill};
 }
 export function savedSourceFilters(saved){
  const types=Array.isArray(saved.types)?saved.types.filter(t=>TYPES.includes(t)):[...TYPES];
@@ -245,10 +264,11 @@ function rareDungeonEpic(item,route,routes){
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
-    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
+    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
 export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
+ if(p.spellCaster)return autoFillHitGoal(f,p);
  if(f.hitMode==="world")return Math.min(5,p.meleeHit);
  if(!p.dualWield)return p.meleeHit;
  // WoWSims Forever's modeled raid table: at +5 matching skill, the defense gap is 10.
@@ -333,7 +353,7 @@ export function furyHitDetails(p,f,stats,picks){
   talentHit:offhandTalentHit(p,f)};
 }
 export function spellGearCap(p,f){
- const target=p.dualWield?p.meleeHit+p.dualWieldMissPenalty:(p.spellHit??p.meleeHit);
+ const target=p.dualWield?p.meleeHit+p.dualWieldMissPenalty:(p.spellHit??p.meleeHit)-(p.maelstromSpellHit?.[f.maelstromRank??5]??0);
  return f.hitMode==="world"?hitCap(p,f):Math.max(0,target-bonusHit(p,f));
 }
 export function hitValue(p,f,h,mainSkill=0,offSkill=0,hasOffhand=!!p.dualWield){
@@ -411,7 +431,7 @@ function hasSetMembers(items,rule){
 function setRules(p,f,items){
  const rules=[...(p.setBonuses||[])];
  for(const rule of weaponSetBonuses){
-  if(rule.procDps&&(f.weaponRawStats||p.hunterSpec))continue;
+  if(rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.className==="Shaman"))continue;
   if(hasSetMembers(items,rule))rules.push(rule);
  }
  return rules;
@@ -577,7 +597,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  }
  return best||fail(blockedReason||"No compatible slot is available.");
 }
-export function autoFillHitGoal(f){return f.hitMode==="world"?5:8;}
+export function autoFillHitGoal(f,p=PROFILES[f.profile]){return f.hitMode==="world"?5:p?.spellCaster?p.spellHit:8;}
 export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  const exclusions=new Set(excludedIds);
  const best=optimizePass(items,p,f,now,fixedItems,exclusions,false);
@@ -597,7 +617,7 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  const lockedGroups=new Set(fixed.filter(Boolean).map(i=>equipmentGroup(i,p,f,now)).filter(Boolean));
  const excluded=new Set(excludedIds);
  const pool=items.filter(i=>!excluded.has(i?.id)&&eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
- const hitTargetUnits=Math.max(0,Math.round((autoFillHitGoal(f)-bonusHit(p,f))*100));
+ const hitTargetUnits=Math.max(0,Math.round((autoFillHitGoal(f,p)-bonusHit(p,f))*100));
  const H=hitOnly?hitTargetUnits:Math.max(hitTargetUnits,Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100));
  const E=hitOnly?0:Math.round(expCap(p,f)*100),D=!hitOnly&&p.defenseWeight!==undefined?defenseGearTarget(p,f):0;
  const allSlots=[...new Set(p.slots)],groupSlots=new Map(),allItems=[...pool,...fixed.filter(Boolean)];
@@ -617,14 +637,14 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
   const locked=fixed[p.slots.indexOf(slot)];
   return locked?[locked.weapon]:[...new Set(pool.filter(i=>slotFits(i,slot,p)).map(i=>i.weapon))];
  };
- const mainWeapons=p.hunterSpec?[null]:weaponTypesFor(mainSlot);
+ const mainWeapons=p.twoHandWeapons&&!p.weaponSkillWeight?[null]:weaponTypesFor(mainSlot);
  const offWeapons=p.dualWield?weaponTypesFor(offSlot):[];
  if(p.dualWield&&!fixed[p.slots.indexOf(offSlot)])offWeapons.push(null);
  const weaponPairs=(mainWeapons.length?mainWeapons:[null]).flatMap(weapon=>
   (offWeapons.length?offWeapons:[null]).map(offWeapon=>[weapon,offWeapon])
  );
  const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=setRules(p,f,allItems).filter(rule=>!hitOnly||rule.stats?.hit);
- const stateLimit=!hitOnly&&pool.length>80?(p.dualWield?320:p.role==="tank"||p.hunterSpec?640:Infinity):Infinity;
+ const stateLimit=!hitOnly&&pool.length>80?(p.dualWield?320:p.role==="tank"||p.twoHandWeapons?640:Infinity):Infinity;
 
  let bounded=false;
  const partialValue=(st,offWeapon)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)+hitValue(p,f,st.h/100,st.m,st.o,!!offWeapon)+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
@@ -715,6 +735,13 @@ const damagePerAp={"paladin-ret":.20076,"warrior-fury":.18481,"rogue-swords":.19
 export function referenceDamage(p,settings,items){
  const f={...settings,customWeights:{}};
  const rated=score(p,f,items);
+ if(p.spellCaster){
+  // Level 60 rank 10, with Elemental Alacrity and Elemental Fury.
+  const s=rated.stats,hit=1-Math.max(0,autoFillHitGoal(f,p)-bonusHit(p,f)-n(s,"hit"))/100;
+  const damage=361.5+.714*(n(s,"sp")+n(s,"naturePower"))+n(s,"boltDamage");
+  const crit=(n(s,"crit")+n(s,"boltCrit")+n(s,"int")*.0169)/100;
+  return damage*hit*(1+crit)*(1+n(s,"haste")/100)/2;
+ }
  if(p.hunterSpec){
   const weapon=items[p.slots.indexOf("Ranged")];if(!weapon)return 0;
   const s=rated.stats,t=f.hunterTalents||{};
@@ -726,7 +753,7 @@ export function referenceDamage(p,settings,items){
  if(p.damageEstimate){
   const weapon=items[p.slots.indexOf(p.slots.includes("Two-Hand")?"Two-Hand":"Main Hand")];
   if(!weapon)return 0;
-  const s=rated.stats,ap=n(s,"ap")+2*n(s,"str");
+  const s=rated.stats,ap=n(s,"ap")+2*n(s,"str")+(p.apPerInt||0)*n(s,"int");
   const miss=Math.max(0,autoFillHitGoal(f)-bonusHit(p,f)-n(s,"hit"));
   const dodge=Math.max(0,p.expertiseBehind-n(s,"exp")),parry=f.front?Math.max(0,p.expertiseFront-n(s,"exp")):0;
   return (n(weapon.stats,"dps")+ap/14)*(1+(p.talent.damagePerPoint||0)*f.talent)

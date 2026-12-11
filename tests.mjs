@@ -11,6 +11,38 @@ import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,s
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
+test("Shaman equipment, spell damage and hit talents follow the selected specialization",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ for(const id of ["shaman-ele","shaman-enh"]){
+  const p=PROFILES[id],f={...defaults(p),race:"Orc"};
+  assert.deepEqual(Object.keys(p.races),["Dwarf","Orc","Tauren","Troll","Windshaper Skyborne"]);
+  assert.equal(gearSlot({slot:"One-Hand",weapon:"Sword"},p),null);
+  assert.ok(!slotFits({slot:"One-Hand",weapon:"Axe"},"Off Hand",p));
+  assert.ok(slotFits({slot:"Two-Hand",weapon:"Staff"},"Main Hand",p));
+  const pool=rows.filter(i=>i.classes.includes("Shaman")&&gearSlot(i,p));
+  assert.ok(pool.some(i=>i.weapon==="Held In Off-hand"));
+  assert.ok(pool.some(i=>i.id===22395&&i.stats.shockDamage===2));
+  for(const mode of ["raid","world"]){
+   const opts={...f,hitMode:mode},target=mode==="world"?5:p.spellCaster?17:8;
+   assert.equal(autoFillHitGoal(opts),target);
+   const r=optimize(pool,p,opts,future),s=score(p,opts,r.picks);
+   assert.equal(r.hitTarget,0);assert.ok((s.stats.hit||0)+bonusHit(p,opts)>=target-1e-8);
+   assert.ok(r.picks.at(-1));assert.ok(r.picks.at(-3));assert.ok(r.picks.at(-3).slot!=="Two-Hand"||!r.picks.at(-2));
+   assert.ok(Math.abs(r.score-s.score)<1e-6);assert.ok(Number.isFinite(referenceDamage(p,opts,r.picks)));
+  }
+  if(p.spellCaster){
+   assert.equal(hitCap(p,f),12);assert.equal(hitCap(p,{...f,talent:1}),16);
+   const impact=stats=>referenceDamage(p,f,[{stats}])-referenceDamage(p,f,[]);
+   assert.ok(impact({naturePower:10})>0);assert.equal(impact({naturePower:10}),impact({sp:10}));
+   assert.equal(impact({dps:40,ap:100,firePower:10}),0);
+   assert.ok(Number.isFinite(score(p,{...f,customWeights:{sp:2}},[{stats:{sp:20}}]).score));
+  }else{
+   assert.equal(bonusHit(p,{...f,talent:0,maelstromRank:5}),0);
+   assert.equal(hitValue(p,f,4),hitValue(p,f,3));
+   assert.ok(hitValue(p,{...f,maelstromRank:0},4)>hitValue(p,f,3));
+  }
+ }
+});
 test("Hunter PvE presets, tier gates and the 51-point budget",()=>{
  for(const key of ["bm","mm"]){
   const ranks=hunterPreset(key);
@@ -385,7 +417,7 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
 
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Hunter"]);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Hunter","Shaman","Rogue"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);
@@ -410,7 +442,7 @@ test("faction and race remain synchronized without invalid combinations",()=>{
 test("character choices extend from new implemented profiles",()=>{
  const extra={...p,className:"Rogue",name:"Combat",classIcon:"classicon_rogue",specIcon:"ability_backstab",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
  const profiles={...Object.fromEntries(Object.entries(PROFILES).filter(([,v])=>v.className!=="Rogue")),"rogue-combat":extra};
- assert.equal(characterChoices(f,profiles).class.choices.length,4);
+ assert.equal(characterChoices(f,profiles).class.choices.length,5);
  const next=selectCharacter(f,"class","Rogue",profiles);
  assert.equal(next.profile,"rogue-combat");assert.equal(next.race,"Orc");
  assert.equal(characterChoices({...f,...next},profiles).spec.choices[0].label,"Combat");
