@@ -52,7 +52,7 @@ PROFILES["paladin-prot"]={
 };
 const furyWeapons=["Axe","Dagger","Fist Weapon","Mace","Sword"];
 PROFILES["warrior-fury"]={
- className:"Warrior",name:"Fury",role:"dps",level:60,dualWield:true,
+ className:"Warrior",name:"Fury",role:"dps",level:60,dualWield:true,twoHandOption:true,twoHandDefault:false,
  classIcon:"classicon_warrior",specIcon:"ability_warrior_innerrage",
  races:{
   Human:{faction:"Alliance",hit:0,icon:"achievement_character_human_male"},
@@ -146,7 +146,7 @@ PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",twoHandOption:true,spec
  source:"https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps"};
 const hunterInt={Human:65,Dwarf:64,"Night Elf":65,"High Order Skyborne":69,Orc:62,Tauren:60,Troll:61,"Windshaper Skyborne":64};
 const hunterBase={
- className:"Hunter",classIcon:"classicon_hunter",role:"dps",level:60,slots:warrior.slots,
+ className:"Hunter",classIcon:"classicon_hunter",role:"dps",level:60,slots:warrior.slots,twoHandOption:true,twoHandDefault:false,
  races:Object.fromEntries(Object.entries(hunterInt).map(([name,baseInt])=>[name,{...warrior.races[name],baseAgility:warriorAgility[name]+45,baseInt}])),
  armor:["Cloth","Leather","Mail"],weapons:["Axe","Sword","Dagger","Fist Weapon"],twoHandWeapons:["Axe","Sword","Staff","Polearm"],
  offhandWeapons:["Axe","Sword","Dagger","Fist Weapon"],rangedWeapons:["Bow","Gun","Crossbow"],
@@ -278,7 +278,7 @@ export function allowsWeaponMode(i,p,f){
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
-    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(supportsTwoHandMode(profile)?{twoHandMode:true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
+    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
 export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
@@ -498,7 +498,7 @@ const FURY_PROC_VALUES={
  12590:{"Main Hand":85,"Off Hand":55}     // Felstriker
 };
 function furyWeaponAdjustment(p,i,slot,f){
- if(p.className!=="Warrior"||!p.dualWield||rawStatsOnly(i,f))return 0;
+ if(p.className!=="Warrior"||!p.dualWield||i.slot==="Two-Hand"||rawStatsOnly(i,f))return 0;
  const speed=i.speed>0&&slot==="Main Hand"?100*(Math.min(2.8,Math.max(1.7,i.speed))-2.4):0;
  return (speed+(FURY_PROC_VALUES[i.id]?.[slot]||0))*(p.weights.ap??1);
 }
@@ -664,7 +664,7 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
    if(i.slot==="Two-Hand")return false;
    if(p.preferTwoHand)return slotFits(i,slot,p);
   }
-  if(supportsTwoHandMode(p))return allowsWeaponMode(i,p,f)&&slotFits(i,slot,p);
+  if(supportsTwoHandMode(p)&&(f.twoHandMode||p.twoHandDefault!==false))return allowsWeaponMode(i,p,f)&&slotFits(i,slot,p);
   return fitsSetup(i,slot,p);
  };
  const weaponTypesFor=slot=>{

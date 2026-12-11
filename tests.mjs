@@ -41,6 +41,34 @@ test("two-hander sets, shared world drops and both Shaper's Terrace quest routes
   }
  }
 });
+test("both Hunter specs and Fury can switch Auto-fill to two-handed weapons",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(i=>[i.id,i]));
+ const twoHand=byId.get(279910),ranged=byId.get(18323);
+ const first={...byId.get(279908),stats:{ap:300,dps:100}};
+ const second={...byId.get(12797),stats:{ap:300,dps:100}};
+ const pool=[twoHand,ranged,first,second];
+ for(const id of ["hunter-bm","hunter-mm","warrior-fury"]){
+  const p=PROFILES[id],f={...defaults(p),extraHit:8},mode={...f,twoHandMode:true};
+  const main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand"),range=p.slots.indexOf("Ranged");
+  assert.equal(f.twoHandMode,false,id);
+  assert.ok(eligibility(first,p,f,future),id);
+  assert.ok(!eligibility(first,p,mode,future),id);
+  assert.ok(canBrowse(twoHand,p,mode),id);
+  const original=optimize(pool,p,f,future).picks;
+  assert.ok(original[main]&&original[off],id);
+  const twoHandResult=optimize(pool,p,mode,future).picks;
+  assert.equal(twoHandResult[main]?.id,twoHand.id,id);
+  assert.equal(twoHandResult[off],null,id);
+  assert.equal(twoHandResult[range]?.id,ranged.id,id);
+  assert.ok(resetGearFilters(mode).twoHandMode,id);
+  assert.equal(planEquip(twoHand,p,mode,[],main,future).picks[main].id,twoHand.id,id);
+  if(p.dualWield){
+   const details=furyHitDetails(p,mode,score(p,mode,twoHandResult).stats,twoHandResult);
+   assert.equal(details.mainAuto,details.ability);
+  }
+ }
+});
 test("all specs of a class can browse and equip the same verified items with the same filters",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const name of new Set(Object.values(PROFILES).map(p=>p.className))){

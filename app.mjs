@@ -48,8 +48,9 @@ function restore(saved){
  inferHandMode=false;
  if(supportsTwoHandMode(p)){
   const main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand");
-  settings.twoHandMode=typeof s.twoHandMode==="boolean"?s.twoHandMode:!saved.picks?.[off];
-  inferHandMode=s.twoHandMode===undefined&&settings.twoHandMode&&!!saved.picks?.[main];
+  const hasSavedMode=typeof s.twoHandMode==="boolean";
+  settings.twoHandMode=hasSavedMode?s.twoHandMode:d.twoHandMode&&!saved.picks?.[off];
+  inferHandMode=!hasSavedMode&&!saved.picks?.[off]&&!!saved.picks?.[main];
  }
  catalog=seedForProfile(pid).slice();
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
@@ -234,7 +235,9 @@ function configureHands(){
  options($("slot"),[["","All slots"],...slots]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
 }
 $("two-hand-mode").addEventListener("click",()=>{
- const enabled=!settings.twoHandMode,p=profile();
+ const p=profile();
+ if(!supportsTwoHandMode(p))return;
+ const enabled=!settings.twoHandMode;
  if(enabled){
   const blocked=locks.some(j=>(p.slots[j]==="Off Hand"||p.slots[j]==="Main Hand"&&picks[j]?.slot!=="Two-Hand"));
   if(blocked||pendingIds?.some((id,j)=>id&&!picks[j]&&["Main Hand","Off Hand"].includes(p.slots[j]))){
