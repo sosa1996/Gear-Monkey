@@ -43,7 +43,7 @@ PROFILES["paladin-prot"]={
  preferTwoHand:false,twoHandWeapons:[],
  weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield"],tankPresets:protPresets,
  source:"https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
- scoreUnit:"SP eq.",baseDefense:300,defenseCap:440,defaultBonusDefense:20,
+ scoreUnit:"SP",baseDefense:300,defenseCap:440,defaultBonusDefense:20,
  // Same-level melee and level-60 Paladin baselines: https://github.com/wowsims/forever/blob/master/sim/core/base_stats.go
  baseAvoidance:{dodge:.7,parry:5,miss:5,block:5},dodgePerAgility:.0506,
  weights:{},hitWeight:21,overcapHitWeight:9,expertiseWeight:15,overcapExpWeight:7.5,weaponSkillWeight:4,
@@ -135,7 +135,7 @@ const shamanBase={
 };
 // Editable estimates follow the Forever guides' stat priorities.
 PROFILES["shaman-ele"]={...shamanBase,name:"Elemental",specIcon:"spell_nature_lightning",spellCaster:true,trinketGuide:trinketGuides["shaman-ele"],
- expertiseBehind:0,expertiseFront:0,hitWeight:15,expertiseWeight:0,scoreUnit:"SP eq.",
+ expertiseBehind:0,expertiseFront:0,hitWeight:15,expertiseWeight:0,scoreUnit:"SP",
  weights:{sp:1,naturePower:.8,firePower:.2,boltDamage:.8,boltCrit:9,shockDamage:1.5,crit:12,spellCrit:12,haste:16,pen:.65,int:.28,spirit:.08,mp5:.7},
  damageEstimate:"rank 10 Lightning Bolt, before resistance",
  source:"https://www.wowhead.com/forever/guide/classes/shaman/elemental/stat-priority-pve-dps"};
@@ -151,7 +151,7 @@ const hunterBase={
  armor:["Cloth","Leather","Mail"],weapons:["Axe","Sword","Dagger","Fist Weapon"],twoHandWeapons:["Axe","Sword","Staff","Polearm"],
  offhandWeapons:["Axe","Sword","Dagger","Fist Weapon"],rangedWeapons:["Bow","Gun","Crossbow"],
  talent:{name:"Surefooted",max:0,hitPerPoint:0},meleeHit:8,expertiseBehind:0,expertiseFront:0,
- expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,scoreUnit:"RAP eq.",damageEstimate:"Auto Shot before armor; excludes pet and abilities",
+ expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,scoreUnit:"RAP",damageEstimate:"Auto Shot before armor; excludes pet and abilities",
  setBonuses:warrior.setBonuses
 };
 PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIcon:"ability_hunter_beasttaming",trinketGuide:trinketGuides["hunter-bm"],
