@@ -14,8 +14,8 @@ export const PROFILES = {
     className:"Paladin", name:"Retribution", level:60, classIcon:"classicon_paladin", specIcon:"spell_holy_auraoflight",
     races:{Human:{faction:"Alliance",hit:0,baseAgility:65,icon:"achievement_character_human_male"},Dwarf:{faction:"Alliance",hit:1,baseAgility:61,icon:"achievement_character_dwarf_male"},Undead:{faction:"Horde",hit:0,baseAgility:63,icon:"achievement_character_undead_male"}},
     armor:["Cloth","Leather","Mail","Plate"],
-    slots:["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Two-Hand","Relic"],
-    weapons:["Axe","Mace","Sword","Polearm"], talent:{name:"Precision",max:3,hitPerPoint:1},
+    slots:["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Main Hand","Off Hand","Relic"],
+    preferTwoHand:true,twoHandWeapons:["Axe","Mace","Sword","Polearm"],weapons:[], talent:{name:"Precision",max:3,hitPerPoint:1},
     meleeHit:8,spellHit:17,expertiseBehind:6.5,expertiseFront:14,
     weights:{str:2.4,agi:1.9,int:1.5,ap:1,sp:1.9,crit:37.6,haste:36.9,dps:14,pen:.5},
     hitWeight:71.4,expertiseWeight:52.9,
@@ -39,7 +39,7 @@ const protPresets={
 PROFILES["paladin-ret"].role="dps";
 PROFILES["paladin-prot"]={
  ...PROFILES["paladin-ret"],name:"Protection",role:"tank",specIcon:"spell_holy_devotionaura",
- slots:PROFILES["paladin-ret"].slots.flatMap(s=>s==="Two-Hand"?["Main Hand","Off Hand"]:[s]),
+ preferTwoHand:false,twoHandWeapons:[],
  weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield"],tankPresets:protPresets,
  source:"https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
  scoreUnit:"SP eq.",baseDefense:300,defenseCap:440,defaultBonusDefense:20,
@@ -66,7 +66,7 @@ PROFILES["warrior-fury"]={
   "Windshaper Skyborne":{faction:"Horde",hit:0,icon:"achievement_character_bloodelf_male"}
  },
  armor:[...PROFILES["paladin-ret"].armor],
- slots:PROFILES["paladin-ret"].slots.flatMap(slot=>slot==="Two-Hand"?["Main Hand","Off Hand"]:slot==="Relic"?["Ranged"]:[slot]),
+ slots:PROFILES["paladin-ret"].slots.map(slot=>slot==="Relic"?"Ranged":slot),
  weapons:furyWeapons,offhandWeapons:furyWeapons,rangedWeapons:["Bow","Crossbow","Gun","Thrown"],
  talent:{name:"Furious Precision",max:3,hitPerPoint:0,offhandHit:[0,4,7,10]},
  meleeHit:8,dualWieldMissPenalty:19,expertiseBehind:6.5,expertiseFront:14,
@@ -87,7 +87,7 @@ const singleWeaponWarrior={
 PROFILES["warrior-arms"]={
  ...singleWeaponWarrior,name:"Arms",specIcon:"ability_warrior_savageblow",
  slots:PROFILES["paladin-ret"].slots.map(s=>s==="Relic"?"Ranged":s),
- weapons:["Axe","Mace","Sword","Polearm","Staff"],
+ preferTwoHand:true,weapons:[],twoHandWeapons:["Axe","Mace","Sword","Polearm","Staff"],
  talent:{name:"Two-Handed Weapon Specialization",max:5,hitPerPoint:0,damagePerPoint:.01,effect:"% two-hand damage"},
  weights:{str:2,agi:1.35,ap:1,crit:32,haste:12,dps:17},hitWeight:60,expertiseWeight:48,weaponSkillWeight:24,
  source:"https://www.wowhead.com/forever/guide/classes/warrior/arms/stat-priority-pve-dps"
@@ -165,13 +165,22 @@ export function hunterRangedAP(p,f,s){
  return 110+agility*2+n(s,"ap")+n(s,"rap")+(race.baseInt+n(s,"int"))*.2*n(t,"carefulAim")+90*Number(!!t?.trueshotAura);
 }
 export function tankPreset(p,value){return p.tankPresets?(TANK_PRESETS.includes(value)&&Object.hasOwn(p.tankPresets,value)?value:"balanced"):null;}
-export function slotFits(item,slot,p){
+// Manual equipment follows class training. Auto-fill uses the specialization's preferred setup.
+const classHands={
+ Paladin:{weapons:["Axe","Mace","Sword"],twoHandWeapons:PROFILES["paladin-ret"].twoHandWeapons,offhandWeapons:["Shield","Held In Off-hand"]},
+ Warrior:{weapons:furyWeapons,twoHandWeapons:PROFILES["warrior-arms"].twoHandWeapons,dualWield:true,offhandWeapons:[...furyWeapons,"Shield","Held In Off-hand"],rangedWeapons:warrior.rangedWeapons},
+ Rogue:{weapons:furyWeapons,dualWield:true,offhandWeapons:[...furyWeapons,"Held In Off-hand"],rangedWeapons:rogueBase.rangedWeapons},
+ Hunter:{...hunterBase,dualWield:true,offhandWeapons:[...hunterBase.offhandWeapons,"Held In Off-hand"],rangedWeapons:warrior.rangedWeapons},
+ Shaman:shamanBase
+};
+export function slotFits(item,slot,p){return fitsSetup(item,slot,classHands[p.className]||p);}
+function fitsSetup(item,slot,p){
  if(!item)return false;
  if(slot==="Main Hand"&&item.slot==="Two-Hand")return p.twoHandWeapons?.includes(item.weapon)??false;
  if(slot==="Main Hand")return ["One-Hand","Main Hand"].includes(item.slot)&&p.weapons.includes(item.weapon);
  if(slot==="Off Hand")return (item.slot==="Off Hand"||(p.dualWield||p.hunterSpec)&&item.slot==="One-Hand")&&p.offhandWeapons?.includes(item.weapon);
  if(slot==="Ranged")return item.slot==="Ranged"&&p.rangedWeapons?.includes(item.weapon);
- if(slot==="Two-Hand")return item.slot===slot&&p.weapons.includes(item.weapon);
+ if(slot==="Two-Hand")return item.slot===slot&&(p.twoHandWeapons||p.weapons).includes(item.weapon);
  return item.slot===slot;
 }
 export function gearSlot(item,p){return p.slots.find(s=>slotFits(item,s,p))||null;}
@@ -346,10 +355,11 @@ function furyWeaponSkill(stats,weapon){
 export function offhandTalentHit(p,f){return p.talent.offhandHit?.[f.talent]??0;}
 export function furyHitDetails(p,f,stats,picks){
  const main=picks[p.slots.indexOf("Main Hand")],off=picks[p.slots.indexOf("Off Hand")];
- const mainSkill=furyWeaponSkill(stats,main?.weapon),offSkill=furyWeaponSkill(stats,off?.weapon);
+ const offhandEquipped=!!off&&off.weapon!=="Shield"&&off.weapon!=="Held In Off-hand";
+ const mainSkill=furyWeaponSkill(stats,main?.weapon),offSkill=furyWeaponSkill(stats,offhandEquipped&&off.weapon);
  const ability=meleeHitTarget(p,f,mainSkill);
- return {mainSkill,offSkill,offhandEquipped:!!off,ability,
-  mainAuto:ability+p.dualWieldMissPenalty,offAuto:meleeHitTarget(p,f,offSkill)+p.dualWieldMissPenalty,
+ return {mainSkill,offSkill,offhandEquipped,ability,
+  mainAuto:ability+(offhandEquipped?p.dualWieldMissPenalty:0),offAuto:meleeHitTarget(p,f,offSkill)+p.dualWieldMissPenalty,
   talentHit:offhandTalentHit(p,f)};
 }
 export function spellGearCap(p,f){
@@ -362,7 +372,7 @@ export function hitValue(p,f,h,mainSkill=0,offSkill=0,hasOffhand=!!p.dualWield){
  if(p.dualWield){
   if(f.hitMode==="world")return melee*p.hitWeight;
   const bonus=bonusHit(p,f);
-  const mainExtra=Math.max(0,Math.min(gearHit,meleeHitTarget(p,f,mainSkill)+p.dualWieldMissPenalty-bonus)-melee);
+  const mainExtra=Math.max(0,Math.min(gearHit,meleeHitTarget(p,f,mainSkill)+(hasOffhand?p.dualWieldMissPenalty:0)-bonus)-melee);
   const offExtra=hasOffhand?Math.max(0,Math.min(gearHit,meleeHitTarget(p,f,offSkill)+p.dualWieldMissPenalty-bonus-offhandTalentHit(p,f))-melee):0;
   if(p.className==="Rogue"){
    const poisonExtra=Math.max(0,Math.min(gearHit,p.spellHit-bonus)-melee);
@@ -486,7 +496,7 @@ export function base(p,i,weapon=null,slot=null,f){
  const hunterBonus=p.hunterSpec?n(i.stats,"int")*.2*n(f?.hunterTalents,"carefulAim")*p.weights.rap+
   n(i.stats,"agi")*.03*n(f?.hunterTalents,"lightningReflexes")*p.weights.agi:0;
  // Mortal Strike uses actual weapon damage. Compare its weapon component on a six-second cadence.
- const armsWeapon=slot==="Two-Hand"&&p.talent?.damagePerPoint;
+ const armsWeapon=i.slot==="Two-Hand"&&p.talent?.damagePerPoint;
  const speedAdjustment=armsWeapon&&i.speed&&!rawStatsOnly(i,f)?(i.speed-3.3)/6:0;
  const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*(k==="dps"?dpsWeight:w),0)
@@ -545,7 +555,7 @@ export function normalizeEquipped(items,p,f,now=Date.now(),lockedIndices=[],keep
  return result;
 }
 function handConflict(item,slot,p,items){
- if(!p.twoHandWeapons)return -1;
+ if(!classHands[p.className]?.twoHandWeapons&&!p.twoHandWeapons)return -1;
  const main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand");
  if(slot==="Off Hand"&&items[main]?.slot==="Two-Hand")return main;
  return item.slot==="Two-Hand"&&items[off]?off:-1;
@@ -574,7 +584,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
   if(conflicts.some(k=>locks.has(k))){
    blockedReason="Unique-equipped conflict with a locked item. Unlock the conflicting slot first.";continue;
   }
-  if(conflicts.some(k=>p.slots[k]!==p.slots[j]&&!((p.dualWield||p.hunterSpec)&&current[k]?.id===item.id&&slotFits(item,p.slots[k],p)))){
+  if(conflicts.some(k=>p.slots[k]!==p.slots[j]&&!(current[k]?.id===item.id&&slotFits(item,p.slots[k],p)))){
    blockedReason="Unique-equipped conflict with "+conflicts.map(k=>current[k].name).join(", ")+". Remove the conflicting item first.";
    continue;
   }
@@ -633,9 +643,20 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  const cross=i=>{const g=groupOf(i);return g&&groupSlots.get(g)?.size>1?g:null;};
  const mainSlot=p.slots.includes("Two-Hand")?"Two-Hand":"Main Hand";
  const offSlot="Off Hand";
+ const offLocked=fixed[p.slots.indexOf(offSlot)];
+ const mainLocked=fixed[p.slots.indexOf(mainSlot)];
+ const accepts=(i,slot)=>{
+  if(slot===offSlot&&mainLocked?.slot==="Two-Hand")return false;
+  if(slot===offSlot&&p.preferTwoHand&&mainLocked)return slotFits(i,slot,p);
+  if(slot===mainSlot&&offLocked){
+   if(i.slot==="Two-Hand")return false;
+   if(p.preferTwoHand)return slotFits(i,slot,p);
+  }
+  return fitsSetup(i,slot,p);
+ };
  const weaponTypesFor=slot=>{
   const locked=fixed[p.slots.indexOf(slot)];
-  return locked?[locked.weapon]:[...new Set(pool.filter(i=>slotFits(i,slot,p)).map(i=>i.weapon))];
+  return locked?[locked.weapon]:[...new Set(pool.filter(i=>accepts(i,slot)).map(i=>i.weapon))];
  };
  const mainWeapons=p.twoHandWeapons&&!p.weaponSkillWeight?[null]:weaponTypesFor(mainSlot);
  const offWeapons=p.dualWield?weaponTypesFor(offSlot):[];
@@ -647,7 +668,8 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  const stateLimit=!hitOnly&&pool.length>80?(p.dualWield?320:p.role==="tank"||p.twoHandWeapons?640:Infinity):Infinity;
 
  let bounded=false;
- const partialValue=(st,offWeapon)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)+hitValue(p,f,st.h/100,st.m,st.o,!!offWeapon)+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
+ const isOffWeapon=type=>!!type&&type!=="Shield"&&type!=="Held In Off-hand";
+ const partialValue=(st,offWeapon)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)+hitValue(p,f,st.h/100,st.m,st.o,isOffWeapon(offWeapon))+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
   const progress=setProgress(b,st.sets[j]);
   return v+progress*(setProcValue(p,b)+base(p,{stats:b.stats})+n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
  },0);
@@ -674,13 +696,13 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  for(const [weapon,offWeapon] of weaponPairs){
   let states=new Map([["start",{h:0,e:0,d:0,m:0,o:0,b:0,groups:[],picks:[],filled:0,priority:0,guide:0,sets:bonuses.map(()=>0)}]]);
   for(const slot of allSlots){
-   const fixedGroup=slotIndices(slot).map(j=>fixed[j]),count=fixedGroup.filter(i=>!i).length,list=pool.filter(i=>slotFits(i,slot,p)&&(slot!==mainSlot||!weapon||i.weapon===weapon)&&(!p.dualWield||slot!==offSlot||i.weapon===offWeapon));
+   const fixedGroup=slotIndices(slot).map(j=>fixed[j]),count=fixedGroup.filter(i=>!i).length,list=pool.filter(i=>accepts(i,slot)&&(slot!==mainSlot||!weapon||i.weapon===weapon)&&(!p.dualWield||slot!==offSlot||i.weapon===offWeapon));
    if(weapon&&slot===mainSlot&&fixedGroup.some(i=>i&&i.weapon!==weapon)){states.clear();break;}
    const opts=new Map();
    function add(open){
     let k=0;const group=fixedGroup.map(i=>i||open[k++]||null);
     const chosen=group.filter(Boolean),allGroups=chosen.map(groupOf).filter(Boolean),groups=chosen.map(cross).filter(Boolean).sort();
-    if(p.twoHandWeapons&&chosen.length&&(slot===offSlot||chosen.some(i=>i.slot==="Two-Hand")))groups.push("reserved:offhand");
+    if((classHands[p.className]?.twoHandWeapons||p.twoHandWeapons)&&chosen.length&&(slot===offSlot||chosen.some(i=>i.slot==="Two-Hand")))groups.push("reserved:offhand");
     if(new Set(allGroups).size!==allGroups.length)return;
     const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
     const d=Math.min(D,chosen.reduce((a,i)=>a+n(i.stats,"def"),0));
@@ -714,7 +736,7 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
    const mainSkill=st.m+furyWeaponSkill(bonusStats,p.dualWield&&weapon);
    const offSkill=st.o+furyWeaponSkill(bonusStats,p.dualWield&&offWeapon);
    const skills=p.dualWield?furySkillValue(p,mainSkill,offSkill):0;
-   const value=st.b+skills+procValue+base(p,{stats:bonusStats},weapon,null,f)+hitValue(p,f,totalHit,mainSkill,offSkill,!!offWeapon)+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
+   const value=st.b+skills+procValue+base(p,{stats:bonusStats},weapon,null,f)+hitValue(p,f,totalHit,mainSkill,offSkill,isOffWeapon(offWeapon))+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
    // Meet the selected hit target whenever feasible. If it cannot be
    // reached, minimize the shortfall before comparing the existing ranking objective.
    const hitTarget=Math.min(0,Math.round(totalHit*100)-hitTargetUnits);
@@ -743,7 +765,7 @@ export function referenceDamage(p,settings,items){
   return damage*hit*(1+crit)*(1+n(s,"haste")/100)/2;
  }
  if(p.hunterSpec){
-  const weapon=items[p.slots.indexOf("Ranged")];if(!weapon)return 0;
+  const weapon=items[p.slots.indexOf("Ranged")];if(!weapon||weapon.weapon==="Thrown")return 0;
   const s=rated.stats,t=f.hunterTalents||{};
   const crit=n(s,"crit")+(p.races[f.race].baseAgility+n(s,"agi"))*(1+.03*n(t,"lightningReflexes"))/53+n(t,"lethalAttacks");
   const hit=1-Math.max(0,autoFillHitGoal(f)-bonusHit(p,f)-n(s,"hit"))/100;
@@ -756,7 +778,7 @@ export function referenceDamage(p,settings,items){
   const s=rated.stats,ap=n(s,"ap")+2*n(s,"str")+(p.apPerInt||0)*n(s,"int");
   const miss=Math.max(0,autoFillHitGoal(f)-bonusHit(p,f)-n(s,"hit"));
   const dodge=Math.max(0,p.expertiseBehind-n(s,"exp")),parry=f.front?Math.max(0,p.expertiseFront-n(s,"exp")):0;
-  return (n(weapon.stats,"dps")+ap/14)*(1+(p.talent.damagePerPoint||0)*f.talent)
+  return (n(weapon.stats,"dps")+ap/14)*(1+(weapon.slot==="Two-Hand"?p.talent.damagePerPoint||0:0)*f.talent)
    *(1+n(s,"haste")/100)*(1+(n(s,"crit")+n(s,"agi")*.05-miss-dodge-parry)/100);
  }
  const setProcs=setRules(p,f,items.filter(Boolean)).filter(rule=>rule.procDps&&hasSetMembers(items.filter(Boolean),rule)).reduce((sum,rule)=>sum+rule.procDps,0);

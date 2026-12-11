@@ -10,7 +10,8 @@ const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Serge
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
-const seedForProfile=id=>(PROFILES[id].className==="Paladin"?SEED:FURY_SEED).map(generalUseItem).filter(i=>i.classes.includes(PROFILES[id].className)&&gearSlot(i,PROFILES[id])&&(!i.armor||PROFILES[id].armor.includes(i.armor)));
+const starterGear=[...new Map([...SEED,...FURY_SEED].map(item=>[item.id,item])).values()];
+const seedForProfile=id=>starterGear.map(generalUseItem).filter(i=>i.classes.includes(PROFILES[id].className)&&gearSlot(i,PROFILES[id])&&(!i.armor||PROFILES[id].armor.includes(i.armor)));
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 const autoFillExclusions=new Map();
@@ -39,11 +40,16 @@ function restore(saved){
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
  if(p.maelstromSpellHit)settings.maelstromRank=Math.round(clamp(s.maelstromRank??d.maelstromRank,0,5));
  if(p.hunterSpec)settings.hunterTalents=validHunterRanks(s.hunterTalents)?{...s.hunterTalents}:hunterPreset(p.hunterSpec);
+ // Older Ret and Arms sets stored their relic or ranged item immediately after the two-hander.
+ if(p.preferTwoHand&&!saved.handSlots&&saved.picks?.length===p.slots.length-1){
+  const off=p.slots.indexOf("Off Hand");
+  saved={...saved,picks:[...saved.picks.slice(0,off),null,...saved.picks.slice(off)],locks:(saved.locks||[]).map(j=>j>=off?j+1:j)};
+ }
  catalog=seedForProfile(pid).slice();
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
 }
-function buildData(){return {name:currentName,settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks],autoFillExclusions:[...autoFillExclusions].map(([id,name])=>({id,name}))};}
+function buildData(){return {handSlots:true,name:currentName,settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks],autoFillExclusions:[...autoFillExclusions].map(([id,name])=>({id,name}))};}
 function save(){if(currentId)library.put(currentId,buildData());}
 function activate(id){
  const build=library.get(id);
@@ -557,7 +563,7 @@ $("copy-link").addEventListener("click",copyLink);
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
-  const res=await fetch("/api/catalog?schema=11&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=12&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(requestedProfile!==settings.profile)return;
   if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");

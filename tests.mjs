@@ -11,6 +11,33 @@ import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,s
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
+test("all specs of a class can browse and equip the same verified items with the same filters",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ for(const name of new Set(Object.values(PROFILES).map(p=>p.className))){
+  const profiles=Object.values(PROFILES).filter(p=>p.className===name);
+  for(const race of Object.keys(profiles[0].races)){
+   const inventories=profiles.map(p=>{
+    const f={...defaults(p),race};
+    return rows.filter(i=>eligibility(i,p,f,future)).map(i=>i.id);
+   });
+   for(const ids of inventories.slice(1))assert.deepEqual(ids,inventories[0],name+" / "+race);
+  }
+ }
+ const byId=new Map(rows.map(i=>[i.id,i])),ret=PROFILES["paladin-ret"],f=defaults(ret);
+ const sword=byId.get(12797),shield=rows.find(i=>i.weapon==="Shield"&&eligibility(i,ret,f,future));
+ const withSword=planEquip(sword,ret,f,[],null,future);
+ assert.equal(withSword.status,"equip");
+ const withShield=planEquip(shield,ret,f,withSword.picks,null,future);
+ assert.equal(withShield.status,"equip");
+ const twoHand=rows.find(i=>i.slot==="Two-Hand"&&eligibility(i,ret,f,future));
+ assert.equal(planEquip(twoHand,ret,f,withShield.picks,null,future,[ret.slots.indexOf("Off Hand")]).status,"blocked");
+ assert.equal(planEquip(twoHand,ret,f,withShield.picks,null,future).picks[ret.slots.indexOf("Off Hand")],null);
+ const daggerRogue=PROFILES["rogue-daggers"],rf=defaults(daggerRogue);
+ assert.equal(planEquip(sword,daggerRogue,rf,[],null,future).status,"equip");
+ assert.ok(optimize([sword,byId.get(12590)],daggerRogue,rf,future).picks.filter(Boolean).every(i=>i.weapon==="Dagger"));
+ assert.ok(!eligibility(byId.get(20512),daggerRogue,rf,future));
+ assert.ok(!eligibility(sword,ret,{...f,craftedMode:"avoidAll"},future));
+});
 test("Shaman equipment, spell damage and hit talents follow the selected specialization",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const id of ["shaman-ele","shaman-enh"]){
@@ -67,7 +94,7 @@ test("Hunter ranged scoring, hand occupancy, saved talents and both hit targets"
   assert.equal(swap[off],null);assert.equal(swap[main].id,staff.id);
   assert.equal(planEquip(melee,p,f,swap,off,future,[main]).status,"blocked");
   assert.equal(planEquip(melee,p,f,swap,off,future).picks[main],null);
-  assert.equal(gearSlot({slot:"Ranged",weapon:"Thrown"},p),null);
+  assert.equal(gearSlot({slot:"Ranged",weapon:"Thrown"},p),"Ranged");
   const points={deflection:5,survivalist:5,surefooted:3};
   assert.ok(validHunterRanks(points));assert.equal(bonusHit(p,{...f,hunterTalents:points}),3);
   const intItem=p.slots.map((_,j)=>j===0?{stats:{int:10}}:null);
@@ -521,9 +548,9 @@ test("locked weapon determines weapon skill and keeps the score consistent",()=>
  const w=SEED.find(i=>i.slot==="Two-Hand"&&eligibility(i,p,f,future)),h=SEED.find(i=>i.slot==="Head"&&eligibility(i,p,f,future));
  const weapon={...w,id:995021,weapon:"Sword",stats:{dps:60},priorityRank:0},axe={...w,id:995022,weapon:"Axe",stats:{dps:200},priorityRank:0};
  const swordSkill={...h,id:995023,stats:{"skill:Sword":3,hit:5},priorityRank:0},axeSkill={...h,id:995024,stats:{"skill:Axe":20,hit:5},priorityRank:0};
- const fixed=p.slots.map(()=>null);fixed[p.slots.indexOf("Two-Hand")]=weapon;
+ const fixed=p.slots.map(()=>null);fixed[p.slots.indexOf("Main Hand")]=weapon;
  const result=optimize([axe,swordSkill,axeSkill],p,f,future,fixed);
- assert.equal(result.picks[p.slots.indexOf("Two-Hand")],weapon);
+ assert.equal(result.picks[p.slots.indexOf("Main Hand")],weapon);
  assert.equal(result.picks[p.slots.indexOf("Head")],swordSkill);
  assert.ok(Math.abs(result.score-score(p,f,result.picks).score)<1e-7);
 });
@@ -659,7 +686,7 @@ test("Protection parses shields, one-hand weapons and defensive stats from Forev
  const raw=(id,name,slot,sub,stats)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>'+slot+'</td><th><span class="q1">'+sub+'</span></th></tr></table><br>Requires Level 55<br>'+stats});
  const rows=normalizeAll([raw(997011,"Testable Shield","Off Hand","Shield","2100 Armor<br>39 Block<br>+20 Stamina<br>Equip: Increased Defense +10.<br>Equip: Increases your chance to Block attacks with a shield by 2%.<br>Equip: Increases your chance to Dodge an attack by 1%.<br>+5 Block Value"),raw(997012,"Testable Sword","One-Hand","Sword","Speed 1.60<br>40 damage per second<br>+10 Spell Power"),raw(997013,"Testable Dagger","Main Hand","Dagger","+20 Spell Power")]);
  const shield=rows[0],weapon=rows[1],dagger=rows[2];assert.equal(shield.stats.armor,2100);assert.equal(shield.stats.blockValue,44);assert.equal(shield.stats.def,10);assert.equal(shield.stats.block,2);assert.equal(shield.stats.dodge,1);
- assert.equal(gearSlot(weapon,prot),"Main Hand");assert.equal(gearSlot(shield,prot),"Off Hand");assert.ok(eligibility(weapon,prot,s,future));assert.ok(eligibility(shield,prot,s,future));assert.ok(!eligibility(dagger,prot,s,future));assert.ok(!eligibility(shield,p,f,future));
+ assert.equal(gearSlot(weapon,prot),"Main Hand");assert.equal(gearSlot(shield,prot),"Off Hand");assert.ok(eligibility(weapon,prot,s,future));assert.ok(eligibility(shield,prot,s,future));assert.ok(!eligibility(dagger,prot,s,future));assert.ok(eligibility(shield,p,f,future));
  const result=optimize(rows,prot,s,future);
  assert.equal(result.picks[prot.slots.indexOf("Main Hand")],weapon);assert.equal(result.picks[prot.slots.indexOf("Off Hand")],shield);assert.ok(Math.abs(result.score-score(prot,s,result.picks).score)<1e-7);
  assert.equal(planEquip(weapon,prot,s,prot.slots.map(()=>null),prot.slots.indexOf("Main Hand"),future).status,"equip");
@@ -700,12 +727,12 @@ test("Arms and Protection use their own weapons, talents and physical stat model
   assert.ok(pick("Ranged"));
   if(p.role==="tank"){
    assert.ok(pick("Main Hand"));assert.equal(pick("Off Hand").weapon,"Shield");
-   assert.equal(gearSlot({slot:"Two-Hand",weapon:"Axe"},p),null);
+   assert.equal(gearSlot({slot:"Two-Hand",weapon:"Axe"},p),"Main Hand");
    assert.ok(Math.abs(avoidanceBreakdown(p,f,{},true).block-avoidanceBreakdown(p,{...f,talent:0},{},true).block-5)<1e-8);
    assert.equal(avoidanceBreakdown(p,f,{},false).block,0);
    assert.equal(defaultStatWeights(p).sp,undefined);
   }else{
-   assert.equal(pick("Two-Hand").slot,"Two-Hand");assert.equal(p.slots.includes("Off Hand"),false);
+   assert.equal(pick("Main Hand").slot,"Two-Hand");assert.equal(pick("Off Hand"),null);
    assert.ok(referenceDamage(p,f,result.picks)>referenceDamage(p,{...f,talent:0},result.picks));
   }
   const ranged=p.slots.indexOf("Ranged"),copy=result.picks.slice();
@@ -722,8 +749,8 @@ test("Fury equips one-handed weapons in either hand and respects hand restrictio
  assert.ok(slotFits(mainOnly,"Main Hand",fury)&&!slotFits(mainOnly,"Off Hand",fury));
  assert.ok(slotFits(offOnly,"Off Hand",fury)&&!slotFits(offOnly,"Main Hand",fury));
  assert.equal(gearSlot(furyItem(12651),fury),"Ranged");
- assert.equal(gearSlot({...mace,slot:"Two-Hand"},fury),null);
- assert.equal(gearSlot({...mace,slot:"Off Hand",weapon:"Shield"},fury),null);
+ assert.equal(gearSlot({...mace,slot:"Two-Hand"},fury),"Main Hand");
+ assert.equal(gearSlot({...mace,slot:"Off Hand",weapon:"Shield"},fury),"Off Hand");
  const empty=fury.slots.map(()=>null),equipped=planEquip(mace,fury,furyDefaults,empty,furyOff,future);
  assert.equal(equipped.index,furyOff);
  assert.equal(planEquip(mace,fury,furyDefaults,equipped.picks,furyMain,future,[furyOff]).status,"blocked");
@@ -976,7 +1003,7 @@ test("Rogue profiles expose two weapon builds with the combined Daggers icon",()
   assert.ok(slotFits({slot:"One-Hand",weapon},"Off Hand",profile));
   assert.ok(slotFits({slot:"Main Hand",weapon},"Main Hand",profile));
   assert.ok(!slotFits({slot:"Main Hand",weapon},"Off Hand",profile));
-  assert.ok(!slotFits({slot:"One-Hand",weapon:weapon==="Sword"?"Dagger":"Sword"},"Main Hand",profile));
+  assert.ok(slotFits({slot:"One-Hand",weapon:weapon==="Sword"?"Dagger":"Sword"},"Main Hand",profile));
   assert.equal(bonusHit(profile,defaults(profile)),3);
   assert.equal(offhandTalentHit(profile,defaults(profile)),0);
   const cfg={...defaults(profile),talent:0};

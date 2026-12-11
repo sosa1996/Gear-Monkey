@@ -22,13 +22,13 @@ for(const spec of ['combat','assassination','subtlety']){
    const id=current[match[1]]||+match[1],item=raw.find(i=>i.itemId===id);
    if(!item||!/<table width="100%">/.test(item.tooltipHtml||''))continue;
    ids.add(id);
-   const source=cells[2],label=plain(source),base={label,evidence:url,classNames:['Rogue']};
+   const source=cells[2],label=plain(source),base={label,evidence:url,...(id===260205?{faction:'Alliance'}:{})};
    // Stormshroud Pants acquisition is disputed in the updated Assassination guide.
    if(id===15057)continue;
    if(/World BoE/i.test(source))add(id,{...base,type:'Drop',label:'World drop · bind on equip',boeWorldEpic:true});
    else if(/\[skill=(165|164|197)\]/.test(source))add(id,{...base,type:'Crafted',label:plain(source.match(/\[skill=\d+\]/)[0])});
    else if([286613,284101].includes(id)&&/\[npc=/.test(source))add(id,{...base,type:'Drop'});
-   else if(/\[quest=/.test(source))add(id,{...base,type:'Quest',questVerified:true,tier05QuestReward:/Darkmantle/.test(item.name),label:label.replace(/Vendor:.*/, '').trim()});
+   else if(/\[quest=/.test(source))add(id,{...base,type:'Quest',questVerified:true,...(/Darkmantle/.test(item.name)?{classNames:['Rogue']}:{}),tier05QuestReward:/Darkmantle/.test(item.name),label:label.replace(/Vendor:.*/, '').trim()});
    else if(/\[npc=227853\]/.test(source))add(id,{...base,type:'Vendor',label:'Pix Xizzix · Tarnished Undermine Real'});
    else if(/Exalted|Revered|Honored/.test(source)){
     const faction=/Highlander|Protector|Stormstrike|Electrified|Honor Guard/.test(item.name)?'Alliance':/Defiler|Legionnaire|Frostbite|Glacial|Deathguard/.test(item.name)?'Horde':'Both';
