@@ -264,6 +264,40 @@ test("Auto-fill scores hit without requiring the cap, and respects locks and exc
  const lowerScore=helm(990204,{ap:50});
  assert.equal(optimize([eight,lowerScore],p,settings,future).picks[head].id,eight.id);
 });
+test("guide-based Rogue, Shaman, and Hunter defaults reflect the recommended priorities",()=>{
+ for(const id of ["rogue-swords","rogue-daggers"]){
+  const {crit,haste}=defaultStatWeights(PROFILES[id]);
+  assert.equal(crit,haste);
+ }
+ const elemental=defaultStatWeights(PROFILES["shaman-ele"]);
+ assert.ok(elemental.pen>elemental.sp);
+ const enhancement=defaultStatWeights(PROFILES["shaman-enh"]);
+ assert.ok(enhancement.sp>enhancement.pen&&enhancement.pen>enhancement.agi&&enhancement.pen>enhancement.ap);
+ for(const id of ["hunter-bm","hunter-mm","shaman-enh"]){
+  const {spirit,sta}=defaultStatWeights(PROFILES[id]);
+  assert.ok(spirit>sta);
+ }
+});
+test("Arms gives post-cap hit a small value only with two one-handed weapons",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(i=>[i.id,i])),p=PROFILES["warrior-arms"],f=defaults(p);
+ const dual={...f,twoHandMode:false,customWeights:{weaponSkill:0}};
+ const helm={...byId.get(12640),stats:{hit:10}},other={...helm,id:990205,stats:{hit:8,ap:1}};
+ const main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand"),head=p.slots.indexOf("Head");
+ const fixed=p.slots.map(()=>null);
+ fixed[main]=byId.get(279908);fixed[off]=byId.get(12797);
+ const result=optimize([helm,other],p,dual,future,fixed);
+ assert.equal(result.picks[head].id,helm.id);
+ assert.equal(result.score,score(p,dual,result.picks).score);
+ assert.equal(hitValue(p,dual,10,0,0,false),hitValue(p,dual,8,0,0,false));
+ assert.equal(hitValue(p,dual,10,0,0,true)-hitValue(p,dual,8,0,0,true),2);
+ assert.equal(hitValue(p,dual,28,0,0,true),hitValue(p,dual,27,0,0,true));
+ assert.equal(hitValue(p,{...dual,hitMode:"world"},10,0,0,true),hitValue(p,{...dual,hitMode:"world"},5,0,0,true));
+ fixed[main]=byId.get(279910);fixed[off]=null;
+ const twoHand=optimize([helm,other],p,f,future,fixed);
+ assert.equal(twoHand.picks[head].id,other.id);
+ assert.equal(twoHand.score,score(p,f,twoHand.picks).score);
+});
 test("AP hover uses the damage model regardless of custom ranking or stamina",()=>{
  const gear=(profile,stats)=>profile.slots.map(slot=>slot==="Head"?{...item(12640),stats}:null);
  const retSettings={...f,customWeights:{ap:200}};
