@@ -225,7 +225,7 @@ $("hunter-clear").addEventListener("click",()=>{settings.hunterTalents={};render
 function configureHands(){
  const p=profile(),twoHand=settings.twoHandMode===true;
  $("two-hand-wrap").hidden=!supportsTwoHandMode(p);
- $("two-hand-mode").checked=twoHand;
+ $("two-hand-mode").setAttribute("aria-pressed",String(twoHand));
  const slots=p.slots.flatMap((name,j)=>{
   if(twoHand&&name==="Off Hand")return [];
   const label=twoHand&&name==="Main Hand"?"Two-Hand":p.slots.indexOf(name)===p.slots.lastIndexOf(name)?name:name+" "+p.slots.slice(0,j+1).filter(v=>v===name).length;
@@ -233,12 +233,12 @@ function configureHands(){
  });
  options($("slot"),[["","All slots"],...slots]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
 }
-$("two-hand-mode").addEventListener("change",()=>{
- const enabled=$("two-hand-mode").checked,p=profile();
+$("two-hand-mode").addEventListener("click",()=>{
+ const enabled=!settings.twoHandMode,p=profile();
  if(enabled){
   const blocked=locks.some(j=>(p.slots[j]==="Off Hand"||p.slots[j]==="Main Hand"&&picks[j]?.slot!=="Two-Hand"));
   if(blocked||pendingIds?.some((id,j)=>id&&!picks[j]&&["Main Hand","Off Hand"].includes(p.slots[j]))){
-   $("two-hand-mode").checked=false;lockNotice="Restore or unlock your equipped hand slots before enabling two-hander mode.";render();return;
+   lockNotice="Restore or unlock your equipped hand slots before enabling two-hander mode.";render();return;
   }
   for(const [j,name] of p.slots.entries()){
    if(name==="Off Hand"||name==="Main Hand"&&picks[j]?.slot!=="Two-Hand"){picks[j]=null;if(pendingIds)pendingIds[j]=null;}
