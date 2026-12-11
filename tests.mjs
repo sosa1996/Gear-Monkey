@@ -68,6 +68,38 @@ test("all specs of a class can browse and equip the same verified items with the
  assert.ok(!eligibility(byId.get(20512),daggerRogue,rf,future));
  assert.ok(!eligibility(sword,ret,{...f,craftedMode:"avoidAll"},future));
 });
+test("reviewed weapons appear for each compatible spec with matching acquisition filters",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(i=>[i.id,i]));
+ const examples=[
+  [17705,["Paladin","Warrior","Rogue","Hunter"]],
+  [2099,["Warrior","Rogue","Hunter"]],
+  [18673,["Paladin","Warrior","Shaman"]],
+  [20556,["Shaman"],{faction:"Horde"}],
+  [271936,["Paladin","Warrior","Rogue","Shaman"],{faction:"Alliance",rep:4}],
+  [272856,["Warrior","Rogue","Shaman","Hunter"],{faction:"Alliance",rank:14}],
+  [272432,["Shaman"]],
+  [17068,["Paladin","Warrior","Rogue","Shaman","Hunter"],{raid:"Onyxia's Lair"}],
+  [278219,["Warrior","Rogue","Hunter"],{raid:"Hyjal Summit"}],
+  [278666,["Warrior","Rogue","Hunter"],{raid:"The Barrow Deeps"}]
+ ];
+ for(const [id,classes,{faction,rep=0,rank=0,raid}={}] of examples){
+  const weapon=byId.get(id);
+  assert.ok(weapon?.approved,"Missing verified weapon "+id);
+  for(const profile of Object.values(PROFILES))for(const [race,{faction:side}] of Object.entries(profile.races)){
+   const f={...defaults(profile),race,twoHandMode:false,rank,rep,raidsEnabled:!!raid,raids:raid?[raid]:[]};
+   const expected=classes.includes(profile.className)&&(!faction||faction===side);
+   const label=weapon.name+" / "+profile.className+" "+profile.name+" / "+race;
+   assert.equal(eligibility(weapon,profile,f,future),expected,label);
+   if(expected){
+    assert.equal(planEquip(weapon,profile,f,[],null,future).status,"equip",label);
+    if(raid)assert.ok(!eligibility(weapon,profile,{...f,raidsEnabled:false},future),label);
+    if(rep)assert.ok(!eligibility(weapon,profile,{...f,rep:rep-1},future),label);
+    if(rank)assert.ok(!eligibility(weapon,profile,{...f,rank:rank-1},future),label);
+   }
+  }
+ }
+});
 test("Shaman equipment, spell damage and hit talents follow the selected specialization",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const id of ["shaman-ele","shaman-enh"]){
