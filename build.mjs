@@ -6,6 +6,7 @@ const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,a
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
 const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
 await mkdir("dist",{recursive:true});
+await copyFile("favicon.ico","dist/favicon.ico");
 await mkdir("dist/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){
  await copyFile("assets/horde/"+asset,"dist/assets/horde/"+asset);
