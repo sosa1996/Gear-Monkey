@@ -1,7 +1,7 @@
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
+import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import {supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,autoFillHitGoal,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
@@ -238,7 +238,7 @@ $("two-hand-mode").addEventListener("click",()=>{
  if(enabled){
   const blocked=locks.some(j=>(p.slots[j]==="Off Hand"||p.slots[j]==="Main Hand"&&picks[j]?.slot!=="Two-Hand"));
   if(blocked||pendingIds?.some((id,j)=>id&&!picks[j]&&["Main Hand","Off Hand"].includes(p.slots[j]))){
-   lockNotice="Restore or unlock your equipped hand slots before enabling two-hander mode.";render();return;
+   lockNotice="Restore or unlock your equipped hand slots before enabling two hander mode.";render();return;
   }
   for(const [j,name] of p.slots.entries()){
    if(name==="Off Hand"||name==="Main Hand"&&picks[j]?.slot!=="Two-Hand"){picks[j]=null;if(pendingIds)pendingIds[j]=null;}
@@ -263,7 +263,7 @@ function configure(){
  if(p.maelstromSpellHit)$("maelstrom").value=settings.maelstromRank;
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
  for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
- $("talent-label").textContent=p.talent.name+" talent";
+ $("talent-label").textContent=displayText(p.talent.name)+" talent";
  $("hit-mode").checked=settings.hitMode==="world";$("bonus-defense-wrap").hidden=p.role!=="tank";$("bonus-defense").value=settings.bonusDefense;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
  syncCraftedFilter();
@@ -362,7 +362,7 @@ function itemLink(i,icon=false){
   }});
   a.append(img);
   img.src="https://wow.zamimg.com/images/wow/icons/medium/"+i.icon+".jpg";
- } else a.textContent=i.name;
+ } else a.textContent=displayText(i.name);
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
@@ -384,7 +384,7 @@ function toggleAutoFillExclusion(id,name){
 function renderAutoFillExclusions(){
  $("blacklist-empty").hidden=autoFillExclusions.size>0;
  $("exclusions-list").replaceChildren(...[...autoFillExclusions].map(([id,name])=>
-  node("li",{},[node("span",{text:name}),node("button",{type:"button",text:"Remove","aria-label":"Remove "+name+" in Auto-fill",onClick:()=>toggleAutoFillExclusion(id,name)})])
+  node("li",{},[node("span",{text:name}),node("button",{type:"button",text:"Remove","aria-label":"Remove "+name+" in Autofill",onClick:()=>toggleAutoFillExclusion(id,name)})])
  ));
 }
 function render(){
@@ -392,11 +392,11 @@ function render(){
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const target=autoFillHitGoal(settings),need=Math.max(0,target-bonusHit(p,settings));
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
- const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off-hand hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
+ const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off hand hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
  if(p.maelstromSpellHit)$("maelstrom-value").textContent=settings.maelstromRank+"/5 · "+p.maelstromSpellHit[settings.maelstromRank]+"% spell hit";
  $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+talentEffect;
  $("gearHitNeed").textContent=fmt(need)+"% from gear";
- $("rankVal").textContent="Rank "+settings.rank+" · "+(p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank];
+ $("rankVal").textContent="Rank "+settings.rank+" · "+displayText((p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank]);
  $("repVal").textContent=REPS[settings.rep];raidControls();
  const metric=(label,value,sub,bar)=>node("div",{class:"metric"},[node("small",{text:label}),node("strong",{text:value}),node("small",{text:sub}),...(bar===undefined?[]:[node("div",{class:"meter"},[node("i",{style:"width:"+Math.min(100,bar)+"%"})])])]);
  const tankMetrics=[];
@@ -447,7 +447,7 @@ function render(){
   const actions=[];
   if(i||locked){
    const lockLabel=(locked?"Unlock ":"Lock ")+label;
-   actions.push(node("button",{type:"button",class:"slot-lock"+(locked?" is-locked":""),text:locked?"🔒":"🔓","data-slot-lock":"","aria-pressed":locked,"aria-label":lockLabel,title:locked?"Unlock "+label+" to allow changes":"Lock "+label+" — keep this item during Auto-fill"}));
+   actions.push(node("button",{type:"button",class:"slot-lock"+(locked?" is-locked":""),text:locked?"🔒":"🔓","data-slot-lock":"","aria-pressed":locked,"aria-label":lockLabel,title:locked?"Unlock "+label+" to allow changes":"Lock "+label+" — keep this item during Autofill"}));
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
@@ -494,19 +494,19 @@ function render(){
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  if(!evaluated.length&&search){
   const exact=catalog.find(i=>searchText(i.name)===search&&i.classes.includes(p.className)&&gearSlot(i,p));
-  if(exact)$("results").replaceChildren(node("div",{class:"blank"},[itemLink(exact),document.createTextNode(" · "+hiddenItemHint(exact,p))]));
+  if(exact)$("results").replaceChildren(node("div",{class:"blank"},[itemLink(exact),document.createTextNode(" · "+displayText(hiddenItemHint(exact,p)))]));
  }
  $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
  $("autofill").disabled=unresolvedLocks();$("clear").disabled=unresolvedLocks();
  renderAutoFillExclusions();
  $("unlock-all").disabled=locks.length===0;
- $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Auto-fill.");
+ $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Autofill.");
  save();
 }
-function searchText(value){return value.toLowerCase().replace(/['’]/g,"");}
+function searchText(value){return displayText(value).toLowerCase().replace(/['’]/g,"");}
 function hiddenItemHint(item,p){
- if(!allowsWeaponMode(item,p,settings))return "Turn off Two-hander mode to see this item.";
+ if(!allowsWeaponMode(item,p,settings))return "Turn off two hander mode to see this item.";
  if(slot&&!slotFits(item,slot,p))return "Select All slots or "+gearSlot(item,p)+" to see this item.";
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
  if(!item.approved)return "Its acquisition is unverified. Check Research items.";
