@@ -417,7 +417,7 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
 
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Hunter","Shaman","Rogue"]);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Shaman","Hunter"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);

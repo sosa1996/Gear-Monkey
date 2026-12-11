@@ -119,22 +119,12 @@ const rogueBase={
  weights:{str:1.1,agi:2.4,ap:1,crit:32,haste:30,dps:14,offhandDps:5},
  setBonuses:[{key:"devilsaur",pieces:2,stats:{hit:2}}]
 };
-const hunterInt={Human:65,Dwarf:64,"Night Elf":65,"High Order Skyborne":69,Orc:62,Tauren:60,Troll:61,"Windshaper Skyborne":64};
-const hunterBase={
- className:"Hunter",classIcon:"classicon_hunter",role:"dps",level:60,slots:warrior.slots,
- races:Object.fromEntries(Object.entries(hunterInt).map(([name,baseInt])=>[name,{...warrior.races[name],baseAgility:warriorAgility[name]+45,baseInt}])),
- armor:["Cloth","Leather","Mail"],weapons:["Axe","Sword","Dagger","Fist Weapon"],twoHandWeapons:["Axe","Sword","Staff","Polearm"],
- offhandWeapons:["Axe","Sword","Dagger","Fist Weapon"],rangedWeapons:["Bow","Gun","Crossbow"],
- talent:{name:"Surefooted",max:0,hitPerPoint:0},meleeHit:8,expertiseBehind:0,expertiseFront:0,
- expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,scoreUnit:"RAP eq.",damageEstimate:"Auto Shot before armor; excludes pet and abilities",
- setBonuses:warrior.setBonuses
-};
-PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIcon:"ability_hunter_beasttaming",
- weights:{agi:2.75,int:.4,ap:1,rap:1,crit:36,haste:23,dps:14,mp5:1},
- source:"https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/stat-priority-pve-dps"};
-PROFILES["hunter-mm"]={...hunterBase,hunterSpec:"mm",name:"Marksmanship",specIcon:"ability_marksmanship",
- weights:{agi:2.6,int:.4,ap:1,rap:1,crit:32,haste:22,dps:17,mp5:1.5},
- source:"https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps"};
+PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
+ weapons:["Sword","Axe","Mace","Fist Weapon"],offhandWeapons:["Sword","Axe","Mace","Fist Weapon","Dagger"],
+ source:"https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps"};
+PROFILES["rogue-daggers"]={...rogueBase,name:"Daggers",specIcon:"ability_stealth",specIconSecondary:"ability_rogue_eviscerate",
+ weapons:["Dagger"],offhandWeapons:["Dagger"],overcapHitWeight:30,
+ source:"https://www.wowhead.com/forever/guide/classes/rogue/assassination/stat-priority-pve-dps"};
 const shamanBase={
  className:"Shaman",classIcon:"classicon_shaman",role:"dps",level:60,
  races:Object.fromEntries(["Dwarf","Orc","Tauren","Troll","Windshaper Skyborne"].map(name=>[name,warrior.races[name]])),
@@ -153,12 +143,22 @@ PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",specIcon:"spell_nature_
  weights:{str:2,agi:1.2,int:2.1,ap:1,sp:1.7,naturePower:1,firePower:.7,boltDamage:.4,boltCrit:3,shockDamage:5,crit:38,haste:28,dps:14,pen:.75},
  damageEstimate:"main-hand auto-attacks, before armor",
  source:"https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps"};
-PROFILES["rogue-swords"]={...rogueBase,name:"Swords",specIcon:"ability_backstab",
- weapons:["Sword","Axe","Mace","Fist Weapon"],offhandWeapons:["Sword","Axe","Mace","Fist Weapon","Dagger"],
- source:"https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps"};
-PROFILES["rogue-daggers"]={...rogueBase,name:"Daggers",specIcon:"ability_stealth",specIconSecondary:"ability_rogue_eviscerate",
- weapons:["Dagger"],offhandWeapons:["Dagger"],overcapHitWeight:30,
- source:"https://www.wowhead.com/forever/guide/classes/rogue/assassination/stat-priority-pve-dps"};
+const hunterInt={Human:65,Dwarf:64,"Night Elf":65,"High Order Skyborne":69,Orc:62,Tauren:60,Troll:61,"Windshaper Skyborne":64};
+const hunterBase={
+ className:"Hunter",classIcon:"classicon_hunter",role:"dps",level:60,slots:warrior.slots,
+ races:Object.fromEntries(Object.entries(hunterInt).map(([name,baseInt])=>[name,{...warrior.races[name],baseAgility:warriorAgility[name]+45,baseInt}])),
+ armor:["Cloth","Leather","Mail"],weapons:["Axe","Sword","Dagger","Fist Weapon"],twoHandWeapons:["Axe","Sword","Staff","Polearm"],
+ offhandWeapons:["Axe","Sword","Dagger","Fist Weapon"],rangedWeapons:["Bow","Gun","Crossbow"],
+ talent:{name:"Surefooted",max:0,hitPerPoint:0},meleeHit:8,expertiseBehind:0,expertiseFront:0,
+ expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,scoreUnit:"RAP eq.",damageEstimate:"Auto Shot before armor; excludes pet and abilities",
+ setBonuses:warrior.setBonuses
+};
+PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIcon:"ability_hunter_beasttaming",
+ weights:{agi:2.75,int:.4,ap:1,rap:1,crit:36,haste:23,dps:14,mp5:1},
+ source:"https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/stat-priority-pve-dps"};
+PROFILES["hunter-mm"]={...hunterBase,hunterSpec:"mm",name:"Marksmanship",specIcon:"ability_marksmanship",
+ weights:{agi:2.6,int:.4,ap:1,rap:1,crit:32,haste:22,dps:17,mp5:1.5},
+ source:"https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps"};
 export function hunterRangedAP(p,f,s){
  const t=f.hunterTalents,race=p.races[f.race];
  const agility=(race.baseAgility+n(s,"agi"))*(1+.03*n(t,"lightningReflexes"));
