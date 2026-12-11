@@ -11,19 +11,49 @@ import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,s
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
+test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(i=>[i.id,i])),axe=byId.get(1263),polearm=byId.get(279910),cleaver=byId.get(279908),orb=byId.get(279912);
+ for(const p of Object.values(PROFILES)){
+  const f=defaults(p),enabled=["paladin-ret","warrior-arms","shaman-enh"].includes(f.profile);
+  assert.equal(!!f.twoHandMode,enabled);
+  if(!enabled)continue;
+  assert.equal(planEquip(axe,p,f,[],null,future).status,"equip");
+  assert.ok(!eligibility(cleaver,p,f,future));assert.ok(!eligibility(orb,p,f,future));
+  const modeOff={...f,twoHandMode:false};
+  assert.ok(eligibility(cleaver,p,modeOff,future));assert.ok(eligibility(orb,p,modeOff,future));
+  assert.ok(!resetGearFilters(modeOff).twoHandMode);
+  const gear=[axe,cleaver,orb],main=p.slots.indexOf("Main Hand"),off=p.slots.indexOf("Off Hand");
+  const result=optimize(gear,p,f,future);
+  assert.equal(result.picks[main].id,1263);assert.equal(result.picks[off],null);
+  const fixed=p.slots.map(()=>null);fixed[off]=orb;
+  const mixed=optimize(gear,p,modeOff,future,fixed);
+  assert.equal(mixed.picks[main].id,279908);assert.equal(mixed.picks[off].id,279912);
+ }
+ for(const p of [PROFILES["hunter-bm"],PROFILES["hunter-mm"]]){
+  for(const race of Object.keys(p.races)){
+   const f={...defaults(p),race};
+   assert.equal(planEquip(polearm,p,f,[],null,future).status,"equip");
+   assert.ok(eligibility(polearm,p,f,future));
+   assert.ok(!eligibility(polearm,p,{...f,types:f.types.filter(t=>t!=="Quest")},future));
+   const wrongFaction=polearm.routes.filter(r=>r.faction!==p.races[race].faction);
+   assert.ok(!eligibility({...polearm,routes:wrongFaction},p,f,future));
+  }
+ }
+});
 test("all specs of a class can browse and equip the same verified items with the same filters",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const name of new Set(Object.values(PROFILES).map(p=>p.className))){
   const profiles=Object.values(PROFILES).filter(p=>p.className===name);
   for(const race of Object.keys(profiles[0].races)){
    const inventories=profiles.map(p=>{
-    const f={...defaults(p),race};
+    const f={...defaults(p),race,twoHandMode:false};
     return rows.filter(i=>eligibility(i,p,f,future)).map(i=>i.id);
    });
    for(const ids of inventories.slice(1))assert.deepEqual(ids,inventories[0],name+" / "+race);
   }
  }
- const byId=new Map(rows.map(i=>[i.id,i])),ret=PROFILES["paladin-ret"],f=defaults(ret);
+ const byId=new Map(rows.map(i=>[i.id,i])),ret=PROFILES["paladin-ret"],f={...defaults(ret),twoHandMode:false};
  const sword=byId.get(12797),shield=rows.find(i=>i.weapon==="Shield"&&eligibility(i,ret,f,future));
  const withSword=planEquip(sword,ret,f,[],null,future);
  assert.equal(withSword.status,"equip");
@@ -686,7 +716,7 @@ test("Protection parses shields, one-hand weapons and defensive stats from Forev
  const raw=(id,name,slot,sub,stats)=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q3">'+name+'</b><br>Item Level 60<br><table width="100%"><tr><td>'+slot+'</td><th><span class="q1">'+sub+'</span></th></tr></table><br>Requires Level 55<br>'+stats});
  const rows=normalizeAll([raw(997011,"Testable Shield","Off Hand","Shield","2100 Armor<br>39 Block<br>+20 Stamina<br>Equip: Increased Defense +10.<br>Equip: Increases your chance to Block attacks with a shield by 2%.<br>Equip: Increases your chance to Dodge an attack by 1%.<br>+5 Block Value"),raw(997012,"Testable Sword","One-Hand","Sword","Speed 1.60<br>40 damage per second<br>+10 Spell Power"),raw(997013,"Testable Dagger","Main Hand","Dagger","+20 Spell Power")]);
  const shield=rows[0],weapon=rows[1],dagger=rows[2];assert.equal(shield.stats.armor,2100);assert.equal(shield.stats.blockValue,44);assert.equal(shield.stats.def,10);assert.equal(shield.stats.block,2);assert.equal(shield.stats.dodge,1);
- assert.equal(gearSlot(weapon,prot),"Main Hand");assert.equal(gearSlot(shield,prot),"Off Hand");assert.ok(eligibility(weapon,prot,s,future));assert.ok(eligibility(shield,prot,s,future));assert.ok(!eligibility(dagger,prot,s,future));assert.ok(eligibility(shield,p,f,future));
+ assert.equal(gearSlot(weapon,prot),"Main Hand");assert.equal(gearSlot(shield,prot),"Off Hand");assert.ok(eligibility(weapon,prot,s,future));assert.ok(eligibility(shield,prot,s,future));assert.ok(!eligibility(dagger,prot,s,future));assert.ok(eligibility(shield,p,{...f,twoHandMode:false},future));
  const result=optimize(rows,prot,s,future);
  assert.equal(result.picks[prot.slots.indexOf("Main Hand")],weapon);assert.equal(result.picks[prot.slots.indexOf("Off Hand")],shield);assert.ok(Math.abs(result.score-score(prot,s,result.picks).score)<1e-7);
  assert.equal(planEquip(weapon,prot,s,prot.slots.map(()=>null),prot.slots.indexOf("Main Hand"),future).status,"equip");

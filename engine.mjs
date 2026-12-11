@@ -138,7 +138,7 @@ PROFILES["shaman-ele"]={...shamanBase,name:"Elemental",specIcon:"spell_nature_li
  weights:{sp:1,naturePower:.8,firePower:.2,boltDamage:.8,boltCrit:9,shockDamage:1.5,crit:12,haste:16,pen:.65,int:.28,spirit:.08,mp5:.7},
  damageEstimate:"rank 10 Lightning Bolt, before resistance",
  source:"https://www.wowhead.com/forever/guide/classes/shaman/elemental/stat-priority-pve-dps"};
-PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",specIcon:"spell_nature_lightningshield",
+PROFILES["shaman-enh"]={...shamanBase,name:"Enhancement",twoHandOption:true,specIcon:"spell_nature_lightningshield",
  expertiseBehind:6.5,expertiseFront:14,hitWeight:65,expertiseWeight:50,overcapHitWeight:14,apPerInt:1,maelstromSpellHit:[0,1,3,5,7,9],
  weights:{str:2,agi:1.2,int:2.1,ap:1,sp:1.7,naturePower:1,firePower:.7,boltDamage:.4,boltCrit:3,shockDamage:5,crit:38,haste:28,dps:14,pen:.75},
  damageEstimate:"main-hand auto-attacks, before armor",
@@ -270,12 +270,16 @@ function rareDungeonEpic(item,route,routes){
  // With multiple possible drop sources, an unattributed rate cannot identify a route.
  return new Set(dungeons.map(r=>r.label)).size===1&&!routes.some(r=>r.type==="Drop"||r.type==="Raid");
 }
+export function supportsTwoHandMode(p){return !!(p.preferTwoHand||p.twoHandOption);}
+export function allowsWeaponMode(i,p,f){
+ return !supportsTwoHandMode(p)||!f.twoHandMode||!["Off Hand","One-Hand","Main Hand"].includes(i.slot);
+}
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
-    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
+    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(supportsTwoHandMode(profile)?{twoHandMode:true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
-export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
  if(p.spellCaster)return autoFillHitGoal(f,p);
  if(f.hitMode==="world")return Math.min(5,p.meleeHit);
@@ -314,7 +318,7 @@ function excludedAcquisitionItem(item,f){
   return !!(f.avoidT05&&questReward(item)||f.avoidT05Bosses&&item.tier05Required||f.avoidBoeWorldEpics&&world);
 }
 export function eligibility(item,p,f,now=Date.now()){
-  if(!item||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!gearSlot(item,p))return false;
+  if(!item||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!gearSlot(item,p)||!allowsWeaponMode(item,p,f))return false;
   if(!Array.isArray(item.classes)||!item.classes.includes(p.className))return false;
   if(item.faction!=="Both"&&item.faction!==p.races[f.race].faction)return false;
   if(item.armor&&!f.armor.includes(item.armor))return false;
@@ -390,7 +394,7 @@ export function expertiseValue(p,f,value){
  const soft=p.overcapExpWeight===undefined?capped:Math.min(p.expertiseBehind,capped);
  return soft*p.expertiseWeight+(capped-soft)*(p.overcapExpWeight||0);
 }
-export function canBrowse(item,p,f){return !!item&&item.version==="Forever"&&item.classes?.includes(p.className)&&!!gearSlot(item,p)&&(!item.armor||f.armor.includes(item.armor))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
+export function canBrowse(item,p,f){return !!item&&allowsWeaponMode(item,p,f)&&item.version==="Forever"&&item.classes?.includes(p.className)&&!!gearSlot(item,p)&&(!item.armor||f.armor.includes(item.armor))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
 export function rankingPreferenceEnabled(items,p,f,now=Date.now()){
@@ -652,6 +656,7 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
    if(i.slot==="Two-Hand")return false;
    if(p.preferTwoHand)return slotFits(i,slot,p);
   }
+  if(supportsTwoHandMode(p))return allowsWeaponMode(i,p,f)&&slotFits(i,slot,p);
   return fitsSetup(i,slot,p);
  };
  const weaponTypesFor=slot=>{

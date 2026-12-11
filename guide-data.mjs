@@ -972,3 +972,11 @@ guideAcquisition[272414]=[...(guideAcquisition[272414]||[]),...[{"label":"Pix Xi
 guideAcquisition[272437]=[...(guideAcquisition[272437]||[]),...[{"label":"Pix Xizzix · Tarnished Undermine Real","evidence":"https://www.wowhead.com/forever/guide/classes/rogue/combat/bis-gear","type":"Vendor"},{"label":"Pix Xizzix · Tarnished Undermine Real","evidence":"https://www.wowhead.com/forever/guide/classes/rogue/assassination/bis-gear","type":"Vendor"},{"label":"Pix Xizzix · Tarnished Undermine Real","evidence":"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/bis-gear","type":"Vendor"}]];
 guideAcquisition[284101]=[...(guideAcquisition[284101]||[]),...[{"label":"Duke Ragereaver (Eastern Plaguelands)","evidence":"https://www.wowhead.com/forever/guide/classes/rogue/combat/bis-gear","type":"Drop"}]];
 guideAcquisition[286613]=[...(guideAcquisition[286613]||[]),...[{"label":"King Mosh (Un'Goro Crater)","evidence":"https://www.wowhead.com/forever/guide/classes/rogue/assassination/bis-gear","type":"Drop"}]];
+
+// Both Shaper's Terrace quest turn-ins offer the same three reward choices.
+for(const id of [279908,279910,279912]){
+ guideAcquisition[id]=[...(guideAcquisition[id]||[]),
+  {type:"Quest",label:"Mapping the Way Forward · Shaper's Terrace",evidence:"https://www.wowhead.com/forever/quest=95925",faction:"Alliance",questVerified:true},
+  {type:"Quest",label:"The Dark Crystal · Shaper's Terrace",evidence:"https://www.wowhead.com/forever/quest=95926",faction:"Horde",questVerified:true}
+ ];
+}
