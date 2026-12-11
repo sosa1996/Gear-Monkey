@@ -19,10 +19,13 @@ function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+
 let storage;
 try{storage=window.localStorage}catch{}
 const viewToggle=$("legacy-view");
-viewToggle.setAttribute("aria-pressed",String(document.documentElement.classList.contains("legacy-view")));
+function updateViewLabel(){
+ viewToggle.textContent=document.documentElement.classList.contains("legacy-view")?"Stylized view":"Legacy view";
+}
+updateViewLabel();
 viewToggle.addEventListener("click",()=>{
  const legacy=document.documentElement.classList.toggle("legacy-view");
- viewToggle.setAttribute("aria-pressed",String(legacy));
+ updateViewLabel();
  try { storage?.setItem("gm-view",legacy?"legacy":"horde"); } catch {}
 });
 const library=setLibrary(storage);
