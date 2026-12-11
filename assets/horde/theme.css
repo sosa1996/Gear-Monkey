@@ -16,8 +16,7 @@
   text-shadow: none;
   cursor: pointer;
 }
-.top #legacy-view:hover,
-.legacy-view .top #legacy-view {
+.top #legacy-view:hover {
   color: var(--gold);
   text-decoration: underline;
   text-underline-offset: 3px;
