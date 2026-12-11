@@ -282,7 +282,7 @@ export function defaults(profile=PROFILES["paladin-ret"]){
 }
 export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
- if(p.spellCaster)return autoFillHitGoal(f,p);
+ if(p.spellCaster)return hitModeCap(f,p);
  if(f.hitMode==="world")return Math.min(5,p.meleeHit);
  if(!p.dualWield)return p.meleeHit;
  // WoWSims Forever's modeled raid table: at +5 matching skill, the defense gap is 10.
@@ -619,18 +619,8 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  }
  return best||fail(blockedReason||"No compatible slot is available.");
 }
-export function autoFillHitGoal(f,p=PROFILES[f.profile]){return f.hitMode==="world"?5:p?.spellCaster?p.spellHit:8;}
+export function hitModeCap(f,p=PROFILES[f.profile]){return f.hitMode==="world"?5:p?.spellCaster?p.spellHit:8;}
 export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
- const exclusions=new Set(excludedIds);
- const best=optimizePass(items,p,f,now,fixedItems,exclusions,false);
- if(!best.bounded||best.hitTarget>=0)return best;
- // Prove reachability separately when pruning removed a possible cap path.
- // This pass only tracks hit, relevant set bonuses and uniqueness constraints.
- const exactHit=optimizePass(items,p,f,now,fixedItems,exclusions,true);
- if(exactHit.hitTarget<=best.hitTarget)return best;
- return {...exactHit,score:score(p,f,exactHit.picks).score,bounded:true};
-}
-function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  items=items.map(generalUseItem);fixedItems=fixedItems.map(generalUseItem);
  p=profileWithWeights(p,f);
  const fixed=p.slots.map((_,j)=>fixedItems[j]||null),lockedIndices=fixed.flatMap((i,j)=>i?[j]:[]);
@@ -639,9 +629,8 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  const lockedGroups=new Set(fixed.filter(Boolean).map(i=>equipmentGroup(i,p,f,now)).filter(Boolean));
  const excluded=new Set(excludedIds);
  const pool=items.filter(i=>!excluded.has(i?.id)&&eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
- const hitTargetUnits=Math.max(0,Math.round((autoFillHitGoal(f,p)-bonusHit(p,f))*100));
- const H=hitOnly?hitTargetUnits:Math.max(hitTargetUnits,Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100));
- const E=hitOnly?0:Math.round(expCap(p,f)*100),D=!hitOnly&&p.defenseWeight!==undefined?defenseGearTarget(p,f):0;
+ const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100);
+ const E=Math.round(expCap(p,f)*100),D=p.defenseWeight!==undefined?defenseGearTarget(p,f):0;
  const allSlots=[...new Set(p.slots)],groupSlots=new Map(),allItems=[...pool,...fixed.filter(Boolean)];
  const slotIndices=slot=>p.slots.flatMap((s,j)=>s===slot?[j]:[]);
  const orderedIndices=allSlots.flatMap(slotIndices);
@@ -677,8 +666,8 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
  const weaponPairs=(mainWeapons.length?mainWeapons:[null]).flatMap(weapon=>
   (offWeapons.length?offWeapons:[null]).map(offWeapon=>[weapon,offWeapon])
  );
- const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=setRules(p,f,allItems).filter(rule=>!hitOnly||rule.stats?.hit);
- const stateLimit=!hitOnly&&pool.length>80?(p.dualWield?320:p.role==="tank"||p.twoHandWeapons?640:Infinity):Infinity;
+ const guideEnabled=rankingPreferenceEnabled(allItems,p,f,now),bonuses=setRules(p,f,allItems);
+ const stateLimit=pool.length>80?(p.dualWield?320:p.role==="tank"||p.twoHandWeapons?640:Infinity):Infinity;
 
  let bounded=false;
  const isOffWeapon=type=>!!type&&type!=="Shield"&&type!=="Held In Off-hand";
@@ -693,11 +682,9 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
   const keep=new Map(),buckets=new Set();
   const add=x=>keep.set(x.k,x.st);
   for(const x of ranked.slice(0,Math.floor(stateLimit*.60)))add(x);
-  // Reserve diverse hit, expertise, defense and set progress. Preserve the highest-hit
-  // states as well, so a lock or the 5% mode doesn't discard all cap-reaching paths.
-  for(const x of [...ranked].sort((a,b)=>Math.min(hitTargetUnits,b.st.h)-Math.min(hitTargetUnits,a.st.h)||b.value-a.value).slice(0,Math.floor(stateLimit*.15)))add(x);
+  // Reserve diverse hit, expertise, defense and set progress for later slots.
   for(const x of ranked){
-   const st=x.st,bucket=[Math.floor(Math.min(hitTargetUnits,st.h)/50),Math.floor(st.e/150),Math.floor(st.d/20),st.m,st.o,st.sets.join("|")].join(",");
+   const st=x.st,bucket=[Math.floor(st.h/50),Math.floor(st.e/150),Math.floor(st.d/20),st.m,st.o,st.sets.join("|")].join(",");
    if(!buckets.has(bucket)){buckets.add(bucket);add(x);}
    if(keep.size>=stateLimit)break;
   }
@@ -719,8 +706,8 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
     if(new Set(allGroups).size!==allGroups.length)return;
     const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
     const d=Math.min(D,chosen.reduce((a,i)=>a+n(i.stats,"def"),0));
-    const m=p.dualWield&&!hitOnly?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,weapon),0):0;
-    const o=p.dualWield&&!hitOnly?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,offWeapon),0):0;
+    const m=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,weapon),0):0;
+    const o=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,offWeapon),0):0;
     const b=chosen.reduce((sum,i)=>sum+base(p,i,weapon,slot,f),0),filled=chosen.length;
     const priority=chosen.reduce((sum,i)=>sum+(p.name==="Retribution"?rankingTieRank(i,f):p.dualWield&&slot===mainSlot&&!rawStatsOnly(i,f)?i.speed||0:0),0);
     const sets=bonuses.map(set=>setState(set,chosen)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
@@ -750,14 +737,9 @@ function optimizePass(items,p,f,now,fixedItems,excludedIds,hitOnly){
    const offSkill=st.o+furyWeaponSkill(bonusStats,p.dualWield&&offWeapon);
    const skills=p.dualWield?furySkillValue(p,mainSkill,offSkill):0;
    const value=st.b+skills+procValue+base(p,{stats:bonusStats},weapon,null,f)+hitValue(p,f,totalHit,mainSkill,offSkill,isOffWeapon(offWeapon))+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
-   // Meet the selected hit target whenever feasible. If it cannot be
-   // reached, minimize the shortfall before comparing the existing ranking objective.
-   const hitTarget=Math.min(0,Math.round(totalHit*100)-hitTargetUnits);
-   const betterHit=overall&&hitTarget>overall.hitTarget;
-   const sameHit=!overall||hitTarget===overall.hitTarget;
-   if(!overall||betterHit||sameHit&&prefer({...st,b:value},{...overall,b:overall.score})){
+   if(prefer({...st,b:value},overall&&{...overall,b:overall.score})){
     const picks=p.slots.map(()=>null);orderedIndices.forEach((j,k)=>picks[j]=st.picks[k]);
-    overall={picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide,hitTarget};
+    overall={picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide};
    }
   }
  }
@@ -772,7 +754,7 @@ export function referenceDamage(p,settings,items){
  const rated=score(p,f,items);
  if(p.spellCaster){
   // Level 60 rank 10, with Elemental Alacrity and Elemental Fury.
-  const s=rated.stats,hit=1-Math.max(0,autoFillHitGoal(f,p)-bonusHit(p,f)-n(s,"hit"))/100;
+  const s=rated.stats,hit=1-Math.max(0,hitModeCap(f,p)-bonusHit(p,f)-n(s,"hit"))/100;
   const damage=361.5+.714*(n(s,"sp")+n(s,"naturePower"))+n(s,"boltDamage");
   const crit=(n(s,"crit")+n(s,"spellCrit")+n(s,"boltCrit")+n(s,"int")*.0169)/100;
   return damage*hit*(1+crit)*(1+n(s,"haste")/100)/2;
@@ -781,7 +763,7 @@ export function referenceDamage(p,settings,items){
   const weapon=items[p.slots.indexOf("Ranged")];if(!weapon||weapon.weapon==="Thrown")return 0;
   const s=rated.stats,t=f.hunterTalents||{};
   const crit=n(s,"crit")+(p.races[f.race].baseAgility+n(s,"agi"))*(1+.03*n(t,"lightningReflexes"))/53+n(t,"lethalAttacks");
-  const hit=1-Math.max(0,autoFillHitGoal(f)-bonusHit(p,f)-n(s,"hit"))/100;
+  const hit=1-Math.max(0,hitModeCap(f)-bonusHit(p,f)-n(s,"hit"))/100;
   const multiplier=(1+.01*n(t,"rangedWeaponSpecialization"))*(t.loneWolf?1.15:1+.01*n(t,"focusedFire"));
   return (n(weapon.stats,"dps")+hunterRangedAP(p,f,s)/14)*hit*(1+crit/100*(1+.06*n(t,"mortalShots")))*(1+n(s,"haste")/100)*multiplier;
  }
@@ -789,7 +771,7 @@ export function referenceDamage(p,settings,items){
   const weapon=items[p.slots.indexOf(p.slots.includes("Two-Hand")?"Two-Hand":"Main Hand")];
   if(!weapon)return 0;
   const s=rated.stats,ap=n(s,"ap")+2*n(s,"str")+(p.apPerInt||0)*n(s,"int");
-  const miss=Math.max(0,autoFillHitGoal(f)-bonusHit(p,f)-n(s,"hit"));
+  const miss=Math.max(0,hitModeCap(f)-bonusHit(p,f)-n(s,"hit"));
   const dodge=Math.max(0,p.expertiseBehind-n(s,"exp")),parry=f.front?Math.max(0,p.expertiseFront-n(s,"exp")):0;
   return (n(weapon.stats,"dps")+ap/14)*(1+(weapon.slot==="Two-Hand"?p.talent.damagePerPoint||0:0)*f.talent)
    *(1+n(s,"haste")/100)*(1+(n(s,"crit")+n(s,"agi")*.05-miss-dodge-parry)/100);

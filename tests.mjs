@@ -2,7 +2,7 @@ import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatT
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,buildLink,readSharedBuild} from "./sets.mjs";
-import {autoFillHitGoal,referenceDamage} from "./engine.mjs";
+import {hitModeCap,referenceDamage} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
@@ -144,7 +144,7 @@ test("Hunter and Shaman trinket lists and Auto-fill follow guide tiers by defaul
   assert.deepEqual(pickedIds(optimize(pool,p,f,future)),[first,second].sort((a,b)=>a-b),profile);
   assert.deepEqual(pickedIds(optimize(pool,p,settings,future)),raw.map(i=>i.id),profile);
   const hit={...raw[0],stats:{hit:17}};
-  assert.ok(pickedIds(optimize([guide,other,hit],p,f,future)).includes(hit.id),profile+" hit target");
+  assert.deepEqual(pickedIds(optimize([guide,other,hit],p,f,future)),[first,second].sort((a,b)=>a-b),profile+" guide priority");
   assert.ok(!pickedIds(optimize(pool,p,f,future,[],[first])).includes(first),profile+" blacklist");
  }
  const p=PROFILES["shaman-ele"],f=defaults(p),crafted=byId.get(249469);
@@ -167,9 +167,8 @@ test("Shaman equipment, spell damage and hit talents follow the selected special
   assert.ok(pool.some(i=>i.id===22395&&i.stats.shockDamage===2));
   for(const mode of ["raid","world"]){
    const opts={...f,hitMode:mode},target=mode==="world"?5:p.spellCaster?17:8;
-   assert.equal(autoFillHitGoal(opts),target);
+   assert.equal(hitModeCap(opts),target);
    const r=optimize(pool,p,opts,future),s=score(p,opts,r.picks);
-   assert.equal(r.hitTarget,0);assert.ok((s.stats.hit||0)+bonusHit(p,opts)>=target-1e-8);
    assert.ok(r.picks.at(-1));assert.ok(r.picks.at(-3));assert.ok(r.picks.at(-3).slot!=="Two-Hand"||!r.picks.at(-2));
    assert.ok(Math.abs(r.score-s.score)<1e-6);assert.ok(Number.isFinite(referenceDamage(p,opts,r.picks)));
   }
@@ -197,7 +196,7 @@ test("Hunter PvE presets, tier gates and the 51-point budget",()=>{
  assert.ok(!validHunterRanks({unknownTalent:1}));
  assert.ok(!validHunterRanks({deadlyAspects:5.5}));
 });
-test("Hunter ranged scoring, hand occupancy, saved talents and both hit targets",()=>{
+test("Hunter ranged scoring, hand occupancy, saved talents and both combat modes",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const key of ["bm","mm"]){
   const p=PROFILES["hunter-"+key],f=defaults(p);
@@ -219,7 +218,7 @@ test("Hunter ranged scoring, hand occupancy, saved talents and both hit targets"
    const opts={...f,hitMode};const fixed=p.slots.map(()=>null);fixed[main]=staff;
    const result=optimize(rows,p,opts,future,fixed);
    assert.equal(result.picks[main].id,staff.id);assert.equal(result.picks[off],null);
-   assert.ok(result.picks[ranged]);assert.ok(score(p,opts,result.picks).stats.hit>=autoFillHitGoal(opts));
+   assert.ok(result.picks[ranged]);
    assert.ok(Number.isFinite(referenceDamage(p,opts,result.picks)));
    const modified=result.picks.slice();modified[main]={...staff,stats:{...staff.stats,dps:99999}};
    assert.equal(score(p,opts,modified).score,score(p,opts,result.picks).score);
@@ -250,17 +249,20 @@ test("a specialization retains multiple independent sets and shared snapshots ro
  assert.deepEqual(reload.get(first).picks,[12640]);
  assert.equal(readSharedBuild("#%"),null);
 });
-test("Auto-fill prioritizes the selected hit target with and without locks and exclusions",()=>{
+test("Auto-fill scores hit without requiring the cap, and respects locks and exclusions",()=>{
  const settings={...f,talent:0,extraHit:0,race:"Human"};
  const helm=(id,stats)=>({...item(12640),id,stats,priorityRank:0});
  const eight=helm(990201,{hit:8}),five=helm(990202,{hit:5,ap:1000}),zero=helm(990203,{ap:5000});
  const pool=[eight,five,zero],head=p.slots.indexOf("Head");
- assert.equal(autoFillHitGoal(settings),8);
- assert.equal(optimize(pool,p,settings,future).picks[head].id,eight.id);
- assert.equal(optimize(pool,p,{...settings,hitMode:"world"},future).picks[head].id,five.id);
- assert.equal(optimize(pool,p,settings,future,[],[eight.id]).picks[head].id,five.id);
- const fixed=p.slots.map((_,j)=>j===head?zero:null);
- assert.equal(optimize(pool,p,settings,future,fixed).picks[head].id,zero.id);
+ for(const hitMode of ["raid","world"]){
+  const opts={...settings,hitMode};
+  assert.equal(optimize(pool,p,opts,future).picks[head].id,zero.id);
+  assert.equal(optimize(pool,p,opts,future,[],[zero.id]).picks[head].id,five.id);
+  const fixed=p.slots.map((_,j)=>j===head?eight:null);
+  assert.equal(optimize(pool,p,opts,future,fixed).picks[head].id,eight.id);
+ }
+ const lowerScore=helm(990204,{ap:50});
+ assert.equal(optimize([eight,lowerScore],p,settings,future).picks[head].id,eight.id);
 });
 test("AP hover uses the damage model regardless of custom ranking or stamina",()=>{
  const gear=(profile,stats)=>profile.slots.map(slot=>slot==="Head"?{...item(12640),stats}:null);
@@ -626,19 +628,19 @@ test("gear row delegation filters and deselects even after rows are replaced",()
  click(head);assert.equal(slot,"");assert.equal(activeIndex,null);assert.equal(toggles,5);
 });
 
-test("locked gear stays in its exact slot and counts toward reaching the melee cap",()=>{
+test("locked gear stays in its exact slot and counts toward capped hit scoring",()=>{
  const head=SEED.find(i=>i.slot==="Head"&&eligibility(i,p,f,future)),chest=SEED.find(i=>i.slot==="Chest"&&eligibility(i,p,f,future));
  const fixed=p.slots.map(()=>null),j=p.slots.indexOf("Head");
  const locked={...head,id:995001,name:"Locked helm",stats:{hit:2},priorityRank:0};
  const better={...head,id:995002,name:"Other helm",stats:{hit:5,ap:1000},priorityRank:0};
- const hitChest={...chest,id:995003,name:"Hit chest",stats:{hit:3},priorityRank:0},apChest={...chest,id:995004,name:"AP chest",stats:{ap:1000},priorityRank:0};
+ const hitChest={...chest,id:995003,name:"Hit chest",stats:{hit:5},priorityRank:0},apChest={...chest,id:995004,name:"AP chest",stats:{ap:250},priorityRank:0};
+ const chestIndex=p.slots.indexOf("Chest");
+ assert.equal(optimize([hitChest,apChest],p,f,future).picks[chestIndex],hitChest);
  fixed[j]=locked;
  const result=optimize([better,hitChest,apChest],p,f,future,fixed);
- assert.equal(result.picks[j],locked);assert.equal(result.picks[p.slots.indexOf("Chest")],hitChest);
- assert.equal(score(p,f,result.picks).stats.hit,5);
+ assert.equal(result.picks[j],locked);assert.equal(result.picks[chestIndex],apChest);
+ assert.equal(score(p,f,result.picks).stats.hit,2);
  assert.ok(Math.abs(result.score-score(p,f,result.picks).score)<1e-7);
- const unreachable=optimize([apChest],p,f,future,fixed);
- assert.equal(unreachable.picks[j],locked);assert.equal(score(p,f,unreachable.picks).stats.hit,2);
 });
 test("locked second ring, unique restrictions and manual replacement remain protected",()=>{
  const template=SEED.find(i=>i.slot==="Finger"&&eligibility(i,p,f,future)),first=p.slots.indexOf("Finger"),second=p.slots.lastIndexOf("Finger");
@@ -817,7 +819,7 @@ test("tank defense breakpoint, custom preset weights and fixed slots agree with 
  assert.equal(actual.score,120*4+5+5*21+6.5*15+2*7.5);
 });
 
-test("large tank candidate pools use bounded search while preserving locks and hit target",()=>{
+test("large tank candidate pools use bounded search while preserving locks and scoring hit",()=>{
  const prot=PROFILES["paladin-prot"],settings={...defaults(prot),hitMode:"world"};
  const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,settings,future));
  const chest=SEED.find(i=>i.slot==="Chest"&&eligibility(i,prot,settings,future));
@@ -838,7 +840,6 @@ test("Arms and Protection use their own weapons, talents and physical stat model
  for(const id of ["warrior-arms","warrior-prot"]){
   const p=PROFILES[id],f=defaults(p),result=optimize(rows,p,f,future);
   const pick=slot=>result.picks[p.slots.indexOf(slot)];
-  assert.ok((score(p,f,result.picks).stats.hit||0)+bonusHit(p,f)>=8);
   assert.ok(Number.isFinite(referenceDamage(p,f,result.picks)));
   assert.ok(pick("Ranged"));
   if(p.role==="tank"){

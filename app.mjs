@@ -2,7 +2,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {setLibrary,readSharedBuild,buildLink} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,autoFillHitGoal,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",naturePower:"Nature spell damage",firePower:"Fire spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -261,7 +261,6 @@ function configure(){
  renderHunterTalents();
  $("talent").max=p.talent.max;
  $("extraHit").max=p.spellCaster?p.spellHit:8;
- $("raid-hit-goal").textContent=autoFillHitGoal({...settings,hitMode:"raid"})+"%";
  $("maelstrom-control").hidden=!p.maelstromSpellHit;
  if(p.maelstromSpellHit)$("maelstrom").value=settings.maelstromRank;
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
@@ -393,12 +392,12 @@ function renderAutoFillExclusions(){
 function render(){
  hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
- const target=autoFillHitGoal(settings),need=Math.max(0,target-bonusHit(p,settings));
+ const cap=hitModeCap(settings);
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
  const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off hand hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
  if(p.maelstromSpellHit)$("maelstrom-value").textContent=settings.maelstromRank+"/5 · "+p.maelstromSpellHit[settings.maelstromRank]+"% spell hit";
  $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+talentEffect;
- $("gearHitNeed").textContent=fmt(need)+"% from gear";
+ $("gearHitNeed").textContent=fmt(Math.max(0,cap-otherHit))+"% gear to cap";
  $("rankVal").textContent="Rank "+settings.rank+" · "+displayText((p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank]);
  $("repVal").textContent=REPS[settings.rep];raidControls();
  const metric=(label,value,sub,bar)=>node("div",{class:"metric"},[node("small",{text:label}),node("strong",{text:value}),node("small",{text:sub}),...(bar===undefined?[]:[node("div",{class:"meter"},[node("i",{style:"width:"+Math.min(100,bar)+"%"})])])]);
@@ -427,7 +426,7 @@ function render(){
   }
   tankMetrics.push(metric("Defense",fmt(defenseTotal(p,settings,s.stats)),p.defenseCap+" target · "+fmt(s.stats.def||0)+" gear"),avoidance);
  }
- const hitMetric=metric(p.spellCaster?"Spell hit":"Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(Math.max(0,need-hit))+"% short of "+fmt(target)+"%",Math.min(100,totalHit/target*100));
+ const hitMetric=metric(p.spellCaster?"Spell hit":"Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(cap)+"% base cap",Math.min(100,totalHit/cap*100));
  if(fury){
   const autoHit=(current,target)=>fmt(current)+"% / "+fmt(target)+"%";
   const lines=[
@@ -598,11 +597,7 @@ $("autofill").addEventListener("click",()=>{
  try{
   const p=profile(),result=optimize(catalog,p,settings,Date.now(),fixedItems(),autoFillExclusions.keys());
   pendingIds=null;picks=result.picks;
-  const stats=score(p,settings,picks).stats;
-  const target=autoFillHitGoal(settings);
-  const short=Math.max(0,target-bonusHit(p,settings)-(stats.hit||0));
-  lockNotice=short>1e-8?"Best reachable hit is "+fmt(short)+"% short of the "+target+"% target with these filters, locks and blacklist.":target+"% hit target reached.";
-  if(result.bounded)lockNotice+=(lockNotice?" ":"")+"Gear set optimized with a bounded search.";
+  lockNotice=result.bounded?"Gear set optimized with a bounded search.":"";
   slot="";activeIndex=null;$("slot").value="";render();
  }catch(err){lockNotice=err.message;render();}
 });
