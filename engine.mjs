@@ -1,5 +1,5 @@
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {generalUseItem} from "./catalog.mjs";
+import {generalUseItem,isAQ40Signet,raidGatedItem} from "./catalog.mjs";
 import {trinketGuides} from "./guide-data.mjs";
 import {hunterPreset} from "./hunter-talents.mjs";
 // Gear Monkey: spec-independent eligibility and set optimization.
@@ -319,6 +319,7 @@ function excludedAcquisitionItem(item,f){
   return !!(f.avoidT05&&questReward(item)||f.avoidT05Bosses&&item.tier05Required||f.avoidBoeWorldEpics&&world);
 }
 export function eligibility(item,p,f,now=Date.now()){
+  if(isAQ40Signet(item))item=raidGatedItem(item);
   if(!item||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!gearSlot(item,p)||!allowsWeaponMode(item,p,f))return false;
   if(!Array.isArray(item.classes)||!item.classes.includes(p.className))return false;
   if(item.faction!=="Both"&&item.faction!==p.races[f.race].faction)return false;
