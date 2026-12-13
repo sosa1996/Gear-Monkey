@@ -8,7 +8,7 @@ import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40} from "./catalog.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
@@ -1224,4 +1224,22 @@ test("Rogue proc DPS uses landed hits, the selected hand and general-target dama
  const main=profile.slots.indexOf("Main Hand");
  assert.equal(optimize(pool,profile,cfg,future).picks[main]?.id,dagger.id);
  assert.equal(optimize(pool,profile,{...cfg,weaponRawStats:true},future).picks[main]?.id,plain.id);
+});
+
+test("Drakeclaw Band suffixes are independent scored and equippable rolls",()=>{
+ const base={...item(12640),id:10795,name:"Drakeclaw Band",slot:"Finger",armor:null,stats:{def:4},uniqueGroup:null,tooltip:"Drakeclaw Band\nFinger\n<Random enchantment>\nEquip: Increased Defense +4."};
+ const variants=expandRandomAffixes(base);
+ assert.equal(variants.length,16);
+ assert.equal(new Set(variants.map(i=>i.id)).size,16);
+ assert.ok(variants.every(i=>i.baseItemId===10795&&i.id!==10795&&i.stats.def>=4&&eligibility(i,p,f,future)));
+ const roll=suffix=>variants.find(i=>i.randomAffix===suffix);
+ assert.deepEqual(roll("of the Monkey").stats,{def:4,agi:10,sta:10});
+ assert.deepEqual(roll("of the Defender").stats,{def:7,sta:9,sp:5});
+ assert.deepEqual(roll("of the Champion").stats,{def:7,str:5,sta:9});
+ assert.deepEqual(roll("of Holy Wrath").stats,{def:4,holyPower:21});
+ assert.equal(roll("of Power").stats.ap,29);
+ assert.ok(score(p,f,[roll("of Power")]).score>score(p,f,[base]).score);
+ assert.match(roll("of the Monkey").tooltip,/\+10 Agility\n\+10 Stamina/);
+ assert.deepEqual(expandRandomAffixes(roll("of Power")),[roll("of Power")]);
+ assert.deepEqual(expandRandomAffixes({...base,approved:false}),[{...base,approved:false}]);
 });
