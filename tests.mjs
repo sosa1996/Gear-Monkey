@@ -1243,3 +1243,40 @@ test("Drakeclaw Band suffixes are independent scored and equippable rolls",()=>{
  assert.deepEqual(expandRandomAffixes(roll("of Power")),[roll("of Power")]);
  assert.deepEqual(expandRandomAffixes({...base,approved:false}),[{...base,approved:false}]);
 });
+
+test("DEF CAP mode prioritizes 440 Defense for all tank specs while retaining normal scores and locks",()=>{
+ for(const tank of Object.values(PROFILES).filter(p=>p.role==="tank")){
+  const normal={...defaults(tank),bonusDefense:20},mode={...normal,defenseCapMode:true};
+  assert.equal(normal.defenseCapMode,false,tank.name);
+  assert.equal(resetGearFilters(mode).defenseCapMode,true,tank.name);
+  const make=(id,slot,stats)=>({...item(12640),id,name:"Test "+id,slot,armor:null,uniqueGroup:null,stats});
+  const highThreat=make(998501,"Head",{ap:9000,sp:9000}),defHead=make(998502,"Head",{def:70}),overHead=make(998503,"Head",{def:80}),cappedThreat=make(998504,"Head",{def:70,ap:300,sp:300}),defChest=make(998505,"Chest",{def:50});
+  const h=tank.slots.indexOf("Head"),c=tank.slots.indexOf("Chest");
+  const fixed=tank.slots.map(()=>null);fixed[c]=defChest;
+  const usual=optimize([highThreat,defHead,overHead,cappedThreat],tank,normal,future,fixed);
+  assert.equal(usual.picks[h].id,highThreat.id);
+  const result=optimize([highThreat,defHead,overHead,cappedThreat],tank,mode,future,fixed);
+  assert.equal(result.picks[h].id,cappedThreat.id);
+  assert.equal(result.picks[c].id,defChest.id);
+  assert.equal(defenseTotal(tank,mode,score(tank,mode,result.picks).stats),440);
+  const short=optimize([highThreat,{...defHead,stats:{def:40}}],tank,mode,future,fixed);
+  assert.equal(short.picks[h].id,defHead.id);
+  assert.equal(defenseTotal(tank,mode,score(tank,mode,short.picks).stats),410);
+  const a={i:highThreat,...planEquip(highThreat,tank,mode,fixed,h,future)},b={i:defHead,...planEquip(defHead,tank,mode,fixed,h,future)};
+  assert.ok(compareCandidates(a,b,tank,mode,false,"Head","score")>0);
+ }
+ assert.equal(defaults(PROFILES["paladin-ret"]).defenseCapMode,undefined);
+});
+test("Holy spell damage has the same Paladin score and custom weight as general spell power",()=>{
+ const holy={...item(12640),stats:{holyPower:21},tooltip:"Equip: Increases damage done by Holy spells and effects by up to 21."};
+ const sp={...holy,stats:{sp:21},tooltip:"Equip: +21 Spell Power."};
+ const fromTooltip={...holy,stats:{}};
+ for(const p of Object.values(PROFILES).filter(p=>p.className==="Paladin")){
+  for(const f of [defaults(p),{...defaults(p),customWeights:{sp:7}}, {...defaults(p),customWeights:{sp:0}}]){
+   const expected=score(p,f,[sp]).score;
+   assert.equal(score(p,f,[holy]).score,expected);
+   assert.equal(score(p,f,[fromTooltip]).score,expected);
+   assert.equal(referenceDamage(p,f,[holy]),referenceDamage(p,f,[sp]));
+  }
+ }
+});
