@@ -18,7 +18,7 @@ export const PROFILES = {
     slots:["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Main Hand","Off Hand","Relic"],
     preferTwoHand:true,twoHandWeapons:["Axe","Mace","Sword","Polearm"],weapons:[], talent:{name:"Precision",max:3,hitPerPoint:1},
     meleeHit:8,spellHit:17,expertiseBehind:6.5,expertiseFront:14,
-    weights:{str:2.4,agi:1.9,int:1.5,ap:1,sp:1.9,crit:37.6,haste:36.9,dps:14,pen:.5},
+    weights:{str:2.4,agi:1.9,int:1.5,ap:1,sp:1.9,holyPower:1.9,crit:37.6,haste:36.9,dps:14,pen:.5},
     hitWeight:71.4,expertiseWeight:52.9,
     // Additional spell hit has residual value, but the guide provides no reliable separate weight.
     overcapHitWeight:14.28,weaponSkillWeight:32,
@@ -31,7 +31,7 @@ export const PROFILES = {
 // Protection threat ratios are from the Forever stat-priority guide; the
 // survival/utility coefficients are editable modeling estimates, not published ratios.
 export const TANK_PRESETS=["defensive","balanced","offensive"];
-const protThreat={sp:1,hit:21,overcapHit:9,exp:15,overcapExp:7.5,crit:12,haste:7,pen:0};
+const protThreat={sp:1,holyPower:1,hit:21,overcapHit:9,exp:15,overcapExp:7.5,crit:12,haste:7,pen:0};
 const protPresets={
  defensive:{...protThreat,sta:4,def:3.2,overcapDefense:2.56,agi:1.1,block:16,parry:14,dodge:12,blockValue:.6,str:.6,int:.15,ap:.12,dps:2,mp5:.25,weaponSkill:3,spirit:0},
  balanced:{...protThreat,sta:2,def:1.5,overcapDefense:1.2,agi:.5,block:8,parry:7,dodge:6,blockValue:.3,str:.4,int:.1,ap:.15,dps:3,mp5:.2,weaponSkill:4,spirit:0},
