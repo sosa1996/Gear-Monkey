@@ -2,7 +2,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {setLibrary,readSharedBuild,buildLink} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",naturePower:"Nature spell damage",firePower:"Fire spell damage",holyPower:"Holy spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -38,6 +38,7 @@ function restore(saved){
  }
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
+ if(supportsDefenseCapMode(p))settings.defenseCapMode=s.defenseCapMode===true;
  if(p.maelstromSpellHit)settings.maelstromRank=Math.round(clamp(s.maelstromRank??d.maelstromRank,0,5));
  if(p.hunterSpec)settings.hunterTalents=validHunterRanks(s.hunterTalents)?{...s.hunterTalents}:hunterPreset(p.hunterSpec);
  // Older Ret and Arms sets stored their relic or ranged item immediately after the two-hander.
@@ -225,6 +226,8 @@ $("hunter-preset").addEventListener("click",()=>{settings.hunterTalents=hunterPr
 $("hunter-clear").addEventListener("click",()=>{settings.hunterTalents={};renderHunterTalents();changed();});
 function configureHands(){
  const p=profile(),twoHand=settings.twoHandMode===true;
+ $("def-cap-wrap").hidden=!supportsDefenseCapMode(p);
+ $("def-cap-mode").setAttribute("aria-pressed",String(settings.defenseCapMode===true));
  $("two-hand-wrap").hidden=!supportsTwoHandMode(p);
  $("two-hand-mode").setAttribute("aria-pressed",String(twoHand));
  const slots=p.slots.flatMap((name,j)=>{
@@ -234,6 +237,12 @@ function configureHands(){
  });
  options($("slot"),[["","All slots"],...slots]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
 }
+$("def-cap-mode").addEventListener("click",()=>{
+ if(!supportsDefenseCapMode(profile()))return;
+ settings.defenseCapMode=!settings.defenseCapMode;
+ $("def-cap-mode").setAttribute("aria-pressed",String(settings.defenseCapMode));
+ lockNotice="";changed();
+});
 $("two-hand-mode").addEventListener("click",()=>{
  const p=profile();
  if(!supportsTwoHandMode(p))return;
@@ -424,7 +433,8 @@ function render(){
    checkbox.checked=settings.excludeBlockFromAvoidance;
    avoidance.append(node("label",{class:"avoidance-block-toggle"},[checkbox,document.createTextNode("Exclude block")]));
   }
-  tankMetrics.push(metric("Defense",fmt(defenseTotal(p,settings,s.stats)),p.defenseCap+" target · "+fmt(s.stats.def||0)+" gear"),avoidance);
+  const totalDefense=defenseTotal(p,settings,s.stats),target=p.defenseCap??440;
+   tankMetrics.push(metric("Defense",fmt(totalDefense),(settings.defenseCapMode?(totalDefense>=target?"Cap reached":"Cap: "+fmt(target-totalDefense)+" short"):target+" target")+" · "+fmt(s.stats.def||0)+" gear",settings.defenseCapMode?100*totalDefense/target:undefined),avoidance);
  }
  const hitMetric=metric(p.spellCaster?"Spell hit":"Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(cap)+"% base cap",Math.min(100,totalHit/cap*100));
  if(fury){
@@ -597,7 +607,8 @@ $("autofill").addEventListener("click",()=>{
  try{
   const p=profile(),result=optimize(catalog,p,settings,Date.now(),fixedItems(),autoFillExclusions.keys());
   pendingIds=null;picks=result.picks;
-  lockNotice=result.bounded?"Gear set optimized with a bounded search.":"";
+  const missing=settings.defenseCapMode&&supportsDefenseCapMode(p)?Math.max(0,(p.defenseCap??440)-defenseTotal(p,settings,score(p,settings,picks).stats)):0;
+  lockNotice=[missing>0?"Defense cap not reached: "+fmt(missing)+" Defense short with current filters and locks.":"",result.bounded?"Gear set optimized with a bounded search.":""].filter(Boolean).join(" ");
   slot="";activeIndex=null;$("slot").value="";render();
  }catch(err){lockNotice=err.message;render();}
 });
