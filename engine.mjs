@@ -18,7 +18,7 @@ export const PROFILES = {
     slots:["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Main Hand","Off Hand","Relic"],
     preferTwoHand:true,twoHandWeapons:["Axe","Mace","Sword","Polearm"],weapons:[], talent:{name:"Precision",max:3,hitPerPoint:1},
     meleeHit:8,spellHit:17,expertiseBehind:6.5,expertiseFront:14,
-    weights:{str:2.4,agi:1.9,int:1.5,ap:1,sp:1.9,holyPower:1.9,crit:37.6,haste:36.9,dps:14,pen:.5},
+    weights:{str:2.4,agi:1.9,int:1.5,ap:1,sp:1.9,crit:37.6,haste:36.9,dps:14,pen:.5},
     hitWeight:71.4,expertiseWeight:52.9,
     // Additional spell hit has residual value, but the guide provides no reliable separate weight.
     overcapHitWeight:14.28,weaponSkillWeight:32,
@@ -31,7 +31,7 @@ export const PROFILES = {
 // Protection threat ratios are from the Forever stat-priority guide; the
 // survival/utility coefficients are editable modeling estimates, not published ratios.
 export const TANK_PRESETS=["defensive","balanced","offensive"];
-const protThreat={sp:1,holyPower:1,hit:21,overcapHit:9,exp:15,overcapExp:7.5,crit:12,haste:7,pen:0};
+const protThreat={sp:1,hit:21,overcapHit:9,exp:15,overcapExp:7.5,crit:12,haste:7,pen:0};
 const protPresets={
  defensive:{...protThreat,sta:4,def:3.2,overcapDefense:2.56,agi:1.1,block:16,parry:14,dodge:12,blockValue:.6,str:.6,int:.15,ap:.12,dps:2,mp5:.25,weaponSkill:3,spirit:0},
  balanced:{...protThreat,sta:2,def:1.5,overcapDefense:1.2,agi:.5,block:8,parry:7,dodge:6,blockValue:.3,str:.4,int:.1,ap:.15,dps:3,mp5:.2,weaponSkill:4,spirit:0},
@@ -271,16 +271,18 @@ function rareDungeonEpic(item,route,routes){
  // With multiple possible drop sources, an unattributed rate cannot identify a route.
  return new Set(dungeons.map(r=>r.label)).size===1&&!routes.some(r=>r.type==="Drop"||r.type==="Raid");
 }
+export function supportsDefenseCapMode(p){return p.role==="tank";}
+export function defenseCapMode(p,f){return supportsDefenseCapMode(p)&&f?.defenseCapMode===true;}
 export function supportsTwoHandMode(p){return !!(p.preferTwoHand||p.twoHandOption);}
 export function allowsWeaponMode(i,p,f){
  return !supportsTwoHandMode(p)||!f.twoHandMode||!["Off Hand","One-Hand","Main Hand"].includes(i.slot);
 }
 export function defaults(profile=PROFILES["paladin-ret"]){
-  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,
+  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
-export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
  if(p.spellCaster)return hitModeCap(f,p);
  if(f.hitMode==="world")return Math.min(5,p.meleeHit);
@@ -290,8 +292,8 @@ export function meleeHitTarget(p,f,mainSkill=0){
  return Math.max(0,5+gap*(gap>10?.2:.1));
 }
 export function hitCap(p,f,mainSkill=0){return Math.max(0,meleeHitTarget(p,f,mainSkill)-bonusHit(p,f));}
-export function defenseGearTarget(p,f){return Math.max(0,(p.defenseCap||0)-(p.baseDefense||0)-(f.bonusDefense||0));}
-export function defenseTotal(p,f,stats){return (p.baseDefense||0)+(f.bonusDefense||0)+n(stats,"def");}
+export function defenseGearTarget(p,f){return Math.max(0,(p.defenseCap??(supportsDefenseCapMode(p)?440:0))-(p.baseDefense??(supportsDefenseCapMode(p)?300:0))-(f.bonusDefense||0));}
+export function defenseTotal(p,f,stats){return (p.baseDefense??(supportsDefenseCapMode(p)?300:0))+(f.bonusDefense||0)+n(stats,"def");}
 export function expCap(p,f){return f.front?p.expertiseFront:p.expertiseBehind}
 // Separate acquisition filters. Old cache/seed records may only have item-level flags.
 const t05QuestName=/Falrin.s Vendetta|An Earnest Proposition|Just Compensation|Anthion.s Parting Words|Saving the Best for Last|Tier 0\.5 completion/i;
@@ -429,6 +431,12 @@ export function compareCandidates(a,b,p,f,enabled,slot,sort="score"){
  const priorityOrder=p.name==="Retribution"?rankingTieRank(b.i,f)-rankingTieRank(a.i,f):0;
  if(sort==="name")return byName();
  if(sort==="score"){
+  if(defenseCapMode(p,f)){
+   const valid=Number.isFinite(b.value)-Number.isFinite(a.value);
+   if(valid)return valid;
+   const capOrder=(b.defenseDelta||0)-(a.defenseDelta||0);
+   if(capOrder)return capOrder;
+  }
   if(p.dualWield){
    const mainHand=slot==="Main Hand"||!slot&&p.slots[a.index]==="Main Hand"&&p.slots[b.index]==="Main Hand";
    return delta||(mainHand&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(b.i.speed||0)-(a.i.speed||0):0)||byName();
@@ -514,7 +522,7 @@ export function base(p,i,weapon=null,slot=null,f){
  const armsWeapon=i.slot==="Two-Hand"&&p.talent?.damagePerPoint;
  const speedAdjustment=armsWeapon&&i.speed&&!rawStatsOnly(i,f)?(i.speed-3.3)/6:0;
  const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
- return Object.entries(p.weights).reduce((sum,[k,w])=>sum+n(i.stats,k)*(k==="dps"?dpsWeight:w),0)
+ return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(n(i.stats,k)+(k==="sp"&&p.className==="Paladin"?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
   +n(i.stats,"def")*(p.defenseAfterWeight||0)
   +hunterBonus+twoHandBonus+furyWeaponAdjustment(p,i,slot,f)
@@ -592,7 +600,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  if(!explicit&&group&&copies)return {...fail("Already equipped.","equipped"),value:0};
  if(explicit&&current[activeIndex]?.id===item.id||!explicit&&indices.every(j=>current[j]?.id===item.id))return {...fail("Already equipped in this slot.","equipped"),value:0};
  let best=null,blockedReason="";
- const before=score(p,f,current).score;
+ const before=score(p,f,current),prioritizeDefense=defenseCapMode(p,f),targetDefense=defenseGearTarget(p,f);
  for(const j of explicit?[activeIndex]:indices){
   if(current[j]?.id===item.id)continue;
   if(locks.has(j)){blockedReason="This slot is locked. Unlock it to replace its item.";continue;}
@@ -616,10 +624,11 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
   next[j]=item;
   const valid=normalizeEquipped(next,p,f,now,lockedIndices,true);
   if(valid.some((i,k)=>i!==next[k])){blockedReason="The resulting set would violate an equipment restriction.";continue;}
-  const value=score(p,f,next).score-before;
+  const after=score(p,f,next),value=after.score-before.score;
+  const defenseDelta=prioritizeDefense?Math.min(targetDefense,n(after.stats,"def"))-Math.min(targetDefense,n(before.stats,"def")):0;
   const status=other!==undefined?(current[other].id===item.id?"move":"replace"):copies&&!group?"duplicate":"equip";
   const reason=other!==undefined?(status==="move"?"Move "+item.name+" to the selected slot.":"Replace conflicting "+current[other].name+".")+(old?" Swap the current slot item to the other slot.":""):(status==="duplicate"?"Equip another copy of this non-unique item.":"Equip in "+item.slot+".");
-  if(!best||value>best.value)best={value,index:j,picks:next,status,reason};
+  if(!best||defenseDelta>best.defenseDelta||defenseDelta===best.defenseDelta&&value>best.value)best={value,defenseDelta,index:j,picks:next,status,reason};
  }
  return best||fail(blockedReason||"No compatible slot is available.");
 }
@@ -634,7 +643,8 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  const excluded=new Set(excludedIds);
  const pool=items.filter(i=>!excluded.has(i?.id)&&eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
  const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100);
- const E=Math.round(expCap(p,f)*100),D=p.defenseWeight!==undefined?defenseGearTarget(p,f):0;
+ const prioritizeDefense=defenseCapMode(p,f);
+ const E=Math.round(expCap(p,f)*100),D=p.defenseWeight!==undefined||prioritizeDefense?defenseGearTarget(p,f):0;
  const allSlots=[...new Set(p.slots)],groupSlots=new Map(),allItems=[...pool,...fixed.filter(Boolean)];
  const slotIndices=slot=>p.slots.flatMap((s,j)=>s===slot?[j]:[]);
  const orderedIndices=allSlots.flatMap(slotIndices);
@@ -682,7 +692,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  function trimStates(next,hasOffhand){
   if(next.size<=stateLimit)return next;
   bounded=true;
-  const ranked=[...next].map(([k,st])=>({k,st,value:partialValue(st,hasOffhand)})).sort((a,b)=>(p.trinketGuide?b.st.guide-a.st.guide:0)||b.value-a.value||b.st.filled-a.st.filled);
+  const ranked=[...next].map(([k,st])=>({k,st,value:partialValue(st,hasOffhand)})).sort((a,b)=>(prioritizeDefense?b.st.d-a.st.d:0)||(p.trinketGuide?b.st.guide-a.st.guide:0)||b.value-a.value||b.st.filled-a.st.filled);
   const keep=new Map(),buckets=new Set();
   const add=x=>keep.set(x.k,x.st);
   for(const x of ranked.slice(0,Math.floor(stateLimit*.60)))add(x);
@@ -742,9 +752,11 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
    const offSkill=st.o+furyWeaponSkill(bonusStats,p.dualWield&&offWeapon);
    const skills=p.dualWield?furySkillValue(p,mainSkill,offSkill):0;
    const value=st.b+skills+procValue+base(p,{stats:bonusStats},weapon,null,f)+hitValue(p,f,totalHit,mainSkill,offSkill,hasOffhand)+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
-   if(prefer({...st,b:value},overall&&{...overall,b:overall.score})){
+   const cappedDefense=Math.min(D,st.d+n(bonusStats,"def"));
+   const defenseOrder=prioritizeDefense&&overall?cappedDefense-overall.cappedDefense:0;
+   if(defenseOrder>0||defenseOrder===0&&prefer({...st,b:value},overall&&{...overall,b:overall.score})){
     const picks=p.slots.map(()=>null);orderedIndices.forEach((j,k)=>picks[j]=st.picks[k]);
-    overall={picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide};
+    overall={picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide,cappedDefense};
    }
   }
  }
@@ -785,7 +797,7 @@ export function referenceDamage(p,settings,items){
  if(p.role==="tank"){
   const s=rated.stats;
   const weapon=items[p.slots.indexOf("Main Hand")];
-  return n(s,"ap")*.10049+n(s,"sp")*.26719+n(s,"str")*.22016+n(s,"agi")*.13749+n(s,"int")*.01099
+  return n(s,"ap")*.10049+(n(s,"sp")+(p.className==="Paladin"?n(s,"holyPower"):0))*.26719+n(s,"str")*.22016+n(s,"agi")*.13749+n(s,"int")*.01099
    +n(s,"crit")*3.607+n(s,"haste")*2.915+Math.min(n(s,"hit"),hitCap(p,f))*2.256
    +Math.min(n(s,"exp"),expCap(p,f))*5.155+n(weapon?.stats||{},"dps")*1.34578+setProcs;
  }
