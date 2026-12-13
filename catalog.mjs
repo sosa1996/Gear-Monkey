@@ -157,6 +157,36 @@ export function raidGatedItem(item){
   ...route,raidDependencies:[...new Set([...(route.raidDependencies||[]),AQ40])]
  }))};
 }
+// Reviewed Forever suffix templates: https://www.azebott.com/item/10795-drakeclaw-band
+// Keep a stable planner-only ID per roll; never use it as a game item ID.
+const drakeclawRolls=[
+ [1,"of the Eagle",{int:10,sta:10}],[2,"of the Whale",{spirit:10,sta:10}],
+ [3,"of the Monkey",{agi:10,sta:10}],[4,"of the Bear",{str:10,sta:10}],
+ [5,"of the Boar",{str:10,spirit:10}],[6,"of the Wolf",{agi:10,spirit:10}],
+ [7,"of the Tiger",{agi:10,str:10}],[8,"of Agility",{agi:14}],
+ [9,"of Stamina",{sta:14}],[10,"of Strength",{str:14}],
+ [11,"of Power",{ap:29}],[12,"of the Beast",{agi:5,str:4,sta:9}],
+ [13,"of the Bandit",{agi:4,sta:9,ap:10}],[14,"of Holy Wrath",{holyPower:21}],
+ [15,"of the Champion",{str:5,sta:9,def:3}],
+ [16,"of the Defender",{sta:9,def:3,sp:5}]
+];
+const drakeclawStatNames={str:"Strength",agi:"Agility",sta:"Stamina",int:"Intellect",spirit:"Spirit"};
+export function expandRandomAffixes(item){
+ if(item?.id!==10795||item.randomAffix||!item.approved)return [item];
+ const baseStats={...item.stats,def:Number(item.stats?.def)||4};
+ return drakeclawRolls.map(([key,suffix,bonus])=>{
+  const stats={...baseStats};
+  for(const [k,v] of Object.entries(bonus))stats[k]=(stats[k]||0)+v;
+  const name=item.name+" "+suffix;
+  const lines=Object.entries(bonus).filter(([k])=>drakeclawStatNames[k]).map(([k,v])=>"+"+v+" "+drakeclawStatNames[k]);
+  const effects=["Equip: Increased Defense +"+stats.def+"."];
+  if(bonus.ap)effects.push("Equip: +"+bonus.ap+" Attack Power.");
+  if(bonus.sp)effects.push("Equip: Increases damage and healing done by magical spells and effects by up to "+bonus.sp+".");
+  if(bonus.holyPower)effects.push("Equip: Increases damage done by Holy spells and effects by up to "+bonus.holyPower+".");
+  const tooltip=[name,"Item Level "+(item.itemLevel||54),"Binds when picked up","Finger",...lines,"Requires Level "+(item.requiredLevel||49),...effects].join("\n");
+  return {...item,id:1000000000000+10795*100+key,baseItemId:10795,randomAffix:suffix,name,stats,tooltip,affixEvidence:"https://www.azebott.com/item/10795-drakeclaw-band"};
+ });
+}
 export function generalUseItem(item){
  item=raidGatedItem(item);
  if(item?.stats&&item.stats.rap===undefined&&/ranged attack power/i.test(item.tooltip||"")){
