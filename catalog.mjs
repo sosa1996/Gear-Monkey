@@ -145,7 +145,20 @@ export const creatureBonus = /\b(?:against|versus|vs\.?|to|on)\s+(?:(?:all|the)\
 export function generalUseText(t){
  return t.split(/\n|(?<=\.)\s+(?=[A-Z+])|(?=Equip:|Use:|Chance on hit:)/).filter(line=>!creatureBonus.test(line)).join("\n");
 }
+// The legacy Bronze Dragonflight signets require AQ40 reputation. A generic
+// reputation label is not an independent non-raid acquisition route.
+export const AQ40="Temple of Ahn'Qiraj";
+export function isAQ40Signet(item){
+ return !!item&&/^Signet Ring of the Bronze Dragonflight$/i.test(item.name||"");
+}
+export function raidGatedItem(item){
+ if(!isAQ40Signet(item))return item;
+ return {...item,raidHints:true,routes:(item.routes||[]).map(route=>({
+  ...route,raidDependencies:[...new Set([...(route.raidDependencies||[]),AQ40])]
+ }))};
+}
 export function generalUseItem(item){
+ item=raidGatedItem(item);
  if(item?.stats&&item.stats.rap===undefined&&/ranged attack power/i.test(item.tooltip||"")){
   const {rap}=parseStats(item.tooltip);if(rap)item={...item,stats:{...item.stats,rap}};
  }
@@ -371,7 +384,7 @@ export function normalizeAll(raw,registry=null,audit=null){
   i.approved=i.routes.length>0;
   result.push(i);
  }
- return [...new Map(result.map(i=>[i.id,i])).values()];
+ return [...new Map(result.map(i=>[i.id,raidGatedItem(i)])).values()];
 }
 
 // Reviewed Fury fallback from the WoW Forever cache and the guide routes above.
