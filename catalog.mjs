@@ -192,6 +192,9 @@ export function generalUseItem(item){
  if(item?.stats&&item.stats.rap===undefined&&/ranged attack power/i.test(item.tooltip||"")){
   const {rap}=parseStats(item.tooltip);if(rap)item={...item,stats:{...item.stats,rap}};
  }
+ if(item?.stats&&item.stats.holyPower===undefined&&/holy (?:spells?|damage)/i.test(item.tooltip||"")){
+  const {holyPower}=parseStats(item.tooltip);if(holyPower)item={...item,stats:{...item.stats,holyPower}};
+ }
  if(!item?.tooltip || !creatureBonus.test(item.tooltip))return item;
  const original=parseStats(item.tooltip,false), clean=parseStats(item.tooltip);
  const conditional=item.tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
@@ -215,7 +218,7 @@ export function parseStats(t,filterCreatures=true){
  const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|([+\-−][\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:([+\-−][\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
  patterns.rap=/(?:([+\-−]\d+(?:\.\d+)?)\s+Ranged Attack Power\b|Increases (?:your )?ranged attack power by\s+(\d+(?:\.\d+)?))/i;
  patterns.spellCrit=/Improves your chance to get a critical strike with spells by\s+([\d.]+)%/i;
- for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"]]){
+ for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"],["holyPower","Holy"]]){
   const bonus=s.match(new RegExp("(?:Increases damage done by "+school+" spells and effects by up to (\\d+)|\\+(\\d+) "+school+" (?:Spell )?Damage\\b)","i"));
   if(bonus)stats[key]=Number(bonus[1]||bonus[2]);
  }
