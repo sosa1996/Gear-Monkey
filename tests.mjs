@@ -8,7 +8,7 @@ import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
@@ -333,6 +333,13 @@ test("reviewed BiS gear survives source deduplication, phase filters and snapsho
 test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);assert.ok(SEED.every(i=>i.version==="Forever"&&i.approved===true&&i.routes.every(r=>r.verified&&r.evidence)));for(const id of [279260,279256,273909,273910,273911,280925,22385])assert.equal(item(id),undefined);assert.equal(eligibility({...item(12640),version:"Classic"},p,f),false);assert.equal(eligibility({...item(12640),approved:false},p,f),false)});
 test("faction and class quest restrictions",()=>{assert.ok(eligibility(item(270275),p,f));assert.ok(!eligibility(item(19120),p,f));assert.ok(eligibility(item(19120),p,{...f,race:"Undead"}));const q=item(270275);assert.equal(eligibility({...q,routes:[{...q.routes[0],classNames:["Warrior"]}]},p,f),false)});
 test("rank, reputation, tier and talent filters",()=>{assert.ok(!eligibility(item(272578),p,{...f,race:"Undead",rank:2}));assert.ok(eligibility(item(272578),p,{...f,race:"Undead",rank:3}));assert.ok(!eligibility(item(19325),p,f));assert.ok(eligibility(item(19325),p,{...f,rep:5}));assert.ok(!eligibility(item(226975),p,{...f,avoidT05:true}));assert.ok(eligibility(item(22339),p,{...f,avoidT05:true}));assert.ok(!eligibility(item(22339),p,{...f,avoidT05Bosses:true}));assert.equal(hitCap(p,f),5);assert.equal(hitCap(p,{...f,race:"Dwarf"}),4)});
+test("Bronze Dragonflight signets require AQ40 even with a generic reputation route",()=>{
+ const base={...item(12640),id:21204,name:"Signet Ring of the Bronze Dragonflight",slot:"Finger",armor:null,stats:{agi:22,sta:11,hit:1},routes:[{...item(12640).routes[0],type:"Reputation",label:"Brood of Nozdormu",rep:4,raidDependencies:[]}]};
+ assert.deepEqual(raidGatedItem(base).routes[0].raidDependencies,[AQ40]);
+ assert.equal(eligibility(base,p,{...f,rep:5},future),false);
+ assert.equal(eligibility(base,p,{...f,rep:5,raidsEnabled:true},future),false);
+ assert.equal(eligibility({...base,name:"Unrelated Ring"},p,{...f,rep:5},future),true);
+});
 test("raid-only quests and crafts cannot leak",()=>{const r=Object.keys(RAIDS)[0];for(const type of ["Raid","Quest","Crafted"]){const fake={...item(12640),routes:[{...item(12640).routes[0],type,questVerified:true,raidDependencies:[r]}]};assert.equal(eligibility(fake,p,f,future),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true,raids:[]},future),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true},Date.parse("2026-12-01")),false);assert.equal(eligibility(fake,p,{...f,raidsEnabled:true},future),true)}});
 test("optimizer uses eligible gear without unique-equipped duplicates",()=>{for(const race of Object.keys(p.races))for(const avoidT05 of [true,false]){const filter={...f,race,avoidT05};const result=optimize(SEED,p,filter);const picks=result.picks.filter(Boolean);assert.ok(picks.length>=12);assert.ok(picks.every(i=>eligibility(i,p,filter)));const groups=picks.map(i=>equipmentGroup(i,p,filter)).filter(Boolean);assert.equal(new Set(groups).size,groups.length);assert.ok(Number.isFinite(result.score));}});
 
