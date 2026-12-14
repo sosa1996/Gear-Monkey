@@ -66,10 +66,16 @@ export function tooltipRecord(id,tip,now=new Date().toISOString()){
  if(reason)throw Error("Rejected tooltip "+id+": "+reason);
  return row;
 }
+async function writeState(state){
+ const tmp=new URL("wowhead-direct.json.tmp",ROOT),out=new URL("wowhead-direct.json",ROOT);
+ await writeFile(tmp,JSON.stringify(state,null,2)+"\n");await rename(tmp,out);
+}
 async function main(){
  const owned=await readOwnedCache(),state=owned.direct,max=Number(process.env.MAX_TOOLTIPS||100);
  if(!Number.isInteger(max)||max<1||max>200)throw Error("MAX_TOOLTIPS must be between 1 and 200");
  const now=new Date().toISOString(),day=now.slice(0,10);
+ if(Date.parse(state.blockedUntil)>Date.now()){console.warn("Direct Wowhead discovery paused until "+state.blockedUntil+" after access restriction.");return;}
+ try{
  const rawIds=new Set(owned.raw.map(x=>x.itemId)),reviewIds=new Set(owned.reviewed.map(x=>x.id));
  const byId=new Map(state.records.map(r=>[r.itemId,r])),checked={...state.checked},pending=new Set((state.pendingIds||[]).filter(validId));
  const result=await discover(),incomplete=result.incomplete,index={count:result.ids.length,checkedAt:now};
@@ -92,10 +98,15 @@ async function main(){
  const next={version:"Forever",lastCompleteScan:complete?now:state.lastCompleteScan||null,index,incomplete,records:[...byId.values()].sort((a,b)=>a.itemId-b.itemId),pendingIds:[...pending],checked,errors};
  const changed=JSON.stringify(next.records)!==JSON.stringify(state.records)||JSON.stringify(next.pendingIds)!==JSON.stringify(state.pendingIds||[])||JSON.stringify(next.incomplete)!==JSON.stringify(state.incomplete||[])||JSON.stringify(next.errors)!==JSON.stringify(state.errors||[])||Object.keys(checked).length!==Object.keys(state.checked||{}).length||!state.index||state.index.checkedAt.slice(0,10)!==day;
  if(changed){
-  const tmp=new URL("wowhead-direct.json.tmp",ROOT),out=new URL("wowhead-direct.json",ROOT);
-  await writeFile(tmp,JSON.stringify(next,null,2)+"\n");await rename(tmp,out);
+  await writeState(next);
  }
  console.log(JSON.stringify({discovered:index.count,direct:next.records.length,pending:pending.size,truncated:incomplete.length,errors:errors.length,complete,changed}));
  if(incomplete.length)console.warn("Some Wowhead lists are capped; completeness is not claimed.");
+ }catch(err){
+  if(!/access limited/i.test(err.message))throw err;
+  const blockedUntil=new Date(Date.now()+DAY).toISOString();
+  await writeState({...state,lastAttemptAt:now,lastError:err.message,blockedUntil});
+  console.warn(err.message+"; retained existing records; direct requests paused for 24 hours.");
+ }
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();

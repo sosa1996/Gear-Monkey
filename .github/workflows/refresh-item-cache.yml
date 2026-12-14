@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/refresh-item-cache.yml'
       - 'scripts/update-item-cache.mjs'
+      - 'scripts/sync-upstream-cache.mjs'
 permissions:
   contents: write
 concurrency:
@@ -22,17 +23,20 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: main
+      - name: Check for a newer upstream mirror
+        run: node scripts/sync-upstream-cache.mjs
+        continue-on-error: true
       - name: Fetch new Wowhead Forever item records
         run: node scripts/update-item-cache.mjs
       - name: Test and publish changed cache
         run: |
-          if git diff --quiet -- 'item cache/wowhead-direct.json'; then
+          git add -- 'item cache/'
+          if git diff --cached --quiet -- 'item cache/'; then
             echo 'No cache changes.'
             exit 0
           fi
           npm test
-          git config user.name 'gear-monkey-cache[bot]'
-          git config user.email 'gear-monkey-cache[bot]@users.noreply.github.com'
-          git add -- 'item cache/wowhead-direct.json'
-          git commit -m 'Refresh direct Wowhead Forever item cache'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh repository-owned Forever item cache'
           git push origin HEAD:main

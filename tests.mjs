@@ -1425,11 +1425,14 @@ test("December discoveries preserve raid gating and boss names in the merged cat
 test("Owned cache contains the complete upstream mirror and reviewed additions",async()=>{
  const {readOwnedCache,buildOwnedCatalog,mergeDirectRecords}=await import("./item cache/load.mjs");
  const owned=await readOwnedCache();
- assert.equal(owned.raw.length,13297);
- assert.equal(new Set(owned.raw.map(i=>i.itemId)).size,13297);
+ assert.equal(owned.raw.length,owned.manifest.upstream.originalCount);
+ assert.equal(new Set(owned.raw.map(i=>i.itemId)).size,owned.raw.length);
  assert.ok(owned.reviewed.length>=158);
  const rawIds=new Set(owned.raw.map(i=>i.itemId));
- assert.ok(owned.reviewed.filter(i=>!rawIds.has(i.id)).length>=143);
+ if(owned.manifest.upstream.commit==="7796d3ddcadc246e2e2e5ed6bb166856eac772d7"){
+  assert.equal(owned.raw.length,13297);
+  assert.ok(owned.reviewed.filter(i=>!rawIds.has(i.id)).length>=143);
+ }
  const audit={},catalog=buildOwnedCatalog(owned,audit);
  assert.ok(catalog.some(i=>i.id===278555&&i.approved&&i.routes.some(r=>r.raidDependencies.length)));
  const old=owned.raw.find(i=>i.itemId===12640);
