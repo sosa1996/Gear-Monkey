@@ -1,5 +1,6 @@
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
+import {attachSourceEvidence} from "../scripts/source-evidence.mjs";
 import {playerRecordReason,normalizeAll,withGuideSupplements,mergeReviewedDiscoveries,isPublishedGear,raidGatedItem,realItemIcon,retainItemIcon} from "../catalog.mjs";
 const root=new URL("./",import.meta.url);
 export const readCacheJson=async(file)=>JSON.parse(await readFile(new URL(file,root),"utf8"));
@@ -17,7 +18,8 @@ export async function readOwnedCache(){
  }));
  const raw=chunks.flat(),registry=await readCacheJson("itemDatabaseSources.json"),reviewed=await readCacheJson("reviewed-discoveries.json"),direct=await readCacheJson("wowhead-direct.json");
  if(raw.length!==manifest.upstream.originalCount||new Set(raw.map(r=>r.itemId)).size!==raw.length||!Array.isArray(registry)||registry.length!==manifest.upstream.registryCount||!Array.isArray(reviewed)||reviewed.length!==manifest.reviewed.count||direct.version!=="Forever"||!Array.isArray(direct.records))throw Error("Incomplete Forever cache");
- return {manifest,raw,registry,reviewed,direct};
+ const sourceEvidence=await readCacheJson("source-evidence.json").catch(e=>{if(e.code==="ENOENT")return null;throw e;});
+ return {manifest,raw,registry,reviewed,direct,sourceEvidence};
 }
 // A tooltip confirms identity and stats, not where or whether an item drops.
 // Preserve the independently reviewed acquisition routes for existing IDs.
@@ -33,7 +35,7 @@ export function mergeDirectRecords(raw,direct){
  }
  return [...items.values()];
 }
-export function buildOwnedCatalog({raw,registry,reviewed,direct},audit={}){
+export function buildOwnedCatalog({raw,registry,reviewed,direct,sourceEvidence},audit={}){
  const fresh=direct.records.filter(r=>!playerRecordReason(r));
  const merged=mergeDirectRecords(raw,fresh);
  const parsed=normalizeAll(withGuideSupplements(merged),registry,audit);
@@ -56,7 +58,7 @@ export function buildOwnedCatalog({raw,registry,reviewed,direct},audit={}){
   const item=byId.get(row.itemId);
   if(item)byId.set(row.itemId,retainItemIcon(item,{name:row.name,icon:row.iconName}));
  }
- const normalized=[...byId.values()];
+ const normalized=attachSourceEvidence([...byId.values()],sourceEvidence);
  audit.pendingReview=fresh.filter(r=>!byId.get(r.itemId)?.approved).length;
  audit.directRecords=fresh.length;
  audit.catalogCount=normalized.length;
