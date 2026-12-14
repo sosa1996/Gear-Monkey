@@ -1,0 +1,92 @@
+// Read-only bulk audit. Never use mixed-source data to grant equip eligibility.
+const validId=x=>Number.isSafeInteger(Number(x))&&Number(x)>0;
+const idOf=x=>Number(x);
+const text=x=>typeof x==="string"?x.trim().normalize("NFKC").replace(/[‘’]/g,"'").toLowerCase():"";
+const num=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x))?Number(x):null;
+const arr=x=>Array.isArray(x)?x:[];
+const equipSlots=new Set(["head","neck","shoulder","shirt","chest","waist","legs","feet","wrist","hands","finger","trinket","one-hand","two-hand","main hand","off hand","held in off-hand","shield","ranged","thrown","back","cloak","robe","relic","libram","totem","idol","tabard"]);
+const invTypes=new Set([1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,26,28]);
+const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s+(?:epic|rare|green|blue|purple|white|orange)\b|\s*(?:gm|test|debug|placeholder)\b)/i.test(n||"");
+const pairs=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(out.has(id))throw Error("Duplicate "+key+" "+id);out.set(id,x)}return out};
+const group=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(!out.has(id))out.set(id,[]);out.get(id).push(x)}return out};
+const fields={str:"strength",agi:"agility",sta:"stamina",int:"intellect",spi:"spirit",armor:"armor"};
+function compare(list,field,a,b,source,tolerance=0){
+ if(a==null||b==null)return;
+ if(typeof a==="number"&&typeof b==="number"?Math.abs(a-b)>tolerance:text(a)!==text(b))list.push({field,catalog:a,external:b,source});
+}
+export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
+ if(!Array.isArray(raw)||!Array.isArray(catalog))throw Error("Invalid local catalog");
+ const rawMap=pairs(raw,"itemId"),cat=pairs(catalog,"id"),review=pairs(reviewed,"id");
+ const kitems=kb?pairs(kb.items,"id"):new Map(),quests=kb?pairs(kb.quests,"id"):new Map(),ksrc=kb?group(kb.sources,"item_id"):new Map();
+ if(kb&&(!kitems.size||!quests.size||!ksrc.size))throw Error("Empty KB feed");
+ const ditems=db?new Map(Object.entries(db.item).filter(([id])=>validId(id)).map(([id,v])=>[Number(id),v])):new Map();
+ if(db&&(!ditems.size||!db.quest||!db.rew||Number(db.meta?.schema)!==1))throw Error("Unsupported ForeverDB schema");
+ const ids=new Set([...rawMap.keys(),...cat.keys(),...kitems.keys(),...ditems.keys()]);
+ const rows=[];
+ for(const id of ids){
+  const local=cat.get(id),original=rawMap.get(id),k=kitems.get(id),d=ditems.get(id),manual=review.get(id);
+  const name=local?.name||original?.name||k?.name||d?.[0]||"";
+  const known=!!(local||original),estimated=!!Number(k?.estimated),kequip=equipSlots.has(text(k?.slot)),dequip=invTypes.has(Number(d?.[6]));
+  if(!known&&!kequip&&!dequip)continue;
+  const evidence=[],conflicts=[],leads=[];
+  if(original)evidence.push({source:"wowhead-cache",url:original.itemUrl,updated:original.lastUpdatedAt});
+  if(manual)evidence.push({source:"reviewed-cache",routes:manual.routes?.map(x=>({type:x.type,evidence:x.evidence}))});
+  if(k){
+   evidence.push({source:"knowledge-base",estimated,identity:estimated?"classic-fallback":"client-derived",url:"https://gblaku.github.io/wow-forever-kb/ai/item/"+id+".md"});
+   if(!estimated&&(local||original)){
+    compare(conflicts,"name",name,k.name,"knowledge-base");
+    if(local){
+     compare(conflicts,"itemLevel",num(local.itemLevel),num(k.item_level),"knowledge-base");
+     compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,num(k.required_level),"knowledge-base");
+     compare(conflicts,"quality",num(local.quality),num(k.quality),"knowledge-base");
+     for(const [field,external] of Object.entries(fields))compare(conflicts,field,num(local.stats?.[field])??0,num(k[external]),"knowledge-base");
+     if(!Number(k.dps_approx)&&num(k.speed)>0)compare(conflicts,"speed",num(local.speed)||null,num(k.speed),"knowledge-base",0.02);
+    }
+   }
+   for(const s of ksrc.get(id)||[]){
+    const q=s.kind==="quest"?quests.get(Number(s.source_id)):null;
+    leads.push({source:"knowledge-base",provenance:"mixed Questie/Classic/client; not proof of availability",kind:s.kind,id:s.source_id,minLevel:s.kind==="quest"?num(q?.min_level??q?.required_level??s.min_level):null,faction:q?.faction??null,url:s.wowhead});
+   }
+  }
+  if(d){
+   // The merged ForeverDB array has client-first fields but may contain Classic fallbacks.
+   evidence.push({source:"forever-db",identity:"mixed-client-and-classic",url:"https://github.com/foreverfraddons/forever-db/releases/latest"});
+   if(local||original){
+    compare(conflicts,"name",name,d[0],"forever-db");
+    if(local){
+     compare(conflicts,"quality",num(local.quality),num(d[1]),"forever-db");
+     compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,num(d[2]),"forever-db");
+     compare(conflicts,"itemLevel",num(local.itemLevel),num(d[3]),"forever-db");
+    }
+   }
+   for(const qid of arr(db.rew[id])){
+    const q=db.quest[qid],flags=db.qflag?.[qid]||"",x=db.qx?.[qid];
+    leads.push({source:"forever-db",provenance:"mixed; quest chain review required",kind:"quest",id:qid,minLevel:num(q?.[2]),flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,url:"https://www.wowhead.com/forever/quest="+qid});
+   }
+   for(const [table,kind] of [["drop","drop"],["odrop","object"],["idrop","container"]]){
+    const a=arr(db[table]?.[id]);for(let j=0;j+1<a.length;j+=2){
+     const sid=a[j],prefix=table==="drop"?"c":table==="odrop"?"o":"i",observed=db.seen?.[prefix+sid]?.[id];
+     leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":"mixed; could be Classic",kind,id:sid,observed:observed?true:false});
+    }
+   }
+   for(const [table,kind] of [["vend","vendor"],["rmade","crafted"]])for(const sid of arr(db[table]?.[id]))leads.push({source:"forever-db",provenance:"mixed; requirements not validated",kind,id:sid});
+  }
+  const qlevels=leads.filter(s=>s.kind==="quest"&&!String(s.flags||"").includes("u")&&s.minLevel!==null).map(s=>s.minLevel);
+  const req=num(local?.requiredLevel??k?.required_level??d?.[2]),ilvl=num(local?.itemLevel??k?.item_level??d?.[3]);
+  const exception=text(k?.slot)==="trinket"||["relic","libram","totem","idol"].includes(text(k?.slot))||[12,28].includes(d?.[6]);
+  const scope=local?.levelScope||(req>60?"above-level-cap":exception?"exception":req>=40||ilvl>=45?"in-scope":(!req&&qlevels.some(x=>x>=40&&x<=60))?"quest-level-lead":(!req&&leads.some(s=>s.kind==="quest"))?"quest-level-unverified":req==null&&ilvl==null?"level-unverified":"below-level-floor");
+  const rejected=original?reject(original):null;
+  let status;
+  if(rejected&&!local||suspicious(name)||scope==="above-level-cap"||scope==="below-level-floor")status="excluded";
+  else if(conflicts.length)status="conflict";
+  else if(!local&&(kequip||dequip)&&!estimated&&k&&kequip)status="missing-candidate";
+  else if(!local&&(kequip||dequip))status="unverified";
+  else if(local&&local.approved&&manual&&manual.routes?.some(r=>r.verified&&r.evidence)&&evidence.some(e=>e.source==="knowledge-base"&&!e.estimated))status="reviewed-corroborated";
+  else if(local&&(local.approved||leads.length||k&&!estimated))status="partial";
+  else status="unverified";
+  rows.push({id,name,status,scope,catalog:!!local,approved:!!local?.approved,requiredLevel:req,itemLevel:ilvl,rejected,estimated,conflicts,evidence,leads,wowhead:"https://www.wowhead.com/forever/item="+id});
+ }
+ rows.sort((a,b)=>a.id-b.id);
+ const counts={};for(const row of rows)counts[row.status]=(counts[row.status]||0)+1;
+ return {summary:{raw:rawMap.size,catalog:cat.size,externalItems:{knowledgeBase:kitems.size,foreverDB:ditems.size},scanned:rows.length,statuses:counts,coverageComplete:false},rows};
+}
