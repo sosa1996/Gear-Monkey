@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "product": "wowf",
+  "count": 14892,
+  "shards": [
+    {
+      "file": "equipment-icons-001.json.gz",
+      "count": 4500,
+      "sha256": "4216b97ad3b26399d378c89550bd5e187649fdeb0f6fe9c8b693b082607564d3"
+    },
+    {
+      "file": "equipment-icons-002.json.gz",
+      "count": 4500,
+      "sha256": "677e535f6ee6c230497adf0182952f470c2f8d045d3235de8604928bebbf1676"
+    },
+    {
+      "file": "equipment-icons-003.json.gz",
+      "count": 4500,
+      "sha256": "38c0e40ba261d200aed58bc88ea6ba4aa32a0539d95d30076d160949095d0f70"
+    },
+    {
+      "file": "equipment-icons-004.json.gz",
+      "count": 1392,
+      "sha256": "81720d35f6cb92338dded0b66ee89f9c5deae3bc5948c6b883647df0f2e3d4f9"
+    }
+  ],
+  "selection": "Equipment-like icon names and all explicitly mapped target items from the supplied client textures; not an item-to-texture DB2 mapping."
+}
