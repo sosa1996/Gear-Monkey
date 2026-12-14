@@ -1528,7 +1528,9 @@ test("Item tooltip artwork shares the same local fallback path and stays beside 
  const html=readFileSync(new URL("./index.html",import.meta.url),"utf8");
  assert.match(app,/itemArtwork\(i,true,true\)/);
  assert.match(app,/itemIconCandidates\(i,cachedItemIcons,reviewedItemIcons\)/);
- assert.match(html,/\.tip \.tip-art \.icon\{width:48px;height:48px/);
+ assert.match(app,/t\.replaceChildren\(itemArtwork\(i,true,true\),node\("div",\{class:"tip-panel"\}/);
+ assert.match(html,/\.tip \.tip-art\{position:absolute;top:0;left:0;width:36px;height:36px/);
+ assert.match(html,/\.tip-panel\{background:rgba\(8,13,31,\.97\)/);
 });
 
 test("Mouse-following item tooltips flip at screen edges and stay inside the viewport",async()=>{

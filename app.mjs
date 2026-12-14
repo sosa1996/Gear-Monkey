@@ -374,10 +374,9 @@ function showTip(e,i){
  const tip=itemTooltip(i,picks),t=$("tooltip");
  const line=(text,cls)=>node("div",{class:cls||"",text});
  const set=tip.set;
- t.replaceChildren(node("div",{class:"tip-header"},[
-   itemArtwork(i,true,true),
-   node("div",{class:"tip-heading"},[node("b",{class:"q"+i.quality,text:i.name}),...(tip.bind?[line(tip.bind)]:[])])
-  ]),
+ t.replaceChildren(itemArtwork(i,true,true),node("div",{class:"tip-panel"},[
+  node("b",{class:"q"+i.quality,text:i.name}),
+  ...(tip.bind?[line(tip.bind)]:[]),
   node("div",{class:"tip-slot"},[node("span",{text:tip.slot}),node("span",{text:tip.type})]),
   ...tip.header.map(text=>line(text)),
   node("div",{},tooltipStatLines(tip.body.join("\n").trim())),
@@ -385,7 +384,7 @@ function showTip(e,i){
    ...set.pieces.map(piece=>line(piece.name,piece.equipped?"tip-worn":"tip-inactive")),
    ...set.bonuses.map(bonus=>line(formatTooltipStats(bonus.text),bonus.active?"tip-active":"tip-inactive")),
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
-  ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[]));
+  ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[])]));
  t.style.display="block";
  positionTip(e);
 }
