@@ -1464,7 +1464,7 @@ test("Wowhead direct discovery parser never executes page JavaScript and validat
  assert.equal(retainItemIcon(placeholder,verified).icon,verified.icon);
  assert.equal(retainItemIcon(verified,placeholder).icon,verified.icon);
  assert.equal(retainItemIcon(placeholder,{...verified,name:"Different item"}).icon,placeholder.icon);
- assert.equal(mergeReviewedDiscoveries([verified]).find(i=>i.id===review.id).icon,verified.icon);
+ assert.equal(mergeReviewedDiscoveries([verified]).find(i=>i.id===review.id).icon,review.icon);
  assert.equal(realItemIcon("unknown_8095489"),false);
  const {readOwnedCache}=await import("./item cache/load.mjs");
  const owned=await readOwnedCache(),old=owned.raw.find(i=>i.itemId===12640);
@@ -1492,3 +1492,17 @@ test("Item icons use verified local overrides, CDN, cached image and offline que
  assert.equal(validIconJpeg(new Uint8Array([255,216,255,217])),true);
  assert.equal(validIconJpeg(new Uint8Array([60,104,116,109,108])),false);
  });
+
+test("Game-client icon library matches names and verified FileDataIDs without guessing",async()=>{
+ const {equipmentRequests}=await import("./scripts/publish-equipment-icons.mjs");
+ const req=equipmentRequests([{id:278555,icon:"inv_mace_1h_raidbarrowc60_d_01",iconFileDataId:8095489},{itemId:12640,iconName:"INV_HELMET_36"},{id:2,icon:"unknown_123"}]);
+ assert.deepEqual([...req.names],["inv_mace_1h_raidbarrowc60_d_01","inv_helmet_36"]);
+ assert.deepEqual([...req.byTexture.get(8095489)],[278555]);
+ const {itemIconCandidates}=await import("./ui.mjs");
+ const review=mergeReviewedDiscoveries([]).find(i=>i.id===278555);
+ assert.equal(review.iconFileDataId,8095489);
+ assert.equal(review.icon,"inv_mace_1h_raidbarrowc60_d_01");
+ assert.equal(itemIconCandidates(review,new Set(["item-278555.jpg"]))[0],"./assets/item-icons/item-278555.jpg");
+ const bytes=readFileSync(new URL("./item cache/icons/item-278555.jpg",import.meta.url));
+ assert.equal(bytes[0],255);assert.equal(bytes[1],216);
+});

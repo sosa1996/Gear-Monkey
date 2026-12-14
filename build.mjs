@@ -2,14 +2,21 @@ import {mergeReviewedDiscoveries} from "./catalog.mjs";
 import {copyFile,mkdir,readFile,writeFile,readdir} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
+import {publishEquipmentIcons} from "./scripts/publish-equipment-icons.mjs";
+import {readOwnedCache} from "./item cache/load.mjs";
 const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const iconDir="item cache/icons";
 const iconFiles=(await readdir(iconDir,{withFileTypes:true})).filter(entry=>entry.isFile()&&/^(?:[a-z0-9_]+|item-\d+)\.jpg$|^missing\.svg$/.test(entry.name)).map(entry=>entry.name).sort();
 if(!iconFiles.includes("missing.svg"))throw Error("Missing local item icon placeholder");
-sources["app.mjs"]=sources["app.mjs"].replace("/* ITEM_ICON_CACHE */[]",JSON.stringify(iconFiles));
 await mkdir("dist/assets/item-icons",{recursive:true});
 for(const file of iconFiles)await copyFile(iconDir+"/"+file,"dist/assets/item-icons/"+file);
+const snapshot=mergeReviewedDiscoveries(JSON.parse(gunzipSync(await readFile("guide-snapshot.json.gz"))));
+const owned=await readOwnedCache();
+const imported=await publishEquipmentIcons(iconDir,"dist/assets/item-icons",[...owned.raw,...owned.reviewed,...owned.direct.records,...snapshot],new Set(iconFiles));
+iconFiles.push(...imported);
+iconFiles.sort();
+sources["app.mjs"]=sources["app.mjs"].replace("/* ITEM_ICON_CACHE */[]",JSON.stringify(iconFiles));
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
 const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
 await mkdir("dist",{recursive:true});
@@ -18,7 +25,7 @@ await mkdir("dist/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){
  await copyFile("assets/horde/"+asset,"dist/assets/horde/"+asset);
 }
-await writeFile("dist/guide-snapshot.json",JSON.stringify(mergeReviewedDiscoveries(JSON.parse(gunzipSync(await readFile("guide-snapshot.json.gz"))))));
+await writeFile("dist/guide-snapshot.json",JSON.stringify(snapshot));
 for(const name of names){
  const content=rewrite(sources[name]);
  await writeFile("dist/"+name,content);

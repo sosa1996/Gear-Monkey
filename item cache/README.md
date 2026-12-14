@@ -7,3 +7,9 @@ The hourly workflow checks the upstream revision as a fallback and mirrors newer
 ## Local item artwork
 
 The hourly refresh also saves accessible JPEGs for reviewed discoveries and directly discovered items in `icons/<icon-name>.jpg`. These files are preserved if the CDN is unavailable. To manually provide a verified original icon, save the JPEG as `icons/item-<item-id>.jpg` (for example, `icons/item-278555.jpg`); this takes precedence over remote artwork. The build copies the directory into the deployed static assets and records which files exist. If an external icon fails to load, the website uses the cached JPEG when available, otherwise the local `missing.svg` question mark. No guessed artwork is used. Run `npm run cache:icons` to populate the image cache manually when CDN access is available.
+
+### Game-client equipment library
+
+Deepscar Knucklebreaker (278555) now has its original local image from the uploaded WoW Forever client: FileDataID 8095489, `inv_mace_1h_raidbarrowc60_d_01`. The item-specific JPEG is stored alongside the named JPEG.
+
+Optional bulk equipment archives belong directly in `icons/`: `equipment-manifest.json` and its `equipment-icons-NNN.json.gz` shards. The prepared format is a gzip-compressed JSON array of [FileDataID, icon name, optional item ID, base64 JPEG]. The build verifies shard checksums and publishes only currently referenced icon names and independently confirmed FileDataIDs. The other weapon, armor and accessory textures stay available in the repository for future catalog updates. Missing or ambiguous mappings are not guessed. Manually saved JPEGs take precedence over imported ones.

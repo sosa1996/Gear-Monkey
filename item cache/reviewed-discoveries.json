@@ -47,7 +47,7 @@
         "confidence": "guide"
       }
     ],
-    "icon": "inv_misc_questionmark",
+    "icon": "inv_mace_1h_raidbarrowc60_d_01",
     "tooltip": "Deepscar Knucklebreaker\nItem Level 65\nOne-Hand · Mace\n13 Stamina\n18 Attack Power\n0.5% Critical Strike\n47.22 DPS\nSpeed 2.70\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored).",
     "updatedAt": null,
     "reviewedAt": "2026-12-14",
@@ -70,7 +70,8 @@
     "raidHints": true,
     "dataOrigin": "reviewed-discovery",
     "iconFileDataId": 8095489,
-    "iconFileDataIdEvidence": "In-game C_Item.GetItemIconByID(278555) result supplied by user"
+    "iconFileDataIdEvidence": "In-game C_Item.GetItemIconByID(278555) result supplied by user",
+    "iconEvidence": "User-supplied WoW Forever client texture 8095489 and icon-map.csv"
   },
   {
     "id": 278666,
