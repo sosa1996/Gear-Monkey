@@ -704,7 +704,7 @@ function installCatalog(pid,items,label,checkedAt=0){
 }
 function validLiveItems(data){
  if(data?.version!=="Forever"||!Array.isArray(data.items)||!data.items.length)throw new Error("Invalid catalog");
- const items=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
+ const items=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&["wowhead-forever-cache","reviewed-discovery"].includes(i.dataOrigin)&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
  if(!items.length)throw new Error("Empty gear database");
  return items;
 }
