@@ -3,7 +3,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",naturePower:"Nature spell damage",firePower:"Fire spell damage",holyPower:"Holy spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -30,7 +30,7 @@ function loadSnapshot(){
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.flatMap(expandRandomAffixes).map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 const autoFillExclusions=new Map();
-function profile(){return PROFILES[settings.profile]}
+function profile(){return rogueModeProfile(PROFILES[settings.profile],settings)}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
 let storage;
 try{storage=window.localStorage}catch{}
@@ -53,6 +53,7 @@ function restore(saved){
  }
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?s.requiredStat:"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(p,s.customWeights,tankPreset(p,s.tankPreset))};
+ if(pid==="rogue-daggers")settings.rogueMode=s.rogueMode==="sub"?"sub":"ass";
  if(supportsDefenseCapMode(p))settings.defenseCapMode=s.defenseCapMode===true;
  if(p.maelstromSpellHit)settings.maelstromRank=Math.round(clamp(s.maelstromRank??d.maelstromRank,0,5));
  if(p.hunterSpec)settings.hunterTalents=validHunterRanks(s.hunterTalents)?{...s.hunterTalents}:hunterPreset(p.hunterSpec);
@@ -214,8 +215,9 @@ function syncCraftedFilter(){
 function renderHunterTalents(){
  const p=profile();
  $("hunter-talents").hidden=!p.hunterSpec;
- $("single-talent").hidden=!!p.hunterSpec;
- $("front").closest("label").hidden=!!p.hunterSpec||!!p.spellCaster;
+ $("single-talent").hidden=!!p.hunterSpec||p.role==="healer";
+ $("extraHit").hidden=p.role==="healer";$("extraHit").previousElementSibling.hidden=p.role==="healer";$("hit-mode").closest("label").hidden=p.role==="healer";
+ $("front").closest("label").hidden=!!p.hunterSpec||!!p.spellCaster||p.role==="healer";
  if(!p.hunterSpec)return;
  const tree=hunterTrees[Number($("hunter-tree").value)];
  const ranks=settings.hunterTalents;
@@ -243,6 +245,9 @@ function configureHands(){
  const p=profile(),twoHand=settings.twoHandMode===true;
  $("def-cap-wrap").hidden=!supportsDefenseCapMode(p);
  $("def-cap-mode").setAttribute("aria-pressed",String(settings.defenseCapMode===true));
+ $("rogue-mode-wrap").hidden=settings.profile!=="rogue-daggers";
+ $("rogue-mode").textContent=settings.rogueMode==="sub"?"Sup":"Ass";
+ $("rogue-mode").setAttribute("aria-pressed",String(settings.rogueMode==="sub"));
  $("two-hand-wrap").hidden=!supportsTwoHandMode(p);
  $("two-hand-mode").setAttribute("aria-pressed",String(twoHand));
  const slots=p.slots.flatMap((name,j)=>{
@@ -252,6 +257,11 @@ function configureHands(){
  });
  options($("slot"),[["","All slots"],...slots]);$("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
 }
+$("rogue-mode").addEventListener("click",()=>{
+ if(settings.profile!=="rogue-daggers")return;
+ settings.rogueMode=settings.rogueMode==="sub"?"ass":"sub";
+ configureHands();renderWeightControls();changed();
+});
 $("def-cap-mode").addEventListener("click",()=>{
  if(!supportsDefenseCapMode(profile()))return;
  settings.defenseCapMode=!settings.defenseCapMode;
@@ -280,7 +290,7 @@ function configure(){
  renderCharacter();
  if(p.hunterSpec){
   options($("hunter-tree"),hunterTrees.map((tree,j)=>[String(j),tree.name]));
-  $("hunter-tree").value=p.hunterSpec==="bm"?"0":"1";
+  $("hunter-tree").value=p.hunterSpec==="bm"?"0":p.hunterSpec==="sv"?"2":"1";
  }
  renderHunterTalents();
  $("talent").max=p.talent.max;
@@ -303,7 +313,7 @@ function renderWeightControls(){
  $("tank-presets").hidden=!preset;
  if(preset){$("tank-presets").replaceChildren(...TANK_PRESETS.map(mode=>node("button",{type:"button",class:"tank-preset"+(preset===mode?" selected":""),text:mode[0].toUpperCase()+mode.slice(1),"aria-pressed":preset===mode,onClick:()=>{settings.tankPreset=mode;settings.customWeights={};renderWeightControls();changed();}})));}
  const weightName=k=>{
-  if(p.hunterSpec&&k==="dps")return "Ranged weapon DPS";
+  if(p.hunterSpec&&k==="dps")return p.meleeHunter?"Melee weapon DPS":"Ranged weapon DPS";
   if(p.dualWield&&k==="dps")return "Main-hand weapon DPS";
   if(k==="offhandDps")return "Off-hand weapon DPS";
   if(k==="overcapHit")return settings.hitMode==="world"?"Hit after 5% (inactive)":p.dualWield?"Hit after ability cap":statNames[k];
@@ -334,7 +344,7 @@ function raidControls(){
  $("raids").replaceChildren(...Object.entries(RAIDS).map(([raid,date])=>{
   const unlocked=Date.now()>=Date.parse(date),input=node("input",{type:"checkbox"});input.checked=settings.raids.includes(raid);input.disabled=!settings.raidsEnabled;
   input.addEventListener("change",()=>{settings.raids=input.checked?[...new Set([...settings.raids,raid])]:settings.raids.filter(r=>r!==raid);changed()});
-  return node("div",{},[node("label",{class:"check"},[input,document.createTextNode(raid)]),node("div",{class:"lock",text:unlocked?"Unlocked · only known eligible loot":"Scheduled unlock: "+new Date(date).toLocaleString()})]);
+  return node("div",{},[node("label",{class:"check"},[input,document.createTextNode(raid)]),...(unlocked?[]:[node("div",{class:"lock",text:"Scheduled unlock: "+new Date(date).toLocaleString()})])]);
  }));
 }
 function details(i){return formatItemStats(i,statNames,fmt);}
@@ -465,7 +475,7 @@ function render(){
  }
  if(p.maelstromSpellHit)attachMetricTooltip(hitMetric,"shaman-hit-breakdown",[
   ["Melee hit",fmt(totalHit)+"%"],["Spell hit ("+settings.maelstromRank+"/5 Maelstrom Weapon)",fmt(totalHit+p.maelstromSpellHit[settings.maelstromRank])+"%"]]);
- $("summary").replaceChildren(hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),"Gear · +"+fmt(s.stats.naturePower||0)+" Nature / +"+fmt(s.stats.firePower||0)+" Fire"):p.hunterSpec?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",expertise/exp*100),...tankMetrics);
+ $("summary").replaceChildren(...(p.role==="healer"?[metric("Healing power",fmt(picks.reduce((sum,i)=>sum+healingPower(i?.stats),0)),"Effective gear healing"),metric("Mana per 5 sec",fmt(s.stats.mp5||0),"Gear · "+fmt(s.stats.int||0)+" Intellect")]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),"Gear · +"+fmt(s.stats.naturePower||0)+" Nature / +"+fmt(s.stats.firePower||0)+" Fire"):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)]),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   if(settings.twoHandMode&&name==="Off Hand")return null;
   const i=picks[index],label=(settings.twoHandMode&&name==="Main Hand"?"Two-Hand":name)+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
@@ -517,7 +527,7 @@ function render(){
   const excluded=autoFillExclusions.has(i.id);
   const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
   let damageHint;
-  if(planned&&index>=0){
+  if(planned&&index>=0&&p.role!=="healer"){
    const delta=referenceDamage(p,settings,planned)-baselineDamage;
    const change=(delta>=0?"+":"")+delta.toFixed(1);
    damageHint=change+" estimated DPS vs. "+(picks[index]?.name||"empty "+p.slots[index])+" · "+(p.damageEstimate||"single-target reference build");
@@ -738,7 +748,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=15&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema=16&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
