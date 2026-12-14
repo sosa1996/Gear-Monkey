@@ -1271,7 +1271,7 @@ test("Holy spell damage has the same Paladin score and custom weight as general 
  const holy={...item(12640),stats:{holyPower:21},tooltip:"Equip: Increases damage done by Holy spells and effects by up to 21."};
  const sp={...holy,stats:{sp:21},tooltip:"Equip: +21 Spell Power."};
  const fromTooltip={...holy,stats:{}};
- for(const p of Object.values(PROFILES).filter(p=>p.className==="Paladin")){
+ for(const p of Object.values(PROFILES).filter(p=>p.className==="Paladin"&&p.role!=="healer")){
   for(const f of [defaults(p),{...defaults(p),customWeights:{sp:7}}, {...defaults(p),customWeights:{sp:0}}]){
    const expected=score(p,f,[sp]).score;
    assert.equal(score(p,f,[holy]).score,expected);
@@ -1366,3 +1366,5 @@ test("Daggers mode changes poison-hit scoring and survives filter reset",()=>{
  assert.ok(hitValue(p,f,14)>hitValue(p,{...f,rogueMode:"sub"},14));
  assert.equal(resetGearFilters({...f,rogueMode:"sub"}).rogueMode,"sub");
 });
+
+test("Holy damage does not incorrectly count as healing for a healer",()=>{const p=PROFILES["paladin-holy"],f=defaults(p);assert.equal(score(p,f,[{...item(12640),stats:{holyPower:20}}]).score,0);});
