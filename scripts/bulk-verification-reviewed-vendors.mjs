@@ -8,6 +8,7 @@ const pixCosts=new Map([
  [125,[272437,272438,272439,272440]],
 ].flatMap(([price,ids])=>ids.map(id=>[id,price])));
 const darkmoon=new Map([
+ [11308,"https://foreverdb.net/item/11308-sylvan-shortbow"],
  [19302,"https://foreverdb.net/item/19302-darkmoon-ring"],
  [19303,"https://foreverdb.net/item/19303-darkmoon-necklace"],
 ]);
@@ -16,7 +17,7 @@ export function reviewedVendorSource(item,db){
  const price=pixCosts.get(item.id),eventEvidence=darkmoon.get(item.id);
  if(!price&&!eventEvidence)return null;
  const id=price?227853:14846,name=price?"Pix Xizzix":"Lhara";
- const row=db.item?.[item.id],level=price?60:50;
+ const row=db.item?.[item.id],level=price?60:item.id===11308?44:50;
  if(!row||row[0]!==item.name||row[1]!==item.quality||row[2]!==level||item.requiredLevel!==level||
     row[3]!==item.itemLevel||db.nyi?.["i"+item.id]||db.npc?.[id]?.[0]!==name||
     !db.vend?.[item.id]?.includes(id)||item.rank||item.rep||row[9]>0||row[10]>0||

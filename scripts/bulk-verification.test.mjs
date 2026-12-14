@@ -291,3 +291,13 @@ test("reviewed vendors preserve currency costs and seasonal availability in the 
  db.vend[272398]=[14846];
  assert.equal(reviewedVendorSource(gear,db),null);
 });
+
+test("a corroborated armor total resolves only the matching item and value",()=>{
+ const f=fixture();
+ const id=272670,name="Premier Lunarhide Shoulders";
+ f.catalog.push(item(id,name,{requiredLevel:55,itemLevel:60,slot:"Shoulder",stats:{armor:177}}));
+ f.kb.items.push({id,name,slot:"Shoulder",required_level:55,item_level:60,quality:3,armor:127});
+ assert.deepEqual(verifyBulk(f).rows.find(row=>row.id===id).conflicts,[]);
+ f.catalog.at(-1).stats.armor=126;
+ assert.equal(verifyBulk(f).rows.find(row=>row.id===id).status,"conflict");
+});

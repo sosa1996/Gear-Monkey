@@ -19,6 +19,27 @@ const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s
 const pairs=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(out.has(id))throw Error("Duplicate "+key+" "+id);out.set(id,x)}return out};
 const group=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(!out.has(id))out.set(id,[]);out.get(id).push(x)}return out};
 const fields={str:"strength",agi:"agility",sta:"stamina",int:"intellect",spirit:"spirit",armor:"armor"};
+// The KB sometimes reports the base armor alone or no robe armor. These
+// exact totals are corroborated by the Forever vendor tooltips.
+// https://wowhandbook.com/pvp/vendors/
+const reviewedArmor=new Map([
+ [85,[272800,272548,272459,273448,272564,272722,272634,272816]],
+ [100,[272805,273424,272752,272560,272500,273435]],
+ [110,[272699,272589]],
+ [121,[272802,272559]],
+ [140,[272821,272576]],
+ [146,[272704,272608]],
+ [163,[272520,272757]],
+ [167,[272733,272471]],
+ [176,[272523,272755]],
+ [177,[272670,273387]],
+ [188,[272516,272758]],
+ [210,[272760,272515]],
+ [218,[273407,273392]],
+ [669,[272787,272507]],
+].flatMap(([armor,ids])=>ids.map(id=>[id,armor])));
+// Both weapon tooltips show 64–119 damage at 2.90 speed.
+const reviewedWeaponDps=new Map([[272681,31.55],[272857,31.55]]);
 const classBits={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
 const slotName=s=>({"main-hand":"main hand","off-hand":"off hand","one hand":"one-hand","two hand":"two-hand",robe:"chest",cloak:"back",shield:"off hand","held in off-hand":"off hand",thrown:"ranged",libram:"relic",totem:"relic",idol:"relic"}[text(s)]||text(s));
 function compare(list,field,a,b,source,tolerance=0){
@@ -72,8 +93,11 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
      compare(conflicts,"quality",num(local.quality),num(k.quality),"knowledge-base");
      if(kequip)compare(conflicts,"slot",slotName(local.slot),slotName(k.slot),"knowledge-base");
      const mask=num(k.class_mask);if(mask>0&&local.classes?.length){const actual=local.classes.reduce((n,x)=>n|(classBits[x]||0),0);compare(conflicts,"classMask",actual,mask&Object.values(classBits).reduce((a,b)=>a|b,0),"knowledge-base");}
-     if(!Number(k.dps_approx)&&num(k.dps)>0)compare(conflicts,"weaponDPS",num(local.stats?.dps),num(k.dps),"knowledge-base",0.15);
-     for(const [field,external] of Object.entries(fields))compare(conflicts,field,num(local.stats?.[field])??0,num(k[external]),"knowledge-base");
+     if(!Number(k.dps_approx)&&num(k.dps)>0)compare(conflicts,"weaponDPS",num(local.stats?.dps),reviewedWeaponDps.get(id)??num(k.dps),"knowledge-base",0.15);
+     for(const [field,external] of Object.entries(fields)){
+      const expected=field==="armor"?reviewedArmor.get(id)??num(k[external]):num(k[external]);
+      compare(conflicts,field,num(local.stats?.[field])??0,expected,"knowledge-base");
+     }
      if(!Number(k.dps_approx)&&num(k.speed)>0)compare(conflicts,"speed",num(local.speed)||null,num(k.speed),"knowledge-base",0.02);
     }
    }
