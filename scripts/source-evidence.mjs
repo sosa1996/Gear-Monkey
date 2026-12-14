@@ -9,19 +9,36 @@ const simpleDungeonNames=new Set(["Ragefire Chasm","Wailing Caverns","The Deadmi
 const summon=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
 const restrictedText=/\bRequires\s+(?!Level\b)[^\n]+|Classes:|Races:|Alliance Only|Horde Only/i;
 const cleanSource=s=>({kind:s.kind,id:Number(s.id),name:s.name||"",areas:s.areas||[],url:s.url,observed:!!s.observed,corroborated:!!s.corroborated,minLevel:s.minLevel??null});
-function candidateRoute(i,row,lead){
- // Only an exact observed, mapped ordinary dungeon drop with an existing
- // valid Forever tooltip and no unresolved acquisition constraints can advance.
- if(i.approved||i.acquisitionNote!=="Acquisition source or its restrictions require verification."||row.conflicts.length||row.estimated||row.rejected||i.raidHints||i.tier05||i.tier05Required||i.rank||i.rep||i.faction!=="Both"||restrictedText.test(i.tooltip||""))return null;
- if(!["in-scope","exception","quest-level"].includes(i.levelScope)||lead.kind!=="drop"||!lead.observed||lead.event||!lead.name||summon.test(lead.name))return null;
- if(!lead.areas?.length||lead.areas.some(a=>!simpleDungeonNames.has(a)))return null;
+const knownRaids=new Set(["The Barrow Deeps","Hyjal Summit","Onyxia's Lair"]);
+const supportedScope=i=>["in-scope","exception","quest-level"].includes(i.levelScope);
+const pendingAcquisition=i=>["Acquisition source or its restrictions require verification.","Quest minimum level or prerequisite chain needs verification."].includes(i.acquisitionNote);
+const itemConstraints=(i,row)=>{
  const x=row.restrictions||{};
- if(Number(x.foreverDBSkill)>0||Number(x.foreverDBSkillRank)>0||Number(x.foreverDBMinFaction)>0||Number(x.foreverDBMinReputation)>0)return null;
+ // Profession/reputation use restrictions are not inferred from a source.
+ if(Number(x.foreverDBSkill)>0||Number(x.foreverDBSkillRank)>0||Number(x.foreverDBMinFaction)>0&&!i.rep||Number(x.foreverDBMinReputation)>0&&!i.rep)return false;
  const race=Number(x.foreverDBRaceMask);
- if(x.foreverDBRaceMask!=null&&![0,-1,4294967295].includes(race))return null;
- if(x.foreverDBClassMask!=null&&Number(x.foreverDBClassMask)>0&&![-1,4294967295].includes(Number(x.foreverDBClassMask)))return null;
- const dungeon=lead.areas[0];
- return {type:"Dungeon",label:lead.name+" – "+dungeon,rank:0,rep:0,faction:"Both",raidDependencies:[],verified:true,evidence:lead.url,confidence:"foreverdb-observed"};
+ if(x.foreverDBRaceMask!=null&&![0,-1,4294967295].includes(race))return false;
+ return !/\bRequires\s+(?!Level\b)[^\n]+|Races:|Alliance Only|Horde Only/i.test(i.tooltip||"");
+};
+function candidateRoute(i,row,lead){
+ if(i.approved||!pendingAcquisition(i)||row.conflicts.length||row.rejected||!itemConstraints(i,row)||!supportedScope(i)||!lead.observed||lead.event||!lead.name)return null;
+ if(!["drop","vendor"].includes(lead.kind))return null;
+ const areas=[...new Set(lead.areas||[])],raids=areas.filter(a=>knownRaids.has(a));
+ if(areas.some(a=>!knownRaids.has(a)&&!simpleDungeonNames.has(a)))return null;
+ if(i.raidHints&&!raids.length)return null;
+ const base={rank:i.rank||0,rep:i.rep||0,faction:i.faction||"Both",raidDependencies:raids,verified:true,evidence:lead.url,confidence:"foreverdb-observed",tier05Boss:summon.test(lead.name)||!!i.tier05Required,tier05QuestReward:!!i.tier05};
+ if(lead.kind==="drop"){
+  if(!areas.length)return null;
+  return {...base,type:raids.length?"Raid":"Dungeon",label:lead.name+" – "+areas[0]};
+ }
+ // An observed ordinary gold sale is independent evidence. Currency,
+ // reputation, conditional or unavailable listings must be reviewed.
+ const sale=lead.listing;
+ if(!sale||sale.u===false||!Number.isFinite(sale.p)||sale.p<=0||sale.c?.length||sale.r?.length||!["A","H","AH"].includes(lead.side)||i.rank||i.rep||i.tier05||i.tier05Required)return null;
+ const faction=lead.side==="A"?"Alliance":lead.side==="H"?"Horde":"Both";
+ if(i.faction!=="Both"&&faction!=="Both"&&i.faction!==faction)return null;
+ if(raids.length||areas.length)return null;
+ return {...base,type:"Vendor",faction:i.faction!=="Both"?i.faction:faction,label:lead.name};
 }
 export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
  const questMap=new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
@@ -31,16 +48,18 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   if(!i||row.rejected||row.status==="excluded")continue;
   const sources=row.leads.filter(s=>s.source==="forever-db"&&(s.observed||s.corroborated)&&Number.isSafeInteger(Number(s.id))&&Number(s.id)>0);
   if(!sources.length)continue;
-  const reviewable=!i.approved&&!row.rejected&&!i.raidHints&&!row.conflicts.length&&["Acquisition source or its restrictions require verification.","Quest minimum level or prerequisite chain needs verification."].includes(i.acquisitionNote);
+  const reviewable=!i.approved&&!row.rejected&&!row.conflicts.length&&pendingAcquisition(i);
   const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s)})):[];
   const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
-   if(i.rank||i.rep||/\bRequires\s+(?!Level\b)[^\n]+|Races:|Alliance Only|Horde Only/i.test(i.tooltip||""))return false;
+   if(i.rank||!itemConstraints(i,row)||i.raidHints&&!r.raidDependencies.length)return false;
+   r.rep=Math.max(r.rep,i.rep||0);
+   r.tier05QuestReward||=!!i.tier05;
+   r.tier05Boss||=!!i.tier05Required;
    if(i.faction!=="Both"&&r.faction!==i.faction)return false;
    if(r.classNames&&!r.classNames.some(n=>i.classes.includes(n)))return false;
    return ["in-scope","exception","quest-level"].includes(i.levelScope)||i.levelScope==="quest-level-unverified"&&r.prerequisiteMinLevel>=40;
   });
-  const dungeon=sources.map(s=>candidateRoute(i,row,s)).find(Boolean)||null;
-  if(dungeon)routes.push(dungeon);
+  routes.push(...sources.map(s=>candidateRoute(i,row,s)).filter(Boolean));
   const route=routes[0]||null;
   items[row.id]={name:i.name,status:sources.some(s=>s.observed)?"observed":"corroborated",sources:sources.map(cleanSource),route,routes,questReview:questReviews.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason})), ...(route?{signature:signature(i)}:{})};
  }
@@ -55,7 +74,7 @@ export function attachSourceEvidence(catalog,snapshot){
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
   const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.length?"Dungeon":routeTypes[s.kind])])]};
-  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&r.rank===0&&r.rep===0&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&(r.type==="Dungeon"&&!r.raidDependencies.length||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
+  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&(["Dungeon","Vendor"].includes(r.type)&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
   if(!i.approved&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
    return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }
