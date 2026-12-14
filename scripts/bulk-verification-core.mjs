@@ -4,6 +4,10 @@ const idOf=x=>Number(x);
 const text=x=>typeof x==="string"?x.trim().normalize("NFKC").replace(/[‘’]/g,"'").toLowerCase():"";
 const num=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x))?Number(x):null;
 const arr=x=>Array.isArray(x)?x:[];
+// The master JSON has nested pairs; the addon Lua slice flattens them.
+const dropPairs=x=>{const a=arr(x);return a.every(Array.isArray)?a.filter(p=>p.length>=2&&validId(p[0])):Array.from({length:Math.floor(a.length/2)},(_,i)=>[a[i*2],a[i*2+1]]).filter(p=>validId(p[0]));};
+const positiveObservation=x=>Array.isArray(x)&&Number(x[0])>0&&Number(x[1])>0;
+const entitySources=(db,table,id)=>{const mask=num(db.src?.[table]?.[id]);return mask==null?[]:Object.entries(db.src?._names||{}).filter(([bit])=>Math.floor(mask/2**Number(bit))%2===1).map(([,name])=>name);};
 const equipSlots=new Set(["head","neck","shoulder","chest","waist","legs","feet","wrist","hands","finger","trinket","one-hand","two-hand","main hand","off hand","held in off-hand","shield","ranged","thrown","back","cloak","robe","relic","libram","totem","idol"]);
 const invTypes=new Set([1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,26,28]);
 const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s+(?:epic|rare|green|blue|purple|white|orange)\b|\s*(?:gm|test|debug|placeholder)\b)/i.test(n||"");
@@ -68,15 +72,18 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
    }
    for(const qid of arr(db.rew[id])){
     const q=db.quest[qid],flags=db.qflag?.[qid]||"",x=db.qx?.[qid];
-    leads.push({source:"forever-db",provenance:"mixed; quest chain review required",kind:"quest",id:qid,minLevel:num(q?.[2]),flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,url:"https://www.wowhead.com/forever/quest="+qid});
+    const questSources=entitySources(db,"quest",qid),corroborated=(ksrc.get(id)||[]).some(s=>s.kind==="quest"&&Number(s.source_id)===Number(qid));
+    const foreverQuest=questSources.some(s=>["questie","att","client"].includes(s));
+    leads.push({source:"forever-db",provenance:"mixed; quest chain review required",kind:"quest",id:qid,name:q?.[0],minLevel:num(q?.[2]),flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,questSources,corroborated:foreverQuest&&corroborated&&!String(flags).includes("u")&&!db.qgone?.[qid]&&!db.nyi?.["q"+qid],url:"https://www.wowhead.com/forever/quest="+qid});
    }
    for(const [table,kind] of [["drop","drop"],["odrop","object"],["idrop","container"]]){
-    const a=arr(db[table]?.[id]);for(let j=0;j+1<a.length;j+=2){
-     const sid=a[j],prefix=table==="drop"?"c":table==="odrop"?"o":"i",observed=db.seen?.[prefix+sid]?.[id];
-     leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":"mixed; could be Classic",kind,id:sid,observed:observed?true:false});
+    for(const [sid,chance] of dropPairs(db[table]?.[id])){
+     const prefix=table==="drop"?"c":table==="odrop"?"o":"i",sample=db.seen?.[prefix+sid]?.[id],observed=positiveObservation(sample),entity=prefix==="c"?db.npc:prefix==="o"?db.obj:db.item;
+     leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":"mixed; could be Classic",kind,id:sid,name:entity?.[sid]?.[0],observed,sample:observed?sample:undefined,chance,url:"https://www.wowhead.com/forever/"+(prefix==="c"?"npc":prefix==="o"?"object":"item")+"="+sid});
     }
    }
-   for(const [table,kind] of [["vend","vendor"],["rmade","crafted"]])for(const sid of arr(db[table]?.[id]))leads.push({source:"forever-db",provenance:"mixed; requirements not validated",kind,id:sid});
+   for(const sid of arr(db.vend?.[id])){const observed=Object.hasOwn(db.vendx?.[sid]||{},id);leads.push({source:"forever-db",provenance:observed?"recorded vendor listing; requirements not validated":"mixed; requirements not validated",kind:"vendor",id:sid,name:db.npc?.[sid]?.[0],observed,url:"https://www.wowhead.com/forever/npc="+sid});}
+   for(const sid of arr(db.rmade?.[id]))leads.push({source:"forever-db",provenance:"mixed; requirements not validated",kind:"crafted",id:sid,url:"https://www.wowhead.com/forever/spell="+sid});
   }
   const qlevels=leads.filter(s=>s.kind==="quest"&&!String(s.flags||"").includes("u")&&s.minLevel!==null).map(s=>s.minLevel);
   const req=num(local?.requiredLevel??k?.required_level??d?.[2]),ilvl=num(local?.itemLevel??k?.item_level??d?.[3]);
@@ -84,6 +91,7 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
   const scope=local?.levelScope||(req>60?"above-level-cap":exception?"exception":req>=40||ilvl>=45?"in-scope":(!req&&qlevels.some(x=>x>=40&&x<=60))?"quest-level-lead":(!req&&leads.some(s=>s.kind==="quest"))?"quest-level-unverified":req==null&&ilvl==null?"level-unverified":"below-level-floor");
   const rejected=directRow?reject(directRow):original?reject(original):null;
   const observed=leads.some(s=>s.observed);
+  const sourceStatus=observed?"observed":leads.some(s=>s.corroborated)?"corroborated":local?.approved?"catalog-supported":leads.length?"lead":"unknown";
   const explicitLevel=!!local||!!(k&&!estimated);
   const scopeExcluded=explicitLevel&&(scope==="above-level-cap"||scope==="below-level-floor");
   let status;
@@ -94,9 +102,9 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
   else if(local&&local.approved&&manual&&manual.routes?.some(r=>r.verified&&r.evidence)&&evidence.some(e=>e.source==="knowledge-base"&&!e.estimated))status="reviewed-corroborated";
   else if(local&&(local.approved||leads.length||k&&!estimated))status="partial";
   else status="unverified";
-  rows.push({id,name,status,scope,catalog:!!local,approved:!!local?.approved,requiredLevel:req,itemLevel:ilvl,rejected,estimated,conflicts,evidence,leads,restrictions:{catalogClasses:local?.classes,catalogFaction:local?.faction,kbClassMask:k?.class_mask,foreverDBClassMask:d?.[8],foreverDBSkill:d?.[9],foreverDBSkillRank:d?.[10],foreverDBRaceMask:d?.[11],foreverDBMinFaction:d?.[12],foreverDBMinReputation:d?.[13]},wowhead:"https://www.wowhead.com/forever/item="+id});
+  rows.push({id,name,status,sourceStatus,scope,catalog:!!local,approved:!!local?.approved,requiredLevel:req,itemLevel:ilvl,rejected,estimated,conflicts,evidence,leads,restrictions:{catalogClasses:local?.classes,catalogFaction:local?.faction,kbClassMask:k?.class_mask,foreverDBClassMask:d?.[8],foreverDBSkill:d?.[9],foreverDBSkillRank:d?.[10],foreverDBRaceMask:d?.[11],foreverDBMinFaction:d?.[12],foreverDBMinReputation:d?.[13]},wowhead:"https://www.wowhead.com/forever/item="+id});
  }
  rows.sort((a,b)=>a.id-b.id);
- const counts={};for(const row of rows)counts[row.status]=(counts[row.status]||0)+1;
- return {summary:{raw:rawMap.size,direct:directMap.size,catalog:cat.size,externalItems:{knowledgeBase:kitems.size,foreverDB:ditems.size},scanned:rows.length,statuses:counts,coverageComplete:false},rows};
+ const counts={},sourceStatuses={};for(const row of rows){counts[row.status]=(counts[row.status]||0)+1;sourceStatuses[row.sourceStatus]=(sourceStatuses[row.sourceStatus]||0)+1;}
+ return {summary:{raw:rawMap.size,direct:directMap.size,catalog:cat.size,externalItems:{knowledgeBase:kitems.size,foreverDB:ditems.size},scanned:rows.length,statuses:counts,sourceStatuses,coverageComplete:false},rows};
 }
