@@ -16,7 +16,7 @@ const preparedStarter=starterGear.flatMap(expandRandomAffixes).map(generalUseIte
 const fitsProfile=(i,p)=>i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor));
 const seedForProfile=id=>preparedStarter.filter(i=>fitsProfile(i,PROFILES[id]));
 const profileCatalogs=new Map();
-const refreshInterval=6*60*60*1000;
+const refreshInterval=60*60*1000;
 let snapshotPromise=null,refreshGeneration=0,activeRefresh=null;
 const diskCatalog=catalogCache();
 let autofilling=false;
@@ -751,7 +751,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=16&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema=17&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
@@ -768,4 +768,8 @@ async function refresh(manual=false){
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});
 $("more").addEventListener("click",()=>{visibleLimit+=100;render()});
 $("refresh").addEventListener("click",()=>refresh(true));
-render();refresh();setInterval(()=>refresh(),6*60*60*1000);
+// Check freshness once a minute; the hourly TTL prevents extra network requests.
+// This avoids skipping an entire hour when the initial fetch finishes after the timer starts.
+render();refresh();setInterval(()=>refresh(),60*1000);
+// Catch up after a sleeping or backgrounded browser tab becomes visible.
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});

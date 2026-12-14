@@ -1408,3 +1408,16 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.ok(!app.includes('$("rogue-mode").setAttribute("aria-pressed"'));
  assert.ok(app.includes('textContent=sub?"Sub":"Ass"'));
  });
+
+ test("Catalog refresh uses an hourly client interval and server cache lifetime",()=>{
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ const api=readFileSync(new URL("./api/catalog.js",import.meta.url),"utf8");
+ assert.ok(app.includes("const refreshInterval=60*60*1000;"));
+ assert.ok(app.includes("setInterval(()=>refresh(),60*1000)"));
+ assert.ok(app.includes("Date.now()-cached.checkedAt<refreshInterval"));
+ assert.ok(app.includes('document.addEventListener("visibilitychange"'));
+ assert.ok(api.includes("const ttl=60*60*1000;"));
+ assert.ok(api.includes("ttl-(Date.now()-data.loadedAt)"));
+ assert.ok(api.includes("public, max-age=0, s-maxage=${remaining}"));
+ assert.ok(api.includes('req.query?.refresh?"no-store"'));
+ });
