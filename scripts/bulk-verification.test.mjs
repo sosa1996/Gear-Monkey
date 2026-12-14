@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {verifyBulk} from "./bulk-verification-core.mjs";
 import {makeSourceSnapshot,attachSourceEvidence} from "./source-evidence.mjs";
+import {premierPvpSource} from "./bulk-verification-pvp.mjs";
+import {reputationVendorIndex} from "./bulk-verification-reputation.mjs";
 import {questRouteReview} from "./quest-route-review.mjs";
 const item=(id,name,more={})=>({id,name,slot:"Head",quality:3,itemLevel:55,requiredLevel:50,stats:{str:10},approved:true,...more});
 function fixture(){
@@ -234,4 +236,34 @@ test("quest groups require every quest and failed alternatives do not leak their
  assert.deepEqual(route.prerequisiteQuestIds,[11,13]);
  delete db.qx[11];
  assert.equal(questRouteReview(db,null,lead).route,null);
+});
+
+test("Premier PvP armor uses the exact faction, vendor, rank and upgrade materials",()=>{
+ const rare=item(274246,"Premier Lamellar Headguard",{itemLevel:62,requiredLevel:55,faction:"Horde",tooltip:"Binds when picked up\nRequires Level 55"});
+ const epic=item(274253,"Premier Warlord's Lamellar Helm",{quality:4,itemLevel:71,requiredLevel:60,faction:"Horde",tooltip:"Binds when picked up\nRequires Level 60"});
+ const db={item:{
+  274246:[rare.name,3,55,62,4,4,1,0,1],
+  274253:[epic.name,4,60,71,4,4,1,0,1],
+  275241:["Premier Emboldened Helmet Seal"],
+ }};
+ const purchase=premierPvpSource(rare,db).route;
+ assert.deepEqual([purchase.type,purchase.faction,purchase.rank,purchase.vendorId],["PvP","Horde",0,12792]);
+ assert.deepEqual(purchase.currencies,{honor:9000,marks:{id:20560,quantity:15}});
+ const upgrade=premierPvpSource(epic,db).route;
+ assert.deepEqual([upgrade.rank,upgrade.baseItemId,upgrade.upgradeItemId,upgrade.currencies.honor],[13,274246,275241,2650]);
+ assert.equal(premierPvpSource({...rare,faction:"Alliance"},db),null);
+ assert.equal(premierPvpSource({...rare,id:16474},db),null);
+ delete db.item[275241];
+ assert.equal(premierPvpSource(epic,db),null);
+});
+test("reputation vendors require an exact listing and carry the required standing",()=>{
+ const gear=item(274417,"Barkskin Baubles",{faction:"Both",tooltip:"Requires Barkskin Tribe - Revered"});
+ const db={kovrep:{2811:{6:[274417]}},rfac:{2811:"Barkskin Tribe"},rfaci:{2811:["b"]},
+  repnpc:{2811:{q:[24]}},vend:{274417:[24]},npc:{24:["Dala Fairmaw"]},nfac:{24:"AH"},
+  item:{274417:[gear.name,3,50,55,4,1,1,0,0,0,0,-1,2811,6]}};
+ const verify=reputationVendorIndex(db),found=verify(gear).route;
+ assert.deepEqual([found.type,found.rep,found.faction,found.vendorId],["Reputation",4,"Both",24]);
+ assert.equal(verify({...gear,tooltip:"Requires Barkskin Tribe - Honored"}),null);
+ db.vend[274417]=[25];
+ assert.equal(reputationVendorIndex(db)(gear),null);
 });

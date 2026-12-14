@@ -1,8 +1,10 @@
 import {questRouteReview,knownNonRaidZone,questLocationIndex} from "./quest-route-review.mjs";
 import {craftRestrictions} from "../guide-data.mjs";
+import {premierPvpSource} from "./bulk-verification-pvp.mjs";
+import {reputationVendorIndex} from "./bulk-verification-reputation.mjs";
 // Compact derived acquisition evidence from a successful bulk scan.
 // Keep source observation separate from complete optimizer eligibility.
-const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",quest:"Quest",crafted:"Crafted"};
+const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",quest:"Quest",crafted:"Crafted",pvp:"PvP",reputation:"Reputation"};
 const norm=s=>String(s||"").trim().normalize("NFKC").replace(/[’‘]/g,"'").toLowerCase();
 const same=(a,b)=>norm(a)===norm(b);
 const signature=i=>[i.name,i.requiredLevel??null,i.itemLevel??null,i.quality??null,i.slot,i.weapon??null,i.armor??null,i.faction??null,(i.classes||[]).slice().sort().join(","),i.rank??null,i.rep??null,!!i.raidHints,!!i.tier05,!!i.tier05Required,i.tooltip||""];
@@ -10,6 +12,23 @@ const simpleDungeonNames=new Set(["Ragefire Chasm","Wailing Caverns","The Deadmi
 const summon=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
 const restrictedText=/\bRequires\s+(?!Level\b)[^\n]+|Classes:|Races:|Alliance Only|Horde Only/i;
 const cleanSource=s=>({kind:s.kind,id:Number(s.id),name:s.name||"",areas:s.areas||[],url:s.url,observed:!!s.observed,corroborated:!!s.corroborated,minLevel:s.minLevel??null});
+// Item-specific observations published on ForeverDB's item and creature pages.
+// These sightings are separate from the public bulk feed's current coverage.
+const reviewedDrops=new Map([
+ [4080,[2925,"Silvermane Howler","The Hinterlands","https://foreverdb.net/npc/2925-silvermane-howler"]],
+ [5079,[690,"Cold Eye Basilisk","Stranglethorn Vale","https://foreverdb.net/item/5079-cold-basilisk-eye"]],
+ [14665,[7269,"Scarab","Zul'Farrak","https://foreverdb.net/npc/7269-scarab"]],
+ [14661,[12206,"Primordial Behemoth","Maraudon","https://foreverdb.net/item/14661-keepers-cord"]],
+ [14782,[7247,"Sandfury Soul Eater","Zul'Farrak","https://foreverdb.net/item/14782-khans-gloves"]],
+ [4090,[7269,"Scarab","Zul'Farrak","https://foreverdb.net/npc/7269-scarab"]],
+]);
+function reviewedDrop(item,db){
+ const record=reviewedDrops.get(item.id);
+ if(!record||!same(db.item?.[item.id]?.[0],item.name)||db.nyi?.["i"+item.id])return null;
+ const [id,name,area,url]=record;
+ if(!same(db.npc?.[id]?.[0],name)||db.nevent?.[id])return null;
+ return {kind:"drop",id,name,areas:[area],url,observed:true};
+}
 const knownRaids=new Set(["The Barrow Deeps","Hyjal Summit","Onyxia's Lair"]);
 const supportedScope=i=>["in-scope","exception","quest-level"].includes(i.levelScope);
 const pendingAcquisition=i=>["Acquisition source or its restrictions require verification.","Quest minimum level or prerequisite chain needs verification."].includes(i.acquisitionNote);
@@ -90,6 +109,7 @@ function craftedRoute(i,row,db,listings){
 export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
  const questMap=new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
  const listings=tradeableCrafts(db),questLocations=db?questLocationIndex(db):null;
+ const reputation=db?reputationVendorIndex(db):null;
  const byId=new Map(catalog.map(i=>[i.id,i])),items={};
  for(const row of report.rows){
   const i=byId.get(row.id);
@@ -98,6 +118,12 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   const reviewable=!i.approved&&!row.rejected&&!row.conflicts.length&&pendingAcquisition(i);
   const craft=reviewable&&db?craftedRoute(i,row,db,listings):null;
   if(craft)sources.push({kind:"crafted",id:craft.spell,name:craft.label,url:craft.evidence,corroborated:true});
+  const vendor=reviewable&&db&&supportedScope(i)&&!i.raidHints&&!i.tier05&&!i.tier05Required
+   ?premierPvpSource(i,db)||reputation(i)
+   :null;
+  if(vendor)sources.push(vendor.lead);
+  const drop=reviewable&&db?reviewedDrop(i,db):null;
+  if(drop&&!sources.some(s=>s.kind==="drop"&&s.id===drop.id&&s.observed))sources.push(drop);
   if(!sources.length&&!db)continue;
   const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s,{locations:questLocations,market:listings})})):[];
   const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
@@ -111,6 +137,7 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   });
   routes.push(...sources.map(s=>candidateRoute(i,row,s)).filter(Boolean));
   if(craft){const {spell,...route}=craft;routes.push(route);}
+  if(vendor)routes.push(vendor.route);
   const route=routes[0]||null;
   const status=sources.some(s=>s.observed)?"observed":sources.length?"corroborated":"lead";
   // Preserve named leads from the same ForeverDB feed for research. One per
@@ -139,7 +166,7 @@ export function attachSourceEvidence(catalog,snapshot){
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
   const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.some(a=>knownRaids.has(a))?"Raid":s.kind==="drop"&&s.areas.some(a=>simpleDungeonNames.has(a))?"Dungeon":routeTypes[s.kind])])]};
-  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&((["Dungeon","Vendor","Drop"].includes(r.type)||r.type==="Crafted"&&!Object.hasOwn(craftRestrictions,i.id))&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
+  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&((["Dungeon","Vendor","Drop","PvP","Reputation"].includes(r.type)||r.type==="Crafted"&&!Object.hasOwn(craftRestrictions,i.id))&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
   if(!i.approved&&row.status!=="lead"&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
    return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }

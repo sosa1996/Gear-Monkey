@@ -50,7 +50,7 @@ jobs:
             git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
             remote=$(git rev-parse origin/main)
             # Compare with the exact input snapshot used by this scan.
-            if ! git diff --quiet "$baseline" "$remote" -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verify.mjs' 'scripts/bulk-verification-core.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs' '.github/workflows/bulk-verification.yml'; then
+            if ! git diff --quiet "$baseline" "$remote" -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verif*.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs' '.github/workflows/bulk-verification.yml'; then
               echo 'Catalog inputs changed; leaving publication to a newer run.'
               echo 'Source evidence publication skipped: catalog inputs changed.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
