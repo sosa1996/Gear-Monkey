@@ -1,3 +1,4 @@
+import {mergeReviewedDiscoveries} from "./catalog.mjs";
 import {copyFile,mkdir,readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
@@ -11,7 +12,7 @@ await mkdir("dist/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){
  await copyFile("assets/horde/"+asset,"dist/assets/horde/"+asset);
 }
-await writeFile("dist/guide-snapshot.json",gunzipSync(await readFile("guide-snapshot.json.gz")));
+await writeFile("dist/guide-snapshot.json",JSON.stringify(mergeReviewedDiscoveries(JSON.parse(gunzipSync(await readFile("guide-snapshot.json.gz"))))));
 for(const name of names){
  const content=rewrite(sources[name]);
  await writeFile("dist/"+name,content);
