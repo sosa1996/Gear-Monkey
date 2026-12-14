@@ -153,6 +153,16 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
    if(!sources.some(s=>s.kind==="quest"&&s.id===lead.id))sources.push(lead);
    if(!routes.some(r=>r.evidence===route.evidence))routes.push(route);
   }
+  // ForeverDB recorded this exact equipment drop from a quest reward container.
+  // The container inherits the quest's faction, level and prerequisite checks.
+  const basket=sources.find(s=>s.kind==="container"&&s.id===19035&&s.observed);
+  if(reviewable&&db&&basket&&supportedScope(i)&&itemConstraints(i,row)&&!i.rank&&!i.raidHints&&
+     db.qinfo?.[7840]?.rw?.includes(basket.id)&&db.quest?.[7840]?.[0]==="Lard Lost His Lunch"){
+   const {route}=questRouteReview(db,questMap,{kind:"quest",id:7840,observed:true},{locations:questLocations,market:listings});
+   if(route&&(i.faction==="Both"||i.faction===route.faction)){
+    routes.push({...route,label:"Lard's Special Picnic Basket – "+route.label,containerId:basket.id});
+   }
+  }
   const route=routes[0]||null;
   const status=sources.some(s=>s.observed)?"observed":sources.length?"corroborated":"lead";
   // Preserve named leads from the same ForeverDB feed for research. One per
@@ -168,7 +178,13 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
    }
   }
   if(!sources.length)continue;
-  items[row.id]={name:i.name,status,sources:sources.map(cleanSource),route,routes,questReview:questReviews.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason})), ...(route?{signature:signature(i)}:{})};
+  items[row.id]={name:i.name,status,sources:sources.map(cleanSource),route,routes,questReview:questReviews.flatMap(({id,reason,route})=>{
+   if(reason)return [{id,reason}];
+   if(i.levelScope==="quest-level-unverified"&&route?.prerequisiteMinLevel<40){
+    return [{id,reason:"Verified quest chain requires level "+route.prerequisiteMinLevel+", below the planner's level 40 threshold."}];
+   }
+   return [];
+  }), ...(route?{signature:signature(i)}:{})};
  }
  return {version:"Forever",source:"https://github.com/foreverfraddons/forever-db",items};
 }

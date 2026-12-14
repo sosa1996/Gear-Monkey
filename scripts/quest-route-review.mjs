@@ -25,6 +25,7 @@ const reviewedQuestObjects=new Map([
 // These specific collection objectives and their locations are described
 // on the linked Wowhead Forever quest pages. Preserve the full chain checks.
 const reviewedQuestObjectives=new Map([
+ ["501:3496",[2384,"drop","Hillsbrad Foothills"]],
  ["2937:9324",[2707,"drop","The Hinterlands"]],
  ["3527:10660",[7272,"drop","Zul'Farrak"]],
  ["3527:10661",[7795,"drop","Zul'Farrak"]],
