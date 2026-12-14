@@ -1583,11 +1583,26 @@ test("Tooltip sentences start on new lines without breaking decimal stats or abb
 
 test("EP tooltip keeps evaluation separate from native item tooltips and uses compact comparison lines",async()=>{
  const {epTooltipText}=await import("./ui.mjs");
- assert.equal(epTooltipText({value:22,damage:3.4,comparison:"Current Sword",powers:[["AP",20],["SP",15]],ehp:[125,120]}),"Equivalency Points :-\n+22 EP\n\nEffective Health\nEHP : +125\nEHP VS lvl 63 : +120\n\nEst DPS and offensive stats\n+3.4 Est. DPS vs Current Sword\n15 SP , 20 AP");
+ assert.equal(epTooltipText({value:22,damage:3.4,comparison:"Current Sword",powers:[["AP",20],["SP",15]],ehp:[125,120]}),"Equivalency Points :-\n+22 EP\n\nEffective Health\nEHP : +125\nEHP VS lvl 63 : +120\n\nEst DPS and offensive stats\n+3.4 Est. DPS vs Current Sword\n+15 SP , +20 AP");
  assert.equal(epTooltipText({value:5,damage:null,powers:[]}),"Equivalency Points :-\n+5 EP");
  const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
  const show=app.slice(app.indexOf("function showTip("),app.indexOf("function positionTip("));
  assert.doesNotMatch(show,/evaluation|epTooltipText|Effective Health|Equivalency Points/);
  assert.match(app,/"data-ep":scoreHint/);
  assert.match(app,/\[p.level,63\]/);
+});
+
+test("EP offensive power lines show signed net gear gains and losses, not the candidate's raw totals",async()=>{
+ const {powerChanges}=await import("./engine.mjs");
+ const {epTooltipText}=await import("./ui.mjs");
+ const p=PROFILES["paladin-ret"],settings=defaults(p);
+ const powers=powerChanges(p,settings,{ap:40,sp:10},{ap:25,sp:35});
+ assert.deepEqual(powers,[["AP",-15],["SP",25]]);
+ assert.equal(epTooltipText({value:10,damage:1.2,comparison:"Current weapon",powers}),"Equivalency Points :-\n+10 EP\n\nEst DPS and offensive stats\n+1.2 Est. DPS vs Current weapon\n+25 SP , −15 AP");
+ assert.deepEqual(powerChanges(p,settings,{ap:40,sp:10},{ap:40}),[["SP",-10]]);
+ assert.deepEqual(powerChanges(p,settings,{ap:40,sp:10},{ap:40,sp:10}),[]);
+ const warrior=PROFILES["warrior-fury"];
+ assert.deepEqual(powerChanges(warrior,defaults(warrior),{ap:20},{ap:30,sp:50}),[["AP",10]]);
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ assert.match(app,/powerChanges\(p,settings,s\.stats,after\.stats\)/);
 });

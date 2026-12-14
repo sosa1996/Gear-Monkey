@@ -202,6 +202,13 @@ export function itemPowerBreakdown(p,f,item){
  if(w.firePower>0)add("Fire SP",n(s,"firePower"));
  return out;
 }
+// Compare relevant passive power totals after a legal gear swap, including
+// lost equipment and set bonuses. This is not an EP-to-power conversion.
+export function powerChanges(p,f,before,after){
+ const old=new Map(itemPowerBreakdown(p,f,{stats:before||{}}));
+ const next=new Map(itemPowerBreakdown(p,f,{stats:after||{}}));
+ return [...new Set([...old.keys(),...next.keys()])].map(label=>[label,(next.get(label)||0)-(old.get(label)||0)]).filter(([,amount])=>amount!==0);
+}
 // WoWSims Forever: sim/core/base_stats.go, character.go, racials.go,
 // armor_test.go. Unbuffed level-60 physical EHP from health and armor only.
 // No avoidance, block, damage-reduction talents/stances, magic or temporary effects.

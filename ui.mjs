@@ -132,8 +132,8 @@ export function tooltipSentenceBreaks(text){
  });
 }
 
-// Compact EP-only comparison tooltip. Power values are passive item stats;
- // EHP and DPS are signed differences versus the current equipped set.
+// Compact EP-only comparison tooltip. Power, EHP and DPS are signed
+// differences versus the current equipped set.
 export function epTooltipText({value,damage,comparison,powers=[],ehp=null},format=String){
  const signed=(n,formatter=format)=>(n>0?"+":n<0?"−":"")+formatter(Math.abs(n));
  const lines=["Equivalency Points :-",signed(value)+" EP"];
@@ -145,7 +145,7 @@ export function epTooltipText({value,damage,comparison,powers=[],ehp=null},forma
  if(Number.isFinite(damage)||offensive.length){
   lines.push("","Est DPS and offensive stats");
   if(Number.isFinite(damage))lines.push(signed(damage,n=>n.toFixed(1))+" Est. DPS vs "+comparison);
-  if(offensive.length)lines.push(offensive.map(([label,amount])=>format(amount)+" "+label).join(" , "));
+  if(offensive.length)lines.push(offensive.map(([label,amount])=>signed(amount)+" "+label).join(" , "));
  }
  return lines.join("\n");
 }
