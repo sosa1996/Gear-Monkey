@@ -1,4 +1,4 @@
-import {mkdir,writeFile,rename,readFile} from "node:fs/promises";
+import {mkdir,writeFile,rename} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
 import {readOwnedCache,buildOwnedCatalog} from "../item cache/load.mjs";
@@ -18,7 +18,7 @@ async function download(url,gzip=false){
  const bytes=Buffer.from(await res.arrayBuffer());
  if(bytes.length>150*1024*1024)throw Error("Download too large: "+url);
  const json=JSON.parse((gzip?gunzipSync(bytes,{maxOutputLength:512*1024*1024}):bytes).toString("utf8"));
- return {json,sha256:sha(bytes),url:res.url};
+ return {json,sha256:sha(bytes),url};
 }
 async function loadKB(){
  const meta=await download(API+"meta.json");
