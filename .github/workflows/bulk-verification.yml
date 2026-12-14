@@ -1,0 +1,54 @@
+name: Bulk item verification
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bulk-verification.yml'
+      - 'scripts/bulk-verif*.mjs'
+      - 'catalog.mjs'
+      - 'guide-data.mjs'
+      - 'item cache/manifest.json'
+      - 'item cache/wowhead-direct.json'
+permissions:
+  contents: read
+concurrency:
+  group: bulk-item-verification
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test verification rules
+        run: node --test scripts/bulk-verification.test.mjs
+      - name: Scan all item IDs
+        run: node --max-old-space-size=4096 scripts/bulk-verify.mjs
+      - name: Publish verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bulk-item-verification
+          path: |
+            verification cache/*.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Report summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f 'verification cache/summary.json' ]; then
+            echo '## Verification results' >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+            cat 'verification cache/summary.json' >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f 'verification cache/last-attempt.json' ]; then
+            echo '## Verification incomplete' >> "$GITHUB_STEP_SUMMARY"
+            cat 'verification cache/last-attempt.json' >> "$GITHUB_STEP_SUMMARY"
+          fi
