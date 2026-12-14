@@ -6,6 +6,7 @@ import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats
 import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
+const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",naturePower:"Nature spell damage",firePower:"Fire spell damage",holyPower:"Holy spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
@@ -394,7 +395,7 @@ function itemLink(i,icon=false,eager=false){
   a.classList.add("item-art","item-loading");
   a.setAttribute("aria-busy","true");
   const finish=()=>{a.classList.remove("item-loading");a.removeAttribute("aria-busy");};
-  const candidates=itemIconCandidates(i,cachedItemIcons);let attempt=0;
+  const candidates=itemIconCandidates(i,cachedItemIcons,reviewedItemIcons);let attempt=0;
   const img=node("img",{class:"icon q"+i.quality,alt:"",loading:eager?"eager":"lazy",decoding:"async",onload:finish,onerror:()=>{
    if(++attempt<candidates.length){img.src=candidates[attempt];return;}
    finish();

@@ -10,13 +10,25 @@ export function equipmentRequests(items){
  for(const item of items){
   const icon=item.iconName||item.icon;
   if(realItemIcon(icon))names.add(icon.toLowerCase());
-  const fd=item.iconFileDataId,id=item.itemId||item.baseItemId||item.id;
+  // Some Wowhead records carry the actual FileDataID as the icon name.
+  const fd=Number(item.iconFileDataId||(/^\d+$/.test(String(icon||""))?icon:0)),id=item.itemId||item.baseItemId||item.id;
   if(Number.isSafeInteger(fd)&&fd>0&&Number.isSafeInteger(id)&&id>0){
    if(!byTexture.has(fd))byTexture.set(fd,new Set());
    byTexture.get(fd).add(id);
   }
  }
  return {names,byTexture};
+}
+// A small index repairs older browser catalogs without duplicating image files.
+export function reviewedIconIndex(items,cached){
+ const index={};
+ for(const item of items){
+  const id=item.baseItemId||item.id;
+  if(!Number.isSafeInteger(id)||id<=0||!realItemIcon(item.icon))continue;
+  const file=item.icon.toLowerCase()+".jpg";
+  if(cached.has(file))index[id]=file;
+ }
+ return index;
 }
 // The full library stays in Git; only art referenced by current items is published.
 export async function publishEquipmentIcons(dir,dest,items,existing=new Set()){
@@ -42,6 +54,7 @@ export async function publishEquipmentIcons(dir,dest,items,existing=new Set()){
    seen.add(fd);count++;
    if(typeof data!=="string")throw Error("Invalid texture payload "+fd);
    if(realItemIcon(name)&&names.has(name.toLowerCase()))offer(name.toLowerCase()+".jpg",data);
+   if(names.has(String(fd)))offer(fd+".jpg",data);
    const ids=byTexture.get(fd)||new Set();
    // Explicit mappings are accepted only when the current catalog confirms that same texture.
    for(const id of ids)offer("item-"+id+".jpg",data);

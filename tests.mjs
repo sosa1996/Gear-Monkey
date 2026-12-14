@@ -1480,12 +1480,12 @@ test("Reviewed Forever discoveries retain the verified item artwork",async()=>{
  }
 });
 
-test("Item icons use verified local overrides, CDN, cached image and offline question mark",async()=>{
+test("Item icons use verified local overrides, cached image, CDN and offline question mark",async()=>{
  const {itemIconCandidates}=await import("./ui.mjs");
  const {validIconJpeg}=await import("./scripts/cache-item-icons.mjs");
  const known={id:278555,icon:"INV_HAMMER_08"};
  const cached=new Set(["item-278555.jpg","inv_hammer_08.jpg","missing.svg"]);
- assert.deepEqual(itemIconCandidates(known,cached),["./assets/item-icons/item-278555.jpg","https://wow.zamimg.com/images/wow/icons/medium/inv_hammer_08.jpg","./assets/item-icons/inv_hammer_08.jpg","./assets/item-icons/missing.svg"]);
+ assert.deepEqual(itemIconCandidates(known,cached),["./assets/item-icons/item-278555.jpg","./assets/item-icons/inv_hammer_08.jpg","https://wow.zamimg.com/images/wow/icons/medium/inv_hammer_08.jpg","./assets/item-icons/missing.svg"]);
  assert.deepEqual(itemIconCandidates({...known,icon:"inv_misc_questionmark"},cached),["./assets/item-icons/item-278555.jpg","./assets/item-icons/missing.svg"]);
  assert.deepEqual(itemIconCandidates({id:1,icon:"inv_misc_questionmark"},cached),["./assets/item-icons/missing.svg"]);
  assert.deepEqual(itemIconCandidates({id:1,icon:"../bad"},cached),["./assets/item-icons/missing.svg"]);
@@ -1505,4 +1505,16 @@ test("Game-client icon library matches names and verified FileDataIDs without gu
  assert.equal(itemIconCandidates(review,new Set(["item-278555.jpg"]))[0],"./assets/item-icons/item-278555.jpg");
  const bytes=readFileSync(new URL("./item cache/icons/item-278555.jpg",import.meta.url));
  assert.equal(bytes[0],255);assert.equal(bytes[1],216);
+});
+
+test("Local equipment artwork repairs stale catalog placeholders and numeric texture IDs",async()=>{
+ const {itemIconCandidates}=await import("./ui.mjs");
+ const {equipmentRequests,reviewedIconIndex}=await import("./scripts/publish-equipment-icons.mjs");
+ const files=new Set(["inv_hammer_08.jpg","8101155.jpg","item-280729.jpg"]);
+ const index=reviewedIconIndex([{id:42,icon:"inv_hammer_08"},{id:43,icon:"not_cached"}],files);
+ assert.deepEqual(index,{42:"inv_hammer_08.jpg"});
+ assert.deepEqual(itemIconCandidates({id:42,icon:"inv_misc_questionmark"},files,index),["./assets/item-icons/inv_hammer_08.jpg","./assets/item-icons/missing.svg"]);
+ assert.deepEqual(itemIconCandidates({id:42,icon:"inv_hammer_08"},files,index),["./assets/item-icons/inv_hammer_08.jpg","https://wow.zamimg.com/images/wow/icons/medium/inv_hammer_08.jpg","./assets/item-icons/missing.svg"]);
+ assert.deepEqual(itemIconCandidates({id:280729,icon:"8101155"},files),["./assets/item-icons/item-280729.jpg","./assets/item-icons/8101155.jpg","./assets/item-icons/missing.svg"]);
+ assert.deepEqual([...equipmentRequests([{itemId:280729,iconName:"8101155"}]).byTexture.get(8101155)],[280729]);
 });

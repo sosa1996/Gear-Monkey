@@ -1,15 +1,19 @@
 import {creatureBonus,parseStats,realItemIcon} from "./catalog.mjs";
-// A manually verified item-ID image wins, then the CDN, then the saved copy.
-export function itemIconCandidates(item,cached=new Set()){
+// Prefer saved original game artwork; external access is only a fallback.
+export function itemIconCandidates(item,cached=new Set(),reviewedIcons={}){
  const base="./assets/item-icons/",urls=[],id=Number(item.baseItemId||item.id);
  if(Number.isSafeInteger(id)&&id>0&&cached.has("item-"+id+".jpg"))urls.push(base+"item-"+id+".jpg");
  if(realItemIcon(item.icon)){
   const file=item.icon.toLowerCase()+".jpg";
-  urls.push("https://wow.zamimg.com/images/wow/icons/medium/"+file);
   if(cached.has(file))urls.push(base+file);
+  if(!/^\d+\.jpg$/.test(file))urls.push("https://wow.zamimg.com/images/wow/icons/medium/"+file);
+ }else{
+  // Older browser catalogs may still have a placeholder for a reviewed item.
+  const file=reviewedIcons[id];
+  if(typeof file==="string"&&cached.has(file))urls.push(base+file);
  }
  urls.push(base+"missing.svg");
- return urls;
+ return [...new Set(urls)];
 }
 // Keep catalog identifiers and numeric ranges intact while formatting player-facing text.
 export function displayText(value){
