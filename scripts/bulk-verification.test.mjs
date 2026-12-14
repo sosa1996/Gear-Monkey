@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {verifyBulk} from "./bulk-verification-core.mjs";
 import {makeSourceSnapshot,attachSourceEvidence} from "./source-evidence.mjs";
+import {questRouteReview} from "./quest-route-review.mjs";
 const item=(id,name,more={})=>({id,name,slot:"Head",quality:3,itemLevel:55,requiredLevel:50,stats:{str:10},approved:true,...more});
 function fixture(){
  return {
@@ -69,4 +70,34 @@ test("source evidence does not grant eligibility without validated ordinary dung
  assert.equal(raid.items[2].route,null);
  assert.equal(attachSourceEvidence(f.catalog,raid)[1].approved,false);
  assert.equal(attachSourceEvidence(f.catalog,raid)[1].sourceVerification.status,"observed");
+});
+
+test("recorded reward links are recovered even when absent in the merged reward index",()=>{
+ const f=fixture();f.db.rew={};f.db.qinfo={10:{ch:[2]}};
+ const row=verifyBulk(f).rows[1];
+ assert.equal(row.sourceStatus,"observed");
+ assert.equal(row.leads.find(x=>x.source==="forever-db"&&x.kind==="quest").observed,true);
+});
+test("quest routes retain faction, class, race and minimum level across prerequisites",()=>{
+ const db={quest:{10:["A reward",50,45],9:["A prerequisite",55,50]},qx:{10:[77,1,[9]],9:[1,1]},qinfo:{10:{ch:[2]},9:{lv:55}},qflag:{10:"Ac",9:"Ac"},qg:{10:["c5"],9:["c5"]},qe:{10:["c5"],9:["c5"]},npc:{5:["Quest giver"]},ind:{},area:{}};
+ const kb={quests:[{id:10,required_level:45,faction:"Alliance",classes:"Warrior",zone:"Azshara"},{id:9,required_level:50,faction:"Alliance",classes:"Warrior",zone:"Azshara"}]};
+ const lead={id:10,kind:"quest",observed:true},result=questRouteReview(db,kb,lead);
+ assert.equal(result.reason,null);assert.equal(result.route.faction,"Alliance");
+ assert.deepEqual(result.route.raceNames,["Human"]);assert.deepEqual(result.route.classNames,["Warrior"]);
+ assert.equal(result.route.prerequisiteMinLevel,50);
+ db.ind={c5:[17]};db.area={17:["Hyjal Summit"]};
+ assert.deepEqual(questRouteReview(db,kb,lead).route.raidDependencies,["Hyjal Summit"]);
+ db.area[17]=["Molten Core"];assert.equal(questRouteReview(db,kb,lead).route,null);
+ db.ind={};db.qx[9][13]=[356,1];assert.equal(questRouteReview(db,kb,lead).route,null);
+});
+test("complete quest evidence promotes an existing matching tooltip and preserves the level threshold",()=>{
+ const f=fixture(),i=f.catalog[1];Object.assign(i,{faction:"Both",classes:["Warrior"],routes:[],tooltip:"Quest Cap",acquisitionNote:"Quest minimum level or prerequisite chain needs verification."});
+ Object.assign(f.db,{qinfo:{10:{ch:[2]}},qx:{10:[0,0]},qg:{10:["c5"]},npc:{5:["Quest giver"]}});
+ Object.assign(f.kb.quests[0],{zone:"Azshara",required_level:45,faction:"Both"});
+ const report=verifyBulk(f),snap=makeSourceSnapshot(f.catalog,report,{db:f.db,kb:f.kb});
+ assert.equal(snap.items[2].route.type,"Quest");
+ assert.equal(attachSourceEvidence(f.catalog,snap)[1].approved,true);
+ assert.equal(attachSourceEvidence(f.catalog,snap)[1].levelScope,"quest-level");
+ f.db.quest[10][2]=20;f.kb.quests[0].required_level=20;
+ assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2].route,null);
 });
