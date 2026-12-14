@@ -53,7 +53,7 @@ if(!kb||!forever){
 }
 await atomic("report.json",{summary,rows:report.rows});
 await atomic("summary.json",summary);
-const snapshot=makeSourceSnapshot(catalog,report);
+const snapshot=makeSourceSnapshot(catalog,report,{db:forever.db,kb});
 await atomic("source-evidence.json",snapshot);
 console.log("Source evidence: "+JSON.stringify({items:Object.keys(snapshot.items).length,observed:Object.values(snapshot.items).filter(x=>x.status==="observed").length,corroborated:Object.values(snapshot.items).filter(x=>x.status==="corroborated").length,promotable:Object.values(snapshot.items).filter(x=>x.route).length}));
 console.log(JSON.stringify(summary));
