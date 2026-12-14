@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {verifyBulk} from "./bulk-verification-core.mjs";
+const item=(id,name,more={})=>({id,name,slot:"Head",quality:3,itemLevel:55,requiredLevel:50,stats:{str:10},approved:true,...more});
+function fixture(){
+ return {
+ raw:[{itemId:1,name:"Helm"},{itemId:2,name:"Quest Cap"},{itemId:3,name:"[TMP] test"}],
+ catalog:[item(1,"Helm"),item(2,"Quest Cap",{approved:false,requiredLevel:null,itemLevel:20,levelScope:"quest-level-unverified"})],
+ reviewed:[{id:1,routes:[{verified:true,evidence:"https://www.wowhead.com/forever/item=1"}]}],
+ kb:{items:[{id:1,name:"Helm",slot:"Head",item_level:55,required_level:50,quality:3,strength:10},{id:2,name:"Quest Cap",slot:"Head",required_level:0,item_level:20,quality:3,strength:10},{id:4,name:"New Helm",slot:"Head",required_level:50},{id:5,name:"Old Helm",slot:"Head",required_level:50,estimated:1},{id:6,name:"Low Helm",slot:"Head",required_level:5},{id:7,name:"Estimated low helm",slot:"Head",required_level:5,estimated:1}],quests:[{id:10,min_level:45}],sources:[{item_id:2,kind:"quest",source_id:10}]},
+ db:{meta:{schema:1},item:{1:["Helm",3,50,55,4,1,1],2:["Quest Cap",3,0,20,4,1,1],8:["Observed Helm",3,50,55,4,1,1]},quest:{10:["Quest",50,45]},rew:{2:[10]},qx:{10:[0,0,[9]]},drop:{8:[99,500]},seen:{c99:{8:[1,20]}}},
+ reject:r=>r.itemId===3?"non-player-item":null
+ };
+}
+test("statuses are conservative; unknown quest levels are preserved and external candidates never equip",()=>{
+ const f=fixture(),copy=JSON.stringify(f.catalog),report=verifyBulk(f);
+ assert.deepEqual(report.rows.map(x=>x.status),["reviewed-corroborated","partial","excluded","missing-candidate","unverified","excluded","unverified","missing-candidate"]);
+ assert.equal(report.rows[1].scope,"quest-level-unverified");
+ assert.equal(report.rows[1].approved,false);
+ assert.equal(report.rows[1].leads[0].minLevel,45);
+ assert.deepEqual(report.rows[1].leads[1].prerequisites,[9]);
+ assert.equal(report.rows[7].approved,false);
+ assert.equal(report.summary.coverageComplete,false);
+ assert.equal(JSON.stringify(f.catalog),copy);
+});
+test("conflicts in current stats are flagged but Classic estimates do not override the catalog",()=>{
+ const f=fixture();f.kb.items[0].strength=20;
+ assert.equal(verifyBulk(f).rows[0].status,"conflict");
+ f.kb.items[0].estimated=1;
+ assert.notEqual(verifyBulk(f).rows[0].status,"conflict");
+});
+test("duplicate IDs and unknown feed schema fail safely",()=>{
+ const f=fixture();f.raw.push(f.raw[0]);
+ assert.throws(()=>verifyBulk(f),/Duplicate/);
+ const g=fixture();g.db.meta.schema=99;
+ assert.throws(()=>verifyBulk(g),/schema/);
+});
