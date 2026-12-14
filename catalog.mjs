@@ -1,4 +1,4 @@
-import {guideItems, guideAcquisition, craftRestrictions, supplementalItems} from "./guide-data.mjs";
+import {guideItems, guideAcquisition, craftRestrictions, supplementalItems, reviewedDiscoveries} from "./guide-data.mjs";
 const guidesById=new Map();
 for(const [guide,ids] of Object.entries(guideItems)){
  for(const id of ids){
@@ -449,3 +449,14 @@ export const FURY_SEED=[
  {"id":12651,"name":"Blackcrow","version":"Forever","approved":true,"slot":"Ranged","quality":3,"classes":["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"],"faction":"Both","armor":null,"weapon":"Crossbow","tier05":false,"tier05Required":false,"uniqueGroup":null,"setKey":null,"stats":{"agi":3,"hit":0.9,"dps":30.31},"speed":3.2,"routes":[{"type":"Dungeon","label":"Blackrock Spire","verified":true,"rank":0,"rep":0,"faction":"Both","raidDependencies":[],"evidence":"https://www.wowhead.com/forever/item=12651","confidence":"database","tier05Boss":false,"tier05QuestReward":false,"boeWorldEpic":false}],"icon":"inv_weapon_crossbow_04","tooltip":"Blackcrow\nItem Level 59\nBinds when picked up Ranged Crossbow\n\n\n77 - 117 Damage\nSpeed 3.20\n\n\n(30.31 damage per second)\n+3 Agility\nDurability 75 / 75\n\nRequires Level 54\nEquip: Improves your chance to hit by 0.9%.\nSell Price: 3 55 29\nDropped by: Shadow Hunter Vosh'gajin\nDrop Chance: 13.49%"},
  {"id":19107,"name":"Bloodseeker","version":"Forever","approved":true,"slot":"Ranged","quality":3,"classes":["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"],"faction":"Both","armor":null,"weapon":"Crossbow","tier05":false,"tier05Required":false,"uniqueGroup":null,"setKey":null,"stats":{"str":8,"agi":7,"dps":32.27},"speed":3.3,"routes":[{"type":"Quest","label":"Hero of the Stormpike or Hero of the Frostwolf · Alterac Valley","verified":true,"rank":0,"rep":0,"faction":"Both","raidDependencies":[],"evidence":"https://www.wowhead.com/forever/guide/pvp/alterac-valley-overview-guide","confidence":"guide","questVerified":true,"tier05Boss":false,"tier05QuestReward":false,"boeWorldEpic":false}],"icon":"inv_weapon_crossbow_07","tooltip":"Bloodseeker\nItem Level 63\nBinds when picked up Ranged Crossbow\n\n\n85 - 128 Damage\nSpeed 3.30\n\n\n(32.27 damage per second)\n+8 Strength\n+7 Agility\nDurability 75 / 75\n\nSell Price: 4 41 71"}
 ];
+
+// Keep the independent, source-reviewed discovery supplement available in both live and offline catalogs.
+export function mergeReviewedDiscoveries(rows){
+ const byId=new Map(rows.map(i=>[i.id,i]));
+ for(const review of reviewedDiscoveries){
+  const previous=byId.get(review.id);
+  // Confirmed raid drops must never leak into the non-raid pool through a generic source.
+  byId.set(review.id,review.raidHints||!previous?.approved?review:previous);
+ }
+ return [...byId.values()];
+}
