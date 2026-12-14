@@ -160,6 +160,26 @@ PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIc
 PROFILES["hunter-mm"]={...hunterBase,hunterSpec:"mm",name:"Marksmanship",specIcon:"ability_marksmanship",trinketGuide:trinketGuides["hunter-mm"],
  weights:{agi:2.6,int:.4,ap:1,rap:1,crit:32,haste:22,dps:17,spirit:.1,mp5:1.5},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps"};
+// Guide-based editable weights; the guides provide priorities rather than measured EP ratios.
+PROFILES["paladin-holy"]={...PROFILES["paladin-prot"],name:"Holy",role:"healer",specIcon:"spell_holy_holybolt",
+ tankPresets:undefined,baseDefense:undefined,defenseCap:undefined,defaultBonusDefense:0,
+ weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield","Held In Off-hand"],twoHandWeapons:PROFILES["paladin-ret"].twoHandWeapons,
+ talent:{name:"Divine Precision",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,overcapHitWeight:0,expertiseBehind:0,expertiseFront:0,expertiseWeight:0,overcapExpWeight:0,weaponSkillWeight:0,
+ scoreUnit:"Healing eq.",weights:{healing:1,int:.8,crit:12,spellCrit:12,spirit:.45,mp5:.45,haste:5,sta:.15},
+ setBonuses:[],source:"https://www.wowhead.com/forever/guide/classes/paladin/holy/stat-priority-pve-healer"};
+PROFILES["shaman-resto"]={...shamanBase,name:"Restoration",role:"healer",specIcon:"spell_nature_magicimmunity",
+ talent:{name:"Mindfulness",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,overcapHitWeight:0,expertiseBehind:0,expertiseFront:0,expertiseWeight:0,
+ scoreUnit:"Healing eq.",weights:{healing:1,crit:10,spellCrit:10,int:.6,mp5:.5,spirit:.35,haste:6,sta:.15},
+ source:"https://www.method.gg/wow-forever/class-guides/restoration-shaman/bis-gear-and-stats"};
+PROFILES["hunter-surv"]={...hunterBase,hunterSpec:"sv",meleeHunter:true,name:"Survival",specIcon:"ability_hunter_swiftstrike",
+ expertiseBehind:6.5,expertiseFront:14,expertiseWeight:30,weaponSkillWeight:0,scoreUnit:"AP eq.",damageEstimate:"Melee auto-attacks before armor; excludes traps and pet",
+ weights:{agi:2.5,int:.4,str:1.1,ap:1,rap:0,crit:36,haste:30,dps:17,spirit:.1,sta:.05},
+ source:"https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps"};
+export function rogueModeProfile(p,f){
+ if(p!==PROFILES["rogue-daggers"]||f?.rogueMode!=="sub")return p;
+ return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
+}
+export function healingPower(stats){return Math.max(n(stats,"healing"),n(stats,"sp"));}
 export function hunterRangedAP(p,f,s){
  const t=f.hunterTalents,race=p.races[f.race];
  const agility=(race.baseAgility+n(s,"agi"))*(1+.03*n(t,"lightningReflexes"));
@@ -227,6 +247,7 @@ export function selectCharacter(settings,field,value,profiles=PROFILES){
 export const MAX_STAT_WEIGHT=10000;
 export function defaultStatWeights(p,preset){
  if(p.tankPresets)return {...p.tankPresets[tankPreset(p,preset)]};
+ if(p.role==="healer")return {...p.weights};
  if(p.spellCaster)return {...p.weights,hit:p.hitWeight};
  return {...p.weights,sta:p.weights.sta??0,spirit:p.weights.spirit??0,hit:p.hitWeight,overcapHit:p.overcapHitWeight??0,exp:p.expertiseWeight,weaponSkill:p.weaponSkillWeight??0};
 }
@@ -238,12 +259,15 @@ export function sanitizeWeightOverrides(p,raw,preset){
  return result;
 }
 export function effectiveStatWeights(p,f){
+ p=rogueModeProfile(p,f);
  return {...defaultStatWeights(p,f?.tankPreset),...sanitizeWeightOverrides(p,f?.customWeights,f?.tankPreset)};
 }
 function profileWithWeights(p,f){
  if(p.resolvedWeights)return p;
+ p=rogueModeProfile(p,f);
  const overrides=sanitizeWeightOverrides(p,f?.customWeights,f?.tankPreset);
  if(!p.tankPresets&&!Object.keys(overrides).length)return p;
+ if(p.role==="healer")return {...p,resolvedWeights:true,weights:effectiveStatWeights(p,f)};
  const {hit,overcapHit,exp,overcapExp,def,overcapDefense,weaponSkill,...weights}=effectiveStatWeights(p,f);
  return {...p,resolvedWeights:true,weights,hitWeight:hit,overcapHitWeight:overcapHit,expertiseWeight:exp??p.expertiseWeight,overcapExpWeight:overcapExp,defenseWeight:def,defenseAfterWeight:overcapDefense,weaponSkillWeight:weaponSkill};
 }
@@ -280,10 +304,11 @@ export function allowsWeaponMode(i,p,f){
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),
     raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
-    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
+    front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile===PROFILES["rogue-daggers"]?{rogueMode:"ass"}:{}),...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
-export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
+ if(p.role==="healer")return 0;
  if(p.spellCaster)return hitModeCap(f,p);
  if(f.hitMode==="world")return Math.min(5,p.meleeHit);
  if(!p.dualWield)return p.meleeHit;
@@ -356,7 +381,7 @@ export function avoidanceBreakdown(p,f,stats,shieldEquipped=false){
  const total=dodge+parry+miss+(f.excludeBlockFromAvoidance?0:block);
  return {total,dodge,parry,miss,block,blockValue:n(stats,"blockValue")};
 }
-export function bonusHit(p,f){return (p.hunterSpec?n(f.hunterTalents,"surefooted"):f.talent*p.talent.hitPerPoint)+p.races[f.race].hit+f.extraHit}
+export function bonusHit(p,f){if(p.role==="healer")return 0;return (p.hunterSpec?n(f.hunterTalents,"surefooted"):f.talent*p.talent.hitPerPoint)+p.races[f.race].hit+f.extraHit}
 function furyWeaponSkill(stats,weapon){
  return weapon?Math.max(0,n(stats,"skill:"+weapon)):0;
 }
@@ -515,14 +540,14 @@ function furyWeaponAdjustment(p,i,slot,f){
 }
 export function base(p,i,weapon=null,slot=null,f){
  i=generalUseItem(i);
- const dpsWeight=p.hunterSpec?(slot==="Ranged"?p.weights.dps:0):slot==="Ranged"?0:p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.weights.dps;
- const hunterBonus=p.hunterSpec?n(i.stats,"int")*.2*n(f?.hunterTalents,"carefulAim")*p.weights.rap+
+ const dpsWeight=p.meleeHunter?(slot==="Main Hand"?p.weights.dps:slot==="Off Hand"?p.weights.dps*.5:0):p.hunterSpec?(slot==="Ranged"?p.weights.dps:0):slot==="Ranged"?0:p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.weights.dps;
+ const hunterBonus=p.hunterSpec?n(i.stats,"int")*.2*n(f?.hunterTalents,"carefulAim")*(p.meleeHunter?p.weights.ap:p.weights.rap)+
   n(i.stats,"agi")*.03*n(f?.hunterTalents,"lightningReflexes")*p.weights.agi:0;
  // Mortal Strike uses actual weapon damage. Compare its weapon component on a six-second cadence.
  const armsWeapon=i.slot==="Two-Hand"&&p.talent?.damagePerPoint;
  const speedAdjustment=armsWeapon&&i.speed&&!rawStatsOnly(i,f)?(i.speed-3.3)/6:0;
  const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
- return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(n(i.stats,k)+(k==="sp"&&p.className==="Paladin"?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
+ return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(k==="healing"&&p.role==="healer"?healingPower(i.stats):n(i.stats,k)+(k==="sp"&&p.className==="Paladin"?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
   +n(i.stats,"def")*(p.defenseAfterWeight||0)
   +hunterBonus+twoHandBonus+furyWeaponAdjustment(p,i,slot,f)
@@ -632,7 +657,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  }
  return best||fail(blockedReason||"No compatible slot is available.");
 }
-export function hitModeCap(f,p=PROFILES[f.profile]){return f.hitMode==="world"?5:p?.spellCaster?p.spellHit:8;}
+export function hitModeCap(f,p=PROFILES[f.profile]){if(p?.role==="healer")return 0;return f.hitMode==="world"?5:p?.spellCaster?p.spellHit:8;}
 export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  items=items.map(generalUseItem);fixedItems=fixedItems.map(generalUseItem);
  p=profileWithWeights(p,f);
@@ -769,6 +794,13 @@ const damagePerAp={"paladin-ret":.20076,"warrior-fury":.18481,"rogue-swords":.19
 export function referenceDamage(p,settings,items){
  const f={...settings,customWeights:{}};
  const rated=score(p,f,items);
+ if(p.role==="healer")return 0;
+ if(p.meleeHunter){
+  const main=items[p.slots.indexOf("Main Hand")];if(!main)return 0;
+  const s=rated.stats,t=f.hunterTalents||{},ap=n(s,"ap")+n(s,"str")+n(s,"agi")*(1+.03*n(t,"lightningReflexes"))+n(s,"int")*.2*n(t,"carefulAim");
+  const hit=1-Math.max(0,hitCap(p,f)-n(s,"hit"))/100;
+  return (n(main.stats,"dps")+ap/14)*hit*(1+(n(s,"crit")+n(s,"agi")/53+n(t,"lethalAttacks"))/100)*(1+n(s,"haste")/100);
+ }
  if(p.spellCaster){
   // Level 60 rank 10, with Elemental Alacrity and Elemental Fury.
   const s=rated.stats,hit=1-Math.max(0,hitModeCap(f,p)-bonusHit(p,f)-n(s,"hit"))/100;
