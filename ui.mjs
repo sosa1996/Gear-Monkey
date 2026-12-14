@@ -120,6 +120,18 @@ export function formatTooltipStats(text){
  return String(text).replace(/(^|[\s:])\+(?=\d)/g,"$1");
 }
 
+// Presentation only: start a new line after a sentence, without splitting
+// decimals, existing line breaks or common abbreviations within a sentence.
+export function tooltipSentenceBreaks(text){
+ return String(text??"").replace(/\.[ \t]+(?=\S)/g,(match,offset,source)=>{
+  const before=source.slice(0,offset+1);
+  const after=source.slice(offset+match.length);
+  if(/\b(?:vs|e\.g|i\.e|Mr|Mrs|Dr|No|St|lvl)\.$/i.test(before))return match;
+  if(/\b(?:sec|min|hr|yd|approx|etc)\.$/i.test(before)&&/^[a-z0-9]/.test(after))return match;
+  return ".\n";
+ });
+}
+
 // Keep arbitrary decimal input valid while the arrows adjust by exactly 0.1.
 export function stepWeight(value,direction,max){
  const n=Number.isFinite(value)?value:0;

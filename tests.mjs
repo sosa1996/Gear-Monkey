@@ -1569,3 +1569,14 @@ test("EP display uses raw relevant AP/SP without modifying stat weights, and tan
  assert.ok(app.includes('fmt(value)+" EP"'));
  assert.ok(!app.includes("p.scoreUnit"));
 });
+
+test("Tooltip sentences start on new lines without breaking decimal stats or abbreviations",async()=>{
+ const {tooltipSentenceBreaks}=await import("./ui.mjs");
+ assert.equal(tooltipSentenceBreaks("Equip: Increases attack power by 20. Increases spell power by 15."),"Equip: Increases attack power by 20.\nIncreases spell power by 15.");
+ assert.equal(tooltipSentenceBreaks("Deals 2.5 damage per second. Lasts 10 sec. Requires Level 60."),"Deals 2.5 damage per second.\nLasts 10 sec.\nRequires Level 60.");
+ assert.equal(tooltipSentenceBreaks("Physical vs. level 63.\nSpeed 3.60"),"Physical vs. level 63.\nSpeed 3.60");
+ assert.equal(tooltipSentenceBreaks("Use: e.g. 10 damage. Another effect."),"Use: e.g. 10 damage.\nAnother effect.");
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ assert.match(app,/text:tooltipSentenceBreaks\(line\)/);
+ assert.match(app,/text:tooltipSentenceBreaks\(text\)/);
+});

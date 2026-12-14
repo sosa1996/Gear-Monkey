@@ -2,7 +2,7 @@ import {catalogCache,runAutofill} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
+import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipSentenceBreaks,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {rogueModeProfile,healingPower,itemPowerBreakdown,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
@@ -366,7 +366,7 @@ function tooltipStatLines(text){
  return formatTooltipStats(text).split("\n").flatMap((line,index)=>{
   const special=/^\s*(?:Equip:|Use:|Chance on hit:)/i.test(line)||/^\s*[+\-−]?\d+(?:\.\d+)?%?\s+(?:Attack Power|Spell Power|Healing Power|Spell (?:Hit|Crit|Piercing|Penetration)|(?:Melee )?(?:Hit|Crit|Haste|Expertise)|Defense|Dodge|Parry|Mana per 5)\b/i.test(line);
   const source=/^\s*(?:Dropped by:|Sold by:|Drop Chance:)/i.test(line);
-  const part=node("span",{text:line,style:source?"color:#fff":special?equipStatColor:null});
+  const part=node("span",{text:tooltipSentenceBreaks(line),style:source?"color:#fff":special?equipStatColor:null});
   return index?["\n",part]:[part];
  });
 }
@@ -389,7 +389,7 @@ function equippedEvaluationLines(p,i,baseline,index){
 }
 function showTip(e,i,evaluation=null){
  const tip=itemTooltip(i,picks),t=$("tooltip");
- const line=(text,cls)=>node("div",{class:cls||"",text});
+ const line=(text,cls)=>node("div",{class:cls||"",text:tooltipSentenceBreaks(text)});
  const set=tip.set;
  t.replaceChildren(itemArtwork(i,true,true),node("div",{class:"tip-panel"},[
   node("b",{class:"q"+i.quality,text:i.name}),
@@ -570,7 +570,7 @@ function render(){
    damageHint=change+" estimated DPS vs. "+(picks[index]?.name||"empty "+p.slots[index])+" · "+(p.damageEstimate||"single-target reference build");
   }
   const evaluation=equipped?equippedEvaluationLines(p,i,s,picks.findIndex(x=>x?.id===i.id)):itemEvaluationLines(p,i,s,p.role==="tank"&&!blocked&&planned?score(p,settings,planned):null,blocked?null:value);
-  const scoreHint=[...evaluation,...(damageHint?[damageHint]:[])].join("\n")||null;
+  const scoreHint=tooltipSentenceBreaks([...evaluation,...(damageHint?[damageHint]:[])].join("\n"))||null;
   const setChange=weaponSetChange(picks,planned);
   const procDps=rogueProcDps(p,i,p.slots[index],settings);
   const equipOnRow=b.disabled?null:event=>{
