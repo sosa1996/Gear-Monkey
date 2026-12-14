@@ -4,7 +4,7 @@ import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipSentenceBreaks,epTooltipText,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {rogueModeProfile,healingPower,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
-import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear} from "./catalog.mjs";
+import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
 const $=id=>document.getElementById(id);
@@ -15,7 +15,7 @@ const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maxi
 
 const starterGear=[...new Map([...SEED,...FURY_SEED].map(item=>[item.id,item])).values()];
 const preparedStarter=starterGear.flatMap(expandRandomAffixes).map(generalUseItem);
-const fitsProfile=(i,p)=>i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor));
+const fitsProfile=(i,p)=>randomGreenAllowed(i,p.className)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor));
 const seedForProfile=id=>preparedStarter.filter(i=>fitsProfile(i,PROFILES[id]));
 const profileCatalogs=new Map();
 const refreshInterval=60*60*1000;
@@ -772,7 +772,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=18&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema=19&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
