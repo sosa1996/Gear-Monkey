@@ -176,7 +176,7 @@ PROFILES["hunter-surv"]={...hunterBase,hunterSpec:"sv",meleeHunter:true,name:"Su
  weights:{agi:2.5,int:.4,str:1.1,ap:1,rap:0,crit:36,haste:30,dps:17,spirit:.1,sta:.05},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps"};
 export function rogueModeProfile(p,f){
- if(p!==PROFILES["rogue-daggers"]||f?.rogueMode!=="sub")return p;
+ if(p.className!=="Rogue"||p.name!=="Daggers"||p.resolvedWeights||f?.rogueMode!=="sub")return p;
  return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
 }
 export function healingPower(stats){return Math.max(n(stats,"healing"),n(stats,"sp"));}
@@ -489,7 +489,7 @@ function hasSetMembers(items,rule){
 function setRules(p,f,items){
  const rules=[...(p.setBonuses||[])];
  for(const rule of weaponSetBonuses){
-  if(rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.className==="Shaman"))continue;
+  if(p.role==="healer"||rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.className==="Shaman"))continue;
   if(hasSetMembers(items,rule))rules.push(rule);
  }
  return rules;
