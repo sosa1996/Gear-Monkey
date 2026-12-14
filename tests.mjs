@@ -1544,3 +1544,28 @@ test("Mouse-following item tooltips flip at screen edges and stay inside the vie
  assert.match(app,/addEventListener\("mousemove",positionTip\)/);
  assert.match(app,/e\.type==="focus"/);
 });
+
+test("EP display uses raw relevant AP/SP without modifying stat weights, and tanks have physical EHP",async()=>{
+ const {itemPowerBreakdown,tankEffectiveHealth}=await import("./engine.mjs");
+ const mixed={stats:{ap:20,sp:15,holyPower:5,naturePower:3,rap:9}};
+ const check=(id,expected)=>assert.deepEqual(itemPowerBreakdown(PROFILES[id],defaults(PROFILES[id]),mixed),expected);
+ check("paladin-ret",[["AP",20],["SP",15],["Holy SP",5]]);
+ check("shaman-enh",[["AP",20],["SP",15],["Nature SP",3]]);
+ check("shaman-ele",[["SP",15],["Nature SP",3]]);
+ check("warrior-fury",[["AP",20]]);
+ check("warrior-prot",[["AP",20]]);
+ check("paladin-prot",[["AP",20],["SP",15],["Holy SP",5]]);
+ check("hunter-mm",[["AP",20],["Ranged AP",9]]);
+ check("paladin-holy",[["SP",15]]);
+ assert.deepEqual(itemPowerBreakdown(PROFILES["paladin-holy"],defaults(PROFILES["paladin-holy"]),{stats:{sp:10,healing:30}}),[]);
+ const tank=PROFILES["warrior-prot"],settings={...defaults(tank),race:"Human"};
+ const naked=tankEffectiveHealth(tank,settings,{});
+ assert.ok(Math.abs(naked-3059*(1+160/5755))<1e-8);
+ assert.ok(tankEffectiveHealth(tank,settings,{sta:20})>naked);
+ assert.ok(tankEffectiveHealth(tank,settings,{armor:1000})>naked);
+ assert.equal(tankEffectiveHealth(tank,settings,{armor:20000}),3059*4);
+ assert.equal(tankEffectiveHealth(PROFILES["warrior-fury"],settings,{}),null);
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ assert.ok(app.includes('fmt(value)+" EP"'));
+ assert.ok(!app.includes("p.scoreUnit"));
+});

@@ -53,7 +53,7 @@ PROFILES["paladin-prot"]={
  preferTwoHand:false,twoHandWeapons:[],
  weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield"],tankPresets:protPresets,
  source:"https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank",
- scoreUnit:"SP",baseDefense:300,defenseCap:440,defaultBonusDefense:20,
+ baseDefense:300,defenseCap:440,defaultBonusDefense:20,
  // Same-level melee and level-60 Paladin baselines: https://github.com/wowsims/forever/blob/master/sim/core/base_stats.go
  baseAvoidance:{dodge:.7,parry:5,miss:5,block:5},dodgePerAgility:.0506,
  weights:{},hitWeight:21,overcapHitWeight:9,expertiseWeight:15,overcapExpWeight:7.5,weaponSkillWeight:4,
@@ -107,7 +107,7 @@ PROFILES["warrior-arms"]={
 const warriorThreat={hit:60,overcapHit:0,exp:115,overcapExp:46,crit:34,haste:21,str:2,ap:1,dps:14,weaponSkill:20};
 PROFILES["warrior-prot"]={
  ...singleWeaponWarrior,name:"Protection",role:"tank",specIcon:"inv_shield_06",slots:warrior.slots,
- weapons:furyWeapons,offhandWeapons:["Shield"],scoreUnit:"AP eq.",
+ weapons:furyWeapons,offhandWeapons:["Shield"],
  talent:{name:"Shield Specialization",max:5,hitPerPoint:0,blockPerPoint:1,effect:"% shield block"},
  weights:{},hitWeight:60,expertiseWeight:115,weaponSkillWeight:20,
  baseDefense:300,defenseCap:440,defaultBonusDefense:20,
@@ -145,7 +145,7 @@ const shamanBase={
 };
 // Editable estimates follow the Forever guides' stat priorities.
 PROFILES["shaman-ele"]={...shamanBase,name:"Elemental",specIcon:"spell_nature_lightning",spellCaster:true,trinketGuide:trinketGuides["shaman-ele"],
- expertiseBehind:0,expertiseFront:0,hitWeight:15,expertiseWeight:0,scoreUnit:"SP",
+ expertiseBehind:0,expertiseFront:0,hitWeight:15,expertiseWeight:0,
  weights:{sp:1,naturePower:.8,firePower:.2,boltDamage:.8,boltCrit:9,shockDamage:1.5,crit:12,spellCrit:12,haste:16,pen:1.1,int:.28,spirit:.08,mp5:.7},
  damageEstimate:"rank 10 Lightning Bolt, before resistance",
  source:"https://www.wowhead.com/forever/guide/classes/shaman/elemental/stat-priority-pve-dps"};
@@ -161,7 +161,7 @@ const hunterBase={
  armor:["Cloth","Leather","Mail"],weapons:["Axe","Sword","Dagger","Fist Weapon"],twoHandWeapons:["Axe","Sword","Staff","Polearm"],
  offhandWeapons:["Axe","Sword","Dagger","Fist Weapon"],rangedWeapons:["Bow","Gun","Crossbow"],
  talent:{name:"Surefooted",max:0,hitPerPoint:0},meleeHit:8,expertiseBehind:0,expertiseFront:0,
- expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,scoreUnit:"RAP",damageEstimate:"Auto Shot before armor; excludes pet and abilities",
+ expertiseWeight:0,weaponSkillWeight:0,hitWeight:60,damageEstimate:"Auto Shot before armor; excludes pet and abilities",
  setBonuses:warrior.setBonuses
 };
 PROFILES["hunter-bm"]={...hunterBase,hunterSpec:"bm",name:"Beast Mastery",specIcon:"ability_hunter_beasttaming",trinketGuide:trinketGuides["hunter-bm"],
@@ -175,14 +175,14 @@ PROFILES["paladin-holy"]={...PROFILES["paladin-prot"],name:"Holy",role:"healer",
  tankPresets:undefined,baseDefense:undefined,defenseCap:undefined,defaultBonusDefense:0,
  weapons:["Axe","Mace","Sword"],offhandWeapons:["Shield","Held In Off-hand"],twoHandWeapons:PROFILES["paladin-ret"].twoHandWeapons,
  talent:{name:"Divine Precision",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,overcapHitWeight:0,expertiseBehind:0,expertiseFront:0,expertiseWeight:0,overcapExpWeight:0,weaponSkillWeight:0,
- scoreUnit:"Healing eq.",weights:{healing:1,int:.8,crit:12,spellCrit:12,spirit:.45,mp5:.45,haste:5,sta:.15},
+ weights:{healing:1,int:.8,crit:12,spellCrit:12,spirit:.45,mp5:.45,haste:5,sta:.15},
  setBonuses:[],source:"https://www.wowhead.com/forever/guide/classes/paladin/holy/stat-priority-pve-healer"};
 PROFILES["shaman-resto"]={...shamanBase,name:"Restoration",role:"healer",specIcon:"spell_nature_magicimmunity",
  talent:{name:"Mindfulness",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,overcapHitWeight:0,expertiseBehind:0,expertiseFront:0,expertiseWeight:0,
- scoreUnit:"Healing eq.",weights:{healing:1,crit:10,spellCrit:10,int:.6,mp5:.5,spirit:.35,haste:6,sta:.15},
+ weights:{healing:1,crit:10,spellCrit:10,int:.6,mp5:.5,spirit:.35,haste:6,sta:.15},
  source:"https://www.method.gg/wow-forever/class-guides/restoration-shaman/bis-gear-and-stats"};
 PROFILES["hunter-surv"]={...hunterBase,hunterSpec:"sv",meleeHunter:true,name:"Survival",specIcon:"ability_hunter_swiftstrike",
- expertiseBehind:6.5,expertiseFront:14,expertiseWeight:30,weaponSkillWeight:0,scoreUnit:"AP eq.",damageEstimate:"Melee auto-attacks before armor; excludes traps and pet",
+ expertiseBehind:6.5,expertiseFront:14,expertiseWeight:30,weaponSkillWeight:0,damageEstimate:"Melee auto-attacks before armor; excludes traps and pet",
  weights:{agi:2.5,int:.4,str:1.1,ap:1,rap:0,crit:36,haste:30,dps:17,spirit:.1,sta:.05},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps"};
 export function rogueModeProfile(p,f){
@@ -190,6 +190,33 @@ export function rogueModeProfile(p,f){
  return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
 }
 export function healingPower(stats){return Math.max(n(stats,"healing"),n(stats,"sp"));}
+// Passive power on the item, not a conversion of EP into actual combat stats.
+export function itemPowerBreakdown(p,f,item){
+ const s=generalUseItem(item)?.stats||{},w=effectiveStatWeights(p,f),out=[];
+ const add=(label,value)=>{if(value)out.push([label,value]);};
+ if(w.ap>0)add("AP",n(s,"ap"));
+ if(w.rap>0)add("Ranged AP",n(s,"rap"));
+ if(w.sp>0||w.healing>0&&n(s,"sp")>=n(s,"healing"))add("SP",n(s,"sp"));
+ if(w.sp>0&&p.className==="Paladin")add("Holy SP",n(s,"holyPower"));
+ if(w.naturePower>0)add("Nature SP",n(s,"naturePower"));
+ if(w.firePower>0)add("Fire SP",n(s,"firePower"));
+ return out;
+}
+// WoWSims Forever: sim/core/base_stats.go, character.go, racials.go,
+// armor_test.go. Unbuffed level-60 physical EHP from health and armor only.
+// No avoidance, block, damage-reduction talents/stances, magic or temporary effects.
+const tankBaseStats={Warrior:{health:1689,sta:110,agi:80},Paladin:{health:1381,sta:100,agi:65}};
+const tankRaceOffsets={Human:[0,0],Orc:[2,-3],Dwarf:[3,-4],"Night Elf":[-1,5],Undead:[1,-2],Tauren:[2,-5],Gnome:[-1,3],Troll:[1,2],"High Order Skyborne":[-1,4],"Windshaper Skyborne":[0,3]};
+export function tankEffectiveHealth(p,f,stats,attackerLevel=63){
+ const base=tankBaseStats[p.className];
+ if(p.role!=="tank"||!base)return null;
+ const [staOffset,agiOffset]=tankRaceOffsets[f.race]||[0,0];
+ const sta=Math.max(0,base.sta+staOffset+n(stats,"sta"));
+ const health=(base.health+Math.min(20,sta)+15*Math.max(0,sta-20)+n(stats,"health"))*(f.race==="Tauren"?1.05:1);
+ const armor=Math.max(0,n(stats,"armor")+2*(base.agi+agiOffset+n(stats,"agi")));
+ const reduction=Math.min(.75,armor/(armor+400+85*attackerLevel));
+ return health/(1-reduction);
+}
 export function hunterRangedAP(p,f,s){
  const t=f.hunterTalents,race=p.races[f.race];
  const agility=(race.baseAgility+n(s,"agi"))*(1+.03*n(t,"lightningReflexes"));

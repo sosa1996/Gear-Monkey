@@ -3,7 +3,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {rogueModeProfile,healingPower,itemPowerBreakdown,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
@@ -370,7 +370,24 @@ function tooltipStatLines(text){
   return index?["\n",part]:[part];
  });
 }
-function showTip(e,i){
+const signedValue=value=>(value>0?"+":value<0?"−":"")+fmt(Math.abs(value));
+function itemEvaluationLines(p,i,before,after,value=null,kind="swap"){
+ const lines=itemPowerBreakdown(p,settings,i).map(([label,amount])=>label+": "+fmt(amount));
+ if(Number.isFinite(value))lines.unshift("Equivalency Points (EP): "+signedValue(value));
+ if(p.role==="tank"){
+  const oldEhp=tankEffectiveHealth(p,settings,before?.stats),newEhp=after?tankEffectiveHealth(p,settings,after.stats):null;
+  if(oldEhp!==null&&newEhp!==null)lines.push("Effective Health (EHP): "+signedValue(Math.round(newEhp-oldEhp))+" ("+(kind==="equipped"?"item contribution":"change")+", physical vs. lvl 63)");
+  else lines.push("Effective Health (EHP): no valid comparison");
+ }
+ return lines;
+}
+function equippedEvaluationLines(p,i,baseline,index){
+ if(!i)return [];
+ if(p.role!=="tank")return itemEvaluationLines(p,i,baseline,null);
+ const without=picks.slice();without[index]=null;
+ return itemEvaluationLines(p,i,score(p,settings,without),baseline,null,"equipped");
+}
+function showTip(e,i,evaluation=null){
  const tip=itemTooltip(i,picks),t=$("tooltip");
  const line=(text,cls)=>node("div",{class:cls||"",text});
  const set=tip.set;
@@ -384,7 +401,8 @@ function showTip(e,i){
    ...set.pieces.map(piece=>line(piece.name,piece.equipped?"tip-worn":"tip-inactive")),
    ...set.bonuses.map(bonus=>line(formatTooltipStats(bonus.text),bonus.active?"tip-active":"tip-inactive")),
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
-  ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[])]));
+  ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[]),
+  ...((evaluation??itemEvaluationLines(profile(),i,null,null)).length?[node("div",{class:"tip-evaluation"},(evaluation??itemEvaluationLines(profile(),i,null,null)).map(text=>line(text)))]:[])]));
  t.style.display="block";
  positionTip(e);
 }
@@ -412,10 +430,10 @@ function itemArtwork(i,eager=false,tooltip=false){
  img.src=candidates[attempt];
  return art;
 }
-function itemLink(i,icon=false,eager=false){
+function itemLink(i,icon=false,eager=false,evaluation=null){
  const a=node("a",{href:"https://www.wowhead.com/forever/item="+(i.baseItemId||i.id),target:"_blank",rel:"noopener noreferrer",class:icon?"":"itemname q"+i.quality,"aria-label":i.name+" on Wowhead Forever"});
  if(icon)a.append(itemArtwork(i,eager));else a.textContent=displayText(i.name);
- a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
+ a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i,evaluation));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i,evaluation));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
  return i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
@@ -507,7 +525,8 @@ function render(){
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
-  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
+  const evaluation=equippedEvaluationLines(p,i,s,index);
+  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true,evaluation):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i,false,false,evaluation):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }).filter(Boolean));
  const activeSets=equippedSetBonuses(picks);
  $("gear-set-bonuses").hidden=activeSets.length===0;
@@ -550,12 +569,14 @@ function render(){
    const change=(delta>=0?"+":"")+delta.toFixed(1);
    damageHint=change+" estimated DPS vs. "+(picks[index]?.name||"empty "+p.slots[index])+" · "+(p.damageEstimate||"single-target reference build");
   }
+  const evaluation=equipped?equippedEvaluationLines(p,i,s,picks.findIndex(x=>x?.id===i.id)):itemEvaluationLines(p,i,s,p.role==="tank"&&!blocked&&planned?score(p,settings,planned):null,blocked?null:value);
+  const scoreHint=[...evaluation,...(damageHint?[damageHint]:[])].join("\n")||null;
   const setChange=weaponSetChange(picks,planned);
   const procDps=rogueProcDps(p,i,p.slots[index],settings);
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-dps":damageHint,tabindex:damageHint?0:null,"aria-label":damageHint,text:locked?"Locked":worn?"Worn":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" "+(p.scoreUnit||"AP"):"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true,false,evaluation),node("div",{},[itemLink(i,false,false,evaluation),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-dps":scoreHint,tabindex:scoreHint?0:null,"aria-label":scoreHint,text:locked?"Locked":worn?"Worn":blocked?(research?"Source unverified":"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  if(!evaluated.length&&search){
   const exact=catalog.find(i=>searchText(i.name)===search&&i.classes.includes(p.className)&&gearSlot(i,p));
