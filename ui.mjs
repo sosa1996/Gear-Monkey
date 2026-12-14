@@ -132,6 +132,24 @@ export function tooltipSentenceBreaks(text){
  });
 }
 
+// Compact EP-only comparison tooltip. Power values are passive item stats;
+ // EHP and DPS are signed differences versus the current equipped set.
+export function epTooltipText({value,damage,comparison,powers=[],ehp=null},format=String){
+ const signed=(n,formatter=format)=>(n>0?"+":n<0?"−":"")+formatter(Math.abs(n));
+ const lines=["Equivalency Points :-",signed(value)+" EP"];
+ if(ehp?.every(Number.isFinite)){
+  lines.push("","Effective Health","EHP : "+signed(Math.round(ehp[0])),"EHP VS lvl 63 : "+signed(Math.round(ehp[1])));
+ }
+ const order={"SP":0,"Holy SP":1,"Nature SP":2,"Fire SP":3,"AP":4,"Ranged AP":5};
+ const offensive=powers.filter(([,amount])=>amount!==0).slice().sort(([a],[b])=>(order[a]??9)-(order[b]??9));
+ if(Number.isFinite(damage)||offensive.length){
+  lines.push("","Est DPS and offensive stats");
+  if(Number.isFinite(damage))lines.push(signed(damage,n=>n.toFixed(1))+" Est. DPS vs "+comparison);
+  if(offensive.length)lines.push(offensive.map(([label,amount])=>format(amount)+" "+label).join(" , "));
+ }
+ return lines.join("\n");
+}
+
 // Keep arbitrary decimal input valid while the arrows adjust by exactly 0.1.
 export function stepWeight(value,direction,max){
  const n=Number.isFinite(value)?value:0;

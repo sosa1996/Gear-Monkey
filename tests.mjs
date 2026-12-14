@@ -1580,3 +1580,14 @@ test("Tooltip sentences start on new lines without breaking decimal stats or abb
  assert.match(app,/text:tooltipSentenceBreaks\(line\)/);
  assert.match(app,/text:tooltipSentenceBreaks\(text\)/);
 });
+
+test("EP tooltip keeps evaluation separate from native item tooltips and uses compact comparison lines",async()=>{
+ const {epTooltipText}=await import("./ui.mjs");
+ assert.equal(epTooltipText({value:22,damage:3.4,comparison:"Current Sword",powers:[["AP",20],["SP",15]],ehp:[125,120]}),"Equivalency Points :-\n+22 EP\n\nEffective Health\nEHP : +125\nEHP VS lvl 63 : +120\n\nEst DPS and offensive stats\n+3.4 Est. DPS vs Current Sword\n15 SP , 20 AP");
+ assert.equal(epTooltipText({value:5,damage:null,powers:[]}),"Equivalency Points :-\n+5 EP");
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ const show=app.slice(app.indexOf("function showTip("),app.indexOf("function positionTip("));
+ assert.doesNotMatch(show,/evaluation|epTooltipText|Effective Health|Equivalency Points/);
+ assert.match(app,/"data-ep":scoreHint/);
+ assert.match(app,/\[p.level,63\]/);
+});
