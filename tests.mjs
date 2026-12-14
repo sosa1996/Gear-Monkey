@@ -1315,3 +1315,26 @@ test("reusing the current set baseline preserves candidate plans and scores",()=
   for(const i of candidates)assert.deepEqual(planEquip(i,p,f,gear,null,future,[],baseline),planEquip(i,p,f,gear,null,future,[]),p.name+" "+i.name);
  }
 });
+
+test("catalog disk cache is isolated by profile and handles unavailable storage",async()=>{
+ const {catalogCache}=await import("./performance.mjs");
+ const rows=new Map(),store={open:async()=>({match:async k=>rows.get(k)?.clone(),put:async(k,v)=>rows.set(k,v)})};
+ const cache=catalogCache(store),data={version:"Forever",items:[{id:1}]};
+ await cache.write("paladin-ret",data);
+ assert.deepEqual(await cache.read("paladin-ret"),data);
+ assert.equal(await cache.read("warrior-prot"),null);
+ const denied=catalogCache({open:async()=>{throw Error("denied")}});
+ await denied.write("paladin-ret",data);assert.equal(await denied.read("paladin-ret"),null);
+});
+test("Autofill worker returns optimizer results and falls back without Worker support",async()=>{
+ const {runAutofill}=await import("./performance.mjs");
+ let terminated=false;
+ class FakeWorker{
+  postMessage(payload){queueMicrotask(()=>this.onmessage({data:{result:payload}}));}
+  terminate(){terminated=true;}
+ }
+ const payload={picks:[{id:1}]};
+ assert.deepEqual(await runAutofill(payload,()=>null,FakeWorker),payload);
+ assert.equal(terminated,true);
+ assert.equal(await runAutofill(payload,()=>42,null),42);
+});
