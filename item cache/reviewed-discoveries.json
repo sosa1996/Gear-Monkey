@@ -10099,7 +10099,7 @@
         "confidence": "guide"
       }
     ],
-    "icon": "inv_misc_questionmark",
+    "icon": "inv_staff_2h_raidhyjalc60_d_01",
     "tooltip": "Sorlandris, Branch of a Thousand Shapes\nItem Level 65\nTwo-Hand · Staff\n15 Strength\n24 Agility\n18 Stamina\n15 Intellect\n61.3 DPS\nSpeed 2.70\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored).",
     "updatedAt": null,
     "reviewedAt": "2026-12-14",
@@ -10120,7 +10120,8 @@
       "The Wild King"
     ],
     "raidHints": true,
-    "dataOrigin": "reviewed-discovery"
+    "dataOrigin": "reviewed-discovery",
+    "iconEvidence": "https://zephras.com/forever/enUS/item/278477/"
   },
   {
     "id": 280213,
