@@ -10,36 +10,42 @@ const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s
 const pairs=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(out.has(id))throw Error("Duplicate "+key+" "+id);out.set(id,x)}return out};
 const group=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(!out.has(id))out.set(id,[]);out.get(id).push(x)}return out};
 const fields={str:"strength",agi:"agility",sta:"stamina",int:"intellect",spi:"spirit",armor:"armor"};
+const classBits={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
+const slotName=s=>({robe:"chest",cloak:"back",shield:"off hand","held in off-hand":"off hand",thrown:"ranged",libram:"relic",totem:"relic",idol:"relic"}[text(s)]||text(s));
 function compare(list,field,a,b,source,tolerance=0){
  if(a==null||b==null)return;
  if(typeof a==="number"&&typeof b==="number"?Math.abs(a-b)>tolerance:text(a)!==text(b))list.push({field,catalog:a,external:b,source});
 }
-export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
+export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>null}){
  if(!Array.isArray(raw)||!Array.isArray(catalog))throw Error("Invalid local catalog");
- const rawMap=pairs(raw,"itemId"),cat=pairs(catalog,"id"),review=pairs(reviewed,"id");
+ const rawMap=pairs(raw,"itemId"),cat=pairs(catalog,"id"),review=pairs(reviewed,"id"),directMap=pairs(direct,"itemId");
  const kitems=kb?pairs(kb.items,"id"):new Map(),quests=kb?pairs(kb.quests,"id"):new Map(),ksrc=kb?group(kb.sources,"item_id"):new Map();
  if(kb&&(!kitems.size||!quests.size||!ksrc.size))throw Error("Empty KB feed");
  const ditems=db?new Map(Object.entries(db.item).filter(([id])=>validId(id)).map(([id,v])=>[Number(id),v])):new Map();
  if(db&&(!ditems.size||!db.quest||!db.rew||Number(db.meta?.schema)!==1))throw Error("Unsupported ForeverDB schema");
- const ids=new Set([...rawMap.keys(),...cat.keys(),...kitems.keys(),...ditems.keys()]);
+ const ids=new Set([...rawMap.keys(),...directMap.keys(),...cat.keys(),...kitems.keys(),...ditems.keys()]);
  const rows=[];
  for(const id of ids){
-  const local=cat.get(id),original=rawMap.get(id),k=kitems.get(id),d=ditems.get(id),manual=review.get(id);
-  const name=local?.name||original?.name||k?.name||d?.[0]||"";
-  const known=!!(local||original),estimated=!!Number(k?.estimated),kequip=equipSlots.has(text(k?.slot)),dequip=invTypes.has(Number(d?.[6]));
+  const local=cat.get(id),original=rawMap.get(id),directRow=directMap.get(id),k=kitems.get(id),d=ditems.get(id),manual=review.get(id);
+  const name=local?.name||directRow?.name||original?.name||k?.name||d?.[0]||"";
+  const known=!!(local||original||directRow),estimated=!!Number(k?.estimated),kequip=equipSlots.has(text(k?.slot)),dequip=invTypes.has(Number(d?.[6]));
   if(!known&&!kequip&&!dequip)continue;
   const evidence=[],conflicts=[],leads=[];
+  if(directRow)evidence.push({source:"wowhead-direct",url:directRow.itemUrl,updated:directRow.lastUpdatedAt});
   if(original)evidence.push({source:"wowhead-cache",url:original.itemUrl,updated:original.lastUpdatedAt});
   if(local?.routes?.length)evidence.push({source:"catalog-routes",routes:local.routes.map(x=>({type:x.type,label:x.label,evidence:x.evidence,faction:x.faction,classNames:x.classNames,rank:x.rank,rep:x.rep,raidDependencies:x.raidDependencies,questVerified:x.questVerified}))});
   if(manual)evidence.push({source:"reviewed-cache",routes:manual.routes?.map(x=>({type:x.type,evidence:x.evidence}))});
   if(k){
    evidence.push({source:"knowledge-base",estimated,identity:estimated?"classic-fallback":"client-derived",url:"https://gblaku.github.io/wow-forever-kb/ai/item/"+id+".md"});
-   if(!estimated&&(local||original)){
+   if(!estimated&&(local||original||directRow)){
     compare(conflicts,"name",name,k.name,"knowledge-base");
     if(local){
      compare(conflicts,"itemLevel",num(local.itemLevel),num(k.item_level),"knowledge-base");
      compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,num(k.required_level),"knowledge-base");
      compare(conflicts,"quality",num(local.quality),num(k.quality),"knowledge-base");
+     if(kequip)compare(conflicts,"slot",slotName(local.slot),slotName(k.slot),"knowledge-base");
+     const mask=num(k.class_mask);if(mask>0&&local.classes?.length){const actual=local.classes.reduce((n,x)=>n|(classBits[x]||0),0);compare(conflicts,"classMask",actual,mask&Object.values(classBits).reduce((a,b)=>a|b,0),"knowledge-base");}
+     if(!Number(k.dps_approx)&&num(k.dps)>0)compare(conflicts,"weaponDPS",num(local.stats?.dps),num(k.dps),"knowledge-base",0.15);
      for(const [field,external] of Object.entries(fields))compare(conflicts,field,num(local.stats?.[field])??0,num(k[external]),"knowledge-base");
      if(!Number(k.dps_approx)&&num(k.speed)>0)compare(conflicts,"speed",num(local.speed)||null,num(k.speed),"knowledge-base",0.02);
     }
@@ -52,7 +58,7 @@ export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
   if(d){
    // The merged ForeverDB array has client-first fields but may contain Classic fallbacks.
    evidence.push({source:"forever-db",identity:"mixed-client-and-classic",url:"https://github.com/foreverfraddons/forever-db/releases/latest"});
-   if(local||original){
+   if(local||original||directRow){
     compare(conflicts,"name",name,d[0],"forever-db");
     if(local){
      compare(conflicts,"quality",num(local.quality),num(d[1]),"forever-db");
@@ -76,7 +82,7 @@ export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
   const req=num(local?.requiredLevel??k?.required_level??d?.[2]),ilvl=num(local?.itemLevel??k?.item_level??d?.[3]);
   const exception=text(k?.slot)==="trinket"||["relic","libram","totem","idol"].includes(text(k?.slot))||[12,28].includes(d?.[6]);
   const scope=local?.levelScope||(req>60?"above-level-cap":exception?"exception":req>=40||ilvl>=45?"in-scope":(!req&&qlevels.some(x=>x>=40&&x<=60))?"quest-level-lead":(!req&&leads.some(s=>s.kind==="quest"))?"quest-level-unverified":req==null&&ilvl==null?"level-unverified":"below-level-floor");
-  const rejected=original?reject(original):null;
+  const rejected=directRow?reject(directRow):original?reject(original):null;
   const observed=leads.some(s=>s.observed);
   const explicitLevel=!!local||!!(k&&!estimated);
   const scopeExcluded=explicitLevel&&(scope==="above-level-cap"||scope==="below-level-floor");
@@ -92,5 +98,5 @@ export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
  }
  rows.sort((a,b)=>a.id-b.id);
  const counts={};for(const row of rows)counts[row.status]=(counts[row.status]||0)+1;
- return {summary:{raw:rawMap.size,catalog:cat.size,externalItems:{knowledgeBase:kitems.size,foreverDB:ditems.size},scanned:rows.length,statuses:counts,coverageComplete:false},rows};
+ return {summary:{raw:rawMap.size,direct:directMap.size,catalog:cat.size,externalItems:{knowledgeBase:kitems.size,foreverDB:ditems.size},scanned:rows.length,statuses:counts,coverageComplete:false},rows};
 }
