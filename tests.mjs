@@ -1338,3 +1338,31 @@ test("Autofill worker returns optimizer results and falls back without Worker su
  assert.equal(terminated,true);
  assert.equal(await runAutofill(payload,()=>42,null),42);
 });
+
+test("new healer specs score healing and mana without hit or double counting spell power",()=>{
+ for(const id of ["paladin-holy","shaman-resto"]){
+  const p=PROFILES[id],f=defaults(p),gear=p.slots.map(()=>null);
+  const base={...item(12640),slot:"Head",armor:null,stats:{healing:50,sp:20,hit:5,exp:4}};
+  gear[0]=base;
+  assert.equal(score(p,f,gear).score,50);
+  gear[0]={...base,stats:{sp:50}};
+  assert.equal(score(p,f,gear).score,50);
+  assert.equal(hitModeCap(f,p),0);
+  assert.equal(referenceDamage(p,f,gear),0);
+ }
+});
+test("Survival uses a valid talent preset and melee DPS rather than ranged DPS",()=>{
+ const p=PROFILES["hunter-surv"],f=defaults(p);
+ assert.equal(spentRanks(f.hunterTalents),51);assert.ok(validHunterRanks(f.hunterTalents));
+ const gear=p.slots.map(()=>null),main=p.slots.indexOf("Main Hand"),ranged=p.slots.indexOf("Ranged");
+ gear[main]={...item(12640),slot:"Two-Hand",weapon:"Axe",stats:{dps:50}};
+ const base=score(p,f,gear).score;
+ gear[ranged]={...item(12640),slot:"Ranged",weapon:"Bow",stats:{dps:100}};
+ assert.equal(score(p,f,gear).score,base);assert.ok(referenceDamage(p,f,gear)>0);
+});
+test("Daggers mode changes poison-hit scoring and survives filter reset",()=>{
+ const p=PROFILES["rogue-daggers"],f=defaults(p);
+ assert.equal(f.rogueMode,"ass");
+ assert.ok(hitValue(p,f,14)>hitValue(p,{...f,rogueMode:"sub"},14));
+ assert.equal(resetGearFilters({...f,rogueMode:"sub"}).rogueMode,"sub");
+});
