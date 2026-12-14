@@ -7720,7 +7720,7 @@
         "confidence": "guide"
       }
     ],
-    "icon": "inv_misc_questionmark",
+    "icon": "inv_belt_cloth_raidmagehyjalc60_d_01",
     "tooltip": "Cincture of Possession\nItem Level 65\nWaist · Cloth\n16 Stamina\n13 Intellect\n7 Healing\n7 Spell Damage\n5 pen\n56 Armor",
     "updatedAt": null,
     "reviewedAt": "2026-12-14",
@@ -7741,7 +7741,8 @@
       "Gharalis the Abyssal"
     ],
     "raidHints": true,
-    "dataOrigin": "reviewed-discovery"
+    "dataOrigin": "reviewed-discovery",
+    "iconEvidence": "https://www.wowhead.com/forever/item=278428/cincture-of-possession"
   },
   {
     "id": 279491,
