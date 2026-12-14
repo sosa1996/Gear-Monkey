@@ -89,7 +89,7 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   const reviewable=!i.approved&&!row.rejected&&!row.conflicts.length&&pendingAcquisition(i);
   const craft=reviewable&&db?craftedRoute(i,row,db,listings):null;
   if(craft)sources.push({kind:"crafted",id:craft.spell,name:craft.label,url:craft.evidence,corroborated:true});
-  if(!sources.length)continue;
+  if(!sources.length&&!db)continue;
   const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s)})):[];
   const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
    if(i.rank||!itemConstraints(i,row)||i.raidHints&&!r.raidDependencies.length)return false;
@@ -103,7 +103,21 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   routes.push(...sources.map(s=>candidateRoute(i,row,s)).filter(Boolean));
   if(craft){const {spell,...route}=craft;routes.push(route);}
   const route=routes[0]||null;
-  items[row.id]={name:i.name,status:sources.some(s=>s.observed)?"observed":"corroborated",sources:sources.map(cleanSource),route,routes,questReview:questReviews.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason})), ...(route?{signature:signature(i)}:{})};
+  const status=sources.some(s=>s.observed)?"observed":sources.length?"corroborated":"lead";
+  // Preserve named leads from the same ForeverDB feed for research. One per
+  // method keeps long world-drop tables out of the gear planner response.
+  if(db&&!i.approved&&!row.conflicts.length&&!db.nyi?.["i"+i.id]&&same(db.item?.[i.id]?.[0],i.name)){
+   const present=new Set(sources.map(s=>s.kind));
+   for(const s of row.leads){
+    if(s.source!=="forever-db"||!routeTypes[s.kind]||present.has(s.kind)||!s.name||
+       !Number.isSafeInteger(Number(s.id))||Number(s.id)<=0||s.event)continue;
+    if(s.kind==="quest"&&(db.qgone?.[s.id]||db.nyi?.["q"+s.id]||db.qreplaced?.[s.id]))continue;
+    present.add(s.kind);
+    sources.push(s);
+   }
+  }
+  if(!sources.length)continue;
+  items[row.id]={name:i.name,status,sources:sources.map(cleanSource),route,routes,questReview:questReviews.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason})), ...(route?{signature:signature(i)}:{})};
  }
  return {version:"Forever",source:"https://github.com/foreverfraddons/forever-db",items};
 }
@@ -111,13 +125,13 @@ export function attachSourceEvidence(catalog,snapshot){
  if(snapshot?.version!=="Forever"||!snapshot.items)return catalog;
  return catalog.map(i=>{
   const row=snapshot.items[i.id];
-  if(!row||!same(i.name,row.name)||!Array.isArray(row.sources)||!["observed","corroborated"].includes(row.status))return i;
-  const sources=row.sources.filter(s=>routeTypes[s.kind]&&Number.isSafeInteger(s.id)&&s.id>0&&(s.observed||s.corroborated));
+  if(!row||!same(i.name,row.name)||!Array.isArray(row.sources)||!["observed","corroborated","lead"].includes(row.status))return i;
+  const sources=row.sources.filter(s=>routeTypes[s.kind]&&Number.isSafeInteger(s.id)&&s.id>0);
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
-  const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.length?"Dungeon":routeTypes[s.kind])])]};
+  const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.some(a=>knownRaids.has(a))?"Raid":s.kind==="drop"&&s.areas.some(a=>simpleDungeonNames.has(a))?"Dungeon":routeTypes[s.kind])])]};
   const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&((["Dungeon","Vendor","Drop"].includes(r.type)||r.type==="Crafted"&&!Object.hasOwn(craftRestrictions,i.id))&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
-  if(!i.approved&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
+  if(!i.approved&&row.status!=="lead"&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
    return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }
   if(row.questReview?.length&&!i.approved)next.acquisitionNote=row.questReview.map(x=>x.reason).filter((x,j,a)=>a.indexOf(x)===j).join("; ");

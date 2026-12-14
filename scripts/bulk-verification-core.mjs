@@ -6,6 +6,7 @@ const num=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x))?Number(
 const arr=x=>Array.isArray(x)?x:[];
 // The master JSON has nested pairs; the addon Lua slice flattens them.
 const dropPairs=x=>{const a=arr(x);return a.every(Array.isArray)?a.filter(p=>p.length>=2&&validId(p[0])):Array.from({length:Math.floor(a.length/2)},(_,i)=>[a[i*2],a[i*2+1]]).filter(p=>validId(p[0]));};
+const sameAreaName=(a,b)=>typeof a==="string"&&text(a)===text(b);
 const positiveObservation=x=>Array.isArray(x)&&Number(x[0])>0&&Number(x[1])>0;
 const entitySources=(db,table,id)=>{const mask=num(db.src?.[table]?.[id]);return mask==null?[]:Object.entries(db.src?._names||{}).filter(([bit])=>Math.floor(mask/2**Number(bit))%2===1).map(([,name])=>name);};
 const equipSlots=new Set(["head","neck","shoulder","chest","waist","legs","feet","wrist","hands","finger","trinket","one-hand","two-hand","main hand","off hand","held in off-hand","shield","ranged","thrown","back","cloak","robe","relic","libram","totem","idol"]);
@@ -32,6 +33,16 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
    if(!recordedRewards.has(id))recordedRewards.set(id,[]);
    recordedRewards.get(id).push(Number(qid));
   }
+ }
+ // spwz stores a world map ID before the coordinates; ind uses area IDs.
+ // Match only root areas, and retain ambiguous or unknown maps as blockers.
+ const instanceAreas=new Map();
+ if(db)for(const [id,[name,map,root]] of Object.entries(db.area||{})){
+  if(root!==0||map<=1||!name)continue;
+  const names=instanceAreas.get(map)||{all:new Set(),dungeons:new Set()};
+  names.all.add(name);
+  if(sameAreaName(db.dng?.[id]?.[0],name))names.dungeons.add(name);
+  instanceAreas.set(map,names);
  }
  const ditems=db?new Map(Object.entries(db.item).filter(([id])=>validId(id)).map(([id,v])=>[Number(id),v])):new Map();
  if(db&&(!ditems.size||!db.quest||!db.rew||Number(db.meta?.schema)!==1))throw Error("Unsupported ForeverDB schema");
@@ -72,7 +83,18 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
    // require explicit zone evidence rather than assuming an absent instance is outdoors.
    const worldAreas=(prefix,sid,kind)=>{
     const key=prefix+sid,ids=arr(db.ind?.[key]);
-    if(ids.length)return ids.map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]||"Unknown instance");
+    const coordinates=arr(db.spwz?.[key]).map(row=>row[0]).filter(Number.isInteger);
+    const instances=coordinates.filter(map=>map>1);
+    if(ids.length||instances.length){
+     const names=ids.map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]||"Unknown instance");
+     for(const map of new Set(instances)){
+      const candidate=instanceAreas.get(map),matches=candidate?.dungeons.size?candidate.dungeons:candidate?.all;
+      if(matches?.size===1)names.push(...matches);
+      else if(!ids.length)names.push("Unknown instance");
+     }
+     if(coordinates.some(map=>map===0||map===1))names.push("Mixed world and instance locations");
+     return [...new Set(names)];
+    }
     const maps=Object.keys(db.spm?.[key]||{}).map(a=>db.umap?.[a]?.[0]).filter(x=>typeof x==="string"&&x);
     const named=(ksrc.get(id)||[]).filter(s=>s.kind===kind&&Number(s.source_id)===Number(sid)).map(s=>s.zone).filter(Boolean);
     return [...new Set([...maps,...named])];

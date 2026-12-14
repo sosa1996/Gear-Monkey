@@ -160,3 +160,37 @@ test("tradeable crafted gear needs an obtainable formula and materials as well a
  i.raidHints=true;
  assert.equal(make().items[2]?.route??null,null);
 });
+
+test("recorded instance map coordinates resolve an observed drop without treating ambiguous maps as outdoor loot",()=>{
+ const f=fixture();
+ f.catalog[1]={...f.catalog[1],itemLevel:55,requiredLevel:50,levelScope:"in-scope",routes:[],acquisitionNote:"Acquisition source or its restrictions require verification."};
+ f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
+ f.kb.items[1]={...f.kb.items[1],required_level:50,item_level:55};
+ f.db.rew={};f.kb.sources=[{item_id:1,kind:"quest",source_id:10}];
+ f.db.npc={99:["Dungeon creature"]};
+ f.db.drop={2:[[99,450]]};
+ f.db.seen={c99:{2:[1,20]}};
+ f.db.area={17804:["Blackrock Spire",229,0]};
+ f.db.spwz={c99:[[229,101,-480,117]]};
+ const verify=()=>makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2];
+ assert.equal(verify().route?.type,"Dungeon");
+ f.db.spwz.c99.push([0,100,300,23]);
+ assert.equal(verify().route,null);
+});
+
+test("named ForeverDB acquisition leads remain available for research without granting equipment access",()=>{
+ const f=fixture();
+ f.catalog[1]={...f.catalog[1],routes:[],acquisitionNote:"Acquisition source or its restrictions require verification."};
+ f.db.npc={99:["Named creature"]};
+ f.db.drop={2:[[99,450]]};
+ f.db.rew={};
+ f.db.seen={};
+ const snapshot=makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb});
+ assert.equal(snapshot.items[2].status,"lead");
+ assert.equal(snapshot.items[2].route,null);
+ const item=attachSourceEvidence(f.catalog,snapshot).find(i=>i.id===2);
+ assert.equal(item.approved,false);
+ assert.deepEqual(item.sourceLabels,["Named creature"]);
+ f.db.nyi={i2:1};
+ assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2],undefined);
+});
