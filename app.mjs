@@ -1,5 +1,5 @@
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {setLibrary,readSharedBuild,buildLink} from "./sets.mjs";
+import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import {supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
@@ -616,6 +616,9 @@ $("share").addEventListener("click",async()=>{
  const url=buildLink(location.href,buildData());
  $("share-link").value=url;
  $("share-feedback").textContent="";
+ $("wowsims-export-panel").hidden=true;
+ $("wowsims-export-text").value="";
+ $("wowsims-feedback").textContent="";
  $("share-dialog").showModal();$("share-link").select();
  await copyLink();
 });
@@ -624,6 +627,25 @@ async function copyLink(){
  catch{$("share-link").focus();$("share-link").select();$("share-feedback").textContent="Select and copy the build link.";}
 }
 $("copy-link").addEventListener("click",copyLink);
+async function copyWowSims(){
+ const field=$("wowsims-export-text"),feedback=$("wowsims-feedback");
+ try{await navigator.clipboard.writeText(field.value);feedback.textContent="WoWSims gear JSON copied.";}
+ catch{field.focus();field.select();feedback.textContent="Copy the selected JSON manually.";}
+}
+$("export-wowsims").addEventListener("click",async()=>{
+ const field=$("wowsims-export-text"),panel=$("wowsims-export-panel");
+ try{
+  field.value=wowSimsExport(profile(),picks,pendingIds);
+  panel.hidden=false;
+  $("share-feedback").textContent="";
+  await copyWowSims();
+ }catch(err){
+  panel.hidden=true;
+  field.value="";
+  $("share-feedback").textContent=err.message;
+ }
+});
+$("copy-wowsims").addEventListener("click",copyWowSims);
 async function refresh(manual=false){
  if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
  try{
