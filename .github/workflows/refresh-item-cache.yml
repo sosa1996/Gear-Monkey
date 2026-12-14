@@ -9,6 +9,7 @@ on:
       - '.github/workflows/refresh-item-cache.yml'
       - 'scripts/update-item-cache.mjs'
       - 'scripts/sync-upstream-cache.mjs'
+      - 'scripts/cache-item-icons.mjs'
 permissions:
   contents: write
 concurrency:
@@ -28,6 +29,9 @@ jobs:
         continue-on-error: true
       - name: Fetch new Wowhead Forever item records
         run: node scripts/update-item-cache.mjs
+        continue-on-error: true
+      - name: Save available item artwork locally
+        run: npm run cache:icons
       - name: Test and publish changed cache
         run: |
           git add -- 'item cache/'

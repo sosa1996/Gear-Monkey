@@ -1,4 +1,16 @@
-import {creatureBonus,parseStats} from "./catalog.mjs";
+import {creatureBonus,parseStats,realItemIcon} from "./catalog.mjs";
+// A manually verified item-ID image wins, then the CDN, then the saved copy.
+export function itemIconCandidates(item,cached=new Set()){
+ const base="./assets/item-icons/",urls=[],id=Number(item.baseItemId||item.id);
+ if(Number.isSafeInteger(id)&&id>0&&cached.has("item-"+id+".jpg"))urls.push(base+"item-"+id+".jpg");
+ if(realItemIcon(item.icon)){
+  const file=item.icon.toLowerCase()+".jpg";
+  urls.push("https://wow.zamimg.com/images/wow/icons/medium/"+file);
+  if(cached.has(file))urls.push(base+file);
+ }
+ urls.push(base+"missing.svg");
+ return urls;
+}
 // Keep catalog identifiers and numeric ranges intact while formatting player-facing text.
 export function displayText(value){
  return String(value??"").replace(/(?<=\p{L})[-‐‑](?=[\p{L}\d])|(?<=\d)[-‐‑](?=\p{L})/gu," ")

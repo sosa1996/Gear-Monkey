@@ -1479,3 +1479,16 @@ test("Reviewed Forever discoveries retain the verified item artwork",async()=>{
   for(const rows of [owned.reviewed,live,snapshot])assert.equal(rows.find(i=>i.id===Number(id))?.icon,icon,"Icon for "+id);
  }
 });
+
+test("Item icons use verified local overrides, CDN, cached image and offline question mark",async()=>{
+ const {itemIconCandidates}=await import("./ui.mjs");
+ const {validIconJpeg}=await import("./scripts/cache-item-icons.mjs");
+ const known={id:278555,icon:"INV_HAMMER_08"};
+ const cached=new Set(["item-278555.jpg","inv_hammer_08.jpg","missing.svg"]);
+ assert.deepEqual(itemIconCandidates(known,cached),["./assets/item-icons/item-278555.jpg","https://wow.zamimg.com/images/wow/icons/medium/inv_hammer_08.jpg","./assets/item-icons/inv_hammer_08.jpg","./assets/item-icons/missing.svg"]);
+ assert.deepEqual(itemIconCandidates({...known,icon:"inv_misc_questionmark"},cached),["./assets/item-icons/item-278555.jpg","./assets/item-icons/missing.svg"]);
+ assert.deepEqual(itemIconCandidates({id:1,icon:"inv_misc_questionmark"},cached),["./assets/item-icons/missing.svg"]);
+ assert.deepEqual(itemIconCandidates({id:1,icon:"../bad"},cached),["./assets/item-icons/missing.svg"]);
+ assert.equal(validIconJpeg(new Uint8Array([255,216,255,217])),true);
+ assert.equal(validIconJpeg(new Uint8Array([60,104,116,109,108])),false);
+ });
