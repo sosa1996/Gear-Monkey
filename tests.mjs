@@ -1646,3 +1646,19 @@ test("All-class catalog audit validates every normalized equipment record and ac
  for(const name of ["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"])assert.ok(report.items.some(i=>i.classes.includes(name)),name);
  assert.ok(report.summary.missingQuestLevel>0);
 });
+
+test("Random enchantment greens are excluded unless a class BiS guide lists their ID",async()=>{
+ const {randomGreenAllowed,isCatalogGear}=await import("./catalog.mjs");
+ const green={id:9937,quality:2,tooltip:"<Random enchantment>"};
+ assert.equal(randomGreenAllowed(green),false);
+ assert.equal(randomGreenAllowed(green,"Paladin"),false);
+ assert.equal(randomGreenAllowed({...green,quality:3},"Paladin"),true);
+ assert.equal(randomGreenAllowed({...green,tooltip:"10 Intellect"},"Paladin"),true);
+ const known=Object.entries(guideItems).find(([url,ids])=>url.includes("/paladin/")&&ids.length);
+ assert.ok(known);
+ const listed={...green,id:known[1][0]};
+ assert.equal(randomGreenAllowed(listed,"Paladin"),true);
+ assert.equal(randomGreenAllowed(listed,"Mage"),false);
+ const raw={itemId:9937,name:"Abjurer's Bands",itemUrl:"https://www.wowhead.com/forever/item=9937",itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q2">Abjurer\'s Bands</b><br>Item Level 48<br><table width="100%"><tr><td>Wrist</td><th><span class="q1">Cloth</span></th></tr></table><br>Requires Level 43<br>&lt;Random enchantment&gt;'};
+ assert.equal(normalizeAll([raw]).some(i=>i.id===9937),false);
+});
