@@ -1454,3 +1454,19 @@ test("Wowhead direct discovery parser never executes page JavaScript and validat
  assert.deepEqual(row.sourceKeys,[]);
  assert.throws(()=>tooltipRecord(42,{name:"Valid Helm",tooltip:'<b class="q4">Wrong Helm</b>'}));
 });
+
+ test("Verified item artwork survives reviewed and direct cache merges",async()=>{
+ const {retainItemIcon,realItemIcon}=await import("./catalog.mjs");
+ const {mergeDirectRecords}=await import("./item cache/load.mjs");
+ const review=mergeReviewedDiscoveries([]).find(i=>i.id===278555);
+ const placeholder={...review,icon:"inv_misc_questionmark"};
+ const verified={...review,icon:"inv_hammer_08"};
+ assert.equal(retainItemIcon(placeholder,verified).icon,verified.icon);
+ assert.equal(retainItemIcon(verified,placeholder).icon,verified.icon);
+ assert.equal(retainItemIcon(placeholder,{...verified,name:"Different item"}).icon,placeholder.icon);
+ assert.equal(mergeReviewedDiscoveries([verified]).find(i=>i.id===review.id).icon,verified.icon);
+ assert.equal(realItemIcon("unknown_8095489"),false);
+ const {readOwnedCache}=await import("./item cache/load.mjs");
+ const owned=await readOwnedCache(),old=owned.raw.find(i=>i.itemId===12640);
+ assert.equal(mergeDirectRecords([old],[{...old,iconName:"inv_misc_questionmark"}])[0].iconName,old.iconName);
+ });

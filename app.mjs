@@ -393,12 +393,16 @@ function itemLink(i,icon=false,eager=false){
   a.classList.add("item-art","item-loading");
   a.setAttribute("aria-busy","true");
   const finish=()=>{a.classList.remove("item-loading");a.removeAttribute("aria-busy");};
+  const fallback="inv_misc_questionmark",base="https://wow.zamimg.com/images/wow/icons/medium/";
+  const iconName=typeof i.icon==="string"&&/^[a-z0-9_]+$/i.test(i.icon)&&!/^unknown(?:_|$)/i.test(i.icon)?i.icon.toLowerCase():fallback;
+  let triedFallback=iconName===fallback;
   const img=node("img",{class:"icon q"+i.quality,alt:"",loading:eager?"eager":"lazy",decoding:"async",onload:finish,onerror:()=>{
+   if(!triedFallback){triedFallback=true;img.src=base+fallback+".jpg";return;}
    finish();
    a.classList.add("item-art-missing");
   }});
   a.append(img);
-  img.src="https://wow.zamimg.com/images/wow/icons/medium/"+i.icon+".jpg";
+  img.src=base+iconName+".jpg";
  } else a.textContent=displayText(i.name);
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }

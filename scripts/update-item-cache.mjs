@@ -1,7 +1,7 @@
 import {writeFile,rename} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
 import {readOwnedCache} from "../item cache/load.mjs";
-import {playerRecordReason} from "../catalog.mjs";
+import {playerRecordReason,realItemIcon} from "../catalog.mjs";
 
 const SLOTS=[1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,26,28];
 const QUALITIES=[0,1,2,3,4,5],LIMIT=1000,WAIT=1500,DAY=86400000;
@@ -61,7 +61,7 @@ async function discover(){
 }
 export function tooltipRecord(id,tip,now=new Date().toISOString()){
  if(!validId(id)||typeof tip?.name!=="string"||typeof tip?.tooltip!=="string")throw Error("Invalid Forever tooltip "+id);
- const row={itemId:id,name:tip.name,itemExpansion:"Forever",itemUrl:"https://www.wowhead.com/forever/item="+id,iconName:tip.icon||"inv_misc_questionmark",tooltipHtml:tip.tooltip,sourceKeys:[],sourceLabels:[],sourceTypes:[],sourcePhases:[],bossNames:[],lastUpdatedAt:now,origin:"wowhead-direct",dataEnv:16};
+ const row={itemId:id,name:tip.name,itemExpansion:"Forever",itemUrl:"https://www.wowhead.com/forever/item="+id,iconName:realItemIcon(tip.icon)?tip.icon.toLowerCase():"inv_misc_questionmark",tooltipHtml:tip.tooltip,sourceKeys:[],sourceLabels:[],sourceTypes:[],sourcePhases:[],bossNames:[],lastUpdatedAt:now,origin:"wowhead-direct",dataEnv:16};
  const reason=playerRecordReason(row);
  if(reason)throw Error("Rejected tooltip "+id+": "+reason);
  return row;
@@ -81,11 +81,16 @@ async function main(){
  const result=await discover(),incomplete=result.incomplete,index={count:result.ids.length,checkedAt:now};
  for(const id of result.ids)if(!rawIds.has(id)&&!byId.has(id)&&!reviewIds.has(id))pending.add(id);
  for(const id of reviewIds)if(!checked[id]||Date.now()-Date.parse(checked[id])>=DAY)pending.add(id);
+ // Retry icons that were absent in a successful tooltip response, at most daily.
+ for(const row of state.records)if(!realItemIcon(row.iconName)&&(!checked[row.itemId]||Date.now()-Date.parse(checked[row.itemId])>=DAY))pending.add(row.itemId);
+ // Prioritize already-reviewed items missing their artwork.
+ const missingIcons=new Set(owned.reviewed.filter(r=>!realItemIcon(r.icon)&&!realItemIcon(byId.get(r.id)?.iconName)).map(r=>r.id));
  const errors=[];
- for(const id of [...pending].slice(0,max)){
+ for(const id of [...pending].sort((a,b)=>Number(missingIcons.has(b))-Number(missingIcons.has(a))).slice(0,max)){
   try{
    const tip=JSON.parse(await get("https://nether.wowhead.com/tooltip/item/"+id+"?dataEnv=16"));
    const row=tooltipRecord(id,tip,now),old=byId.get(id);
+   if(old&&realItemIcon(old.iconName)&&!realItemIcon(row.iconName))row.iconName=old.iconName;
    if(!old||old.name!==row.name||old.tooltipHtml!==row.tooltipHtml||old.iconName!==row.iconName)byId.set(id,row);
    checked[id]=now;pending.delete(id);
   }catch(err){
@@ -96,7 +101,7 @@ async function main(){
  }
  const complete=incomplete.length===0&&pending.size===0&&errors.length===0;
  const next={version:"Forever",lastCompleteScan:complete?now:state.lastCompleteScan||null,index,incomplete,records:[...byId.values()].sort((a,b)=>a.itemId-b.itemId),pendingIds:[...pending],checked,errors};
- const changed=JSON.stringify(next.records)!==JSON.stringify(state.records)||JSON.stringify(next.pendingIds)!==JSON.stringify(state.pendingIds||[])||JSON.stringify(next.incomplete)!==JSON.stringify(state.incomplete||[])||JSON.stringify(next.errors)!==JSON.stringify(state.errors||[])||Object.keys(checked).length!==Object.keys(state.checked||{}).length||!state.index||state.index.checkedAt.slice(0,10)!==day;
+ const changed=JSON.stringify(next.records)!==JSON.stringify(state.records)||JSON.stringify(next.pendingIds)!==JSON.stringify(state.pendingIds||[])||JSON.stringify(next.incomplete)!==JSON.stringify(state.incomplete||[])||JSON.stringify(next.errors)!==JSON.stringify(state.errors||[])||JSON.stringify(checked)!==JSON.stringify(state.checked||{})||!state.index||state.index.checkedAt.slice(0,10)!==day;
  if(changed){
   await writeState(next);
  }

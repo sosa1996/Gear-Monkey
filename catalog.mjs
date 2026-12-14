@@ -451,12 +451,18 @@ export const FURY_SEED=[
 ];
 
 // Keep the independent, source-reviewed discovery supplement available in both live and offline catalogs.
+export function realItemIcon(icon){
+ return typeof icon==="string"&&/^[a-z0-9_]+$/i.test(icon)&&!/^inv_misc_questionmark$|^unknown(?:_|$)/i.test(icon);
+}
+export function retainItemIcon(item,other){
+ return !realItemIcon(item.icon)&&other?.name===item.name&&realItemIcon(other.icon)?{...item,icon:other.icon.toLowerCase()}:item;
+}
 export function mergeReviewedDiscoveries(rows){
  const byId=new Map(rows.map(i=>[i.id,i]));
  for(const review of reviewedDiscoveries){
   const previous=byId.get(review.id);
   // Confirmed raid drops must never leak into the non-raid pool through a generic source.
-  byId.set(review.id,review.raidHints||!previous?.approved?review:previous);
+  byId.set(review.id,review.raidHints||!previous?.approved?retainItemIcon(review,previous):retainItemIcon(previous,review));
  }
  return [...byId.values()];
 }

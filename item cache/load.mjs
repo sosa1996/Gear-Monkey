@@ -1,6 +1,6 @@
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
-import {playerRecordReason,normalizeAll,withGuideSupplements,mergeReviewedDiscoveries,isPublishedGear,raidGatedItem} from "../catalog.mjs";
+import {playerRecordReason,normalizeAll,withGuideSupplements,mergeReviewedDiscoveries,isPublishedGear,raidGatedItem,realItemIcon,retainItemIcon} from "../catalog.mjs";
 const root=new URL("./",import.meta.url);
 export const readCacheJson=async(file)=>JSON.parse(await readFile(new URL(file,root),"utf8"));
 export async function readOwnedCache(){
@@ -27,7 +27,7 @@ export function mergeDirectRecords(raw,direct){
   if(playerRecordReason(row))continue;
   const old=items.get(row.itemId);
   if(old&&old.name!==row.name)continue;
-  items.set(row.itemId,old?{...old,tooltipHtml:row.tooltipHtml,iconName:row.iconName,lastUpdatedAt:row.lastUpdatedAt}:{
+  items.set(row.itemId,old?{...old,tooltipHtml:row.tooltipHtml,iconName:realItemIcon(row.iconName)?row.iconName:old.iconName,lastUpdatedAt:row.lastUpdatedAt}:{
    ...row,sourceKeys:[],sourceLabels:[],sourceTypes:[],sourcePhases:[],bossNames:[]
   });
  }
@@ -41,14 +41,20 @@ export function buildOwnedCatalog({raw,registry,reviewed,direct},audit={}){
  // The repository's reviewed cache records are authoritative for raid routes.
  for(const review of reviewed){
   const old=byId.get(review.id);
-  if(review.raidHints||!old?.approved)byId.set(review.id,raidGatedItem(review));
+  if(review.raidHints||!old?.approved)byId.set(review.id,raidGatedItem(retainItemIcon(review,old)));
+  else byId.set(review.id,retainItemIcon(old,review));
  }
  const directIds=new Set(fresh.map(r=>r.itemId));
  for(const item of parsed){
   if(!directIds.has(item.id))continue;
   const old=byId.get(item.id);
   if(!old?.approved||old.name!==item.name||old.slot!==item.slot||old.weapon!==item.weapon||old.armor!==item.armor)continue;
-  byId.set(item.id,raidGatedItem({...old,stats:item.stats,tooltip:item.tooltip,quality:item.quality,icon:item.icon,itemLevel:item.itemLevel,requiredLevel:item.requiredLevel,speed:item.speed,classes:item.classes,uniqueGroup:item.uniqueGroup||old.uniqueGroup,updatedAt:item.updatedAt}));
+  byId.set(item.id,raidGatedItem({...old,stats:item.stats,tooltip:item.tooltip,quality:item.quality,icon:realItemIcon(item.icon)?item.icon:old.icon,itemLevel:item.itemLevel,requiredLevel:item.requiredLevel,speed:item.speed,classes:item.classes,uniqueGroup:item.uniqueGroup||old.uniqueGroup,updatedAt:item.updatedAt}));
+ }
+ // Icon metadata can be used independently of acquisition approval and stat parsing.
+ for(const row of merged){
+  const item=byId.get(row.itemId);
+  if(item)byId.set(row.itemId,retainItemIcon(item,{name:row.name,icon:row.iconName}));
  }
  const normalized=[...byId.values()];
  audit.pendingReview=fresh.filter(r=>!byId.get(r.itemId)?.approved).length;
