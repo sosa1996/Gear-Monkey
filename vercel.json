@@ -7,5 +7,25 @@
       "maxDuration": 30,
       "includeFiles": "item cache/**"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/catalog-audit.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/catalog-audit.json",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    }
+  ]
 }
