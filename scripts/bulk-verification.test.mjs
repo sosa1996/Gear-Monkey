@@ -8,7 +8,7 @@ function fixture(){
  catalog:[item(1,"Helm"),item(2,"Quest Cap",{approved:false,requiredLevel:null,itemLevel:20,levelScope:"quest-level-unverified"})],
  reviewed:[{id:1,routes:[{verified:true,evidence:"https://www.wowhead.com/forever/item=1"}]}],
  kb:{items:[{id:1,name:"Helm",slot:"Head",item_level:55,required_level:50,quality:3,strength:10},{id:2,name:"Quest Cap",slot:"Head",required_level:0,item_level:20,quality:3,strength:10},{id:4,name:"New Helm",slot:"Head",required_level:50},{id:5,name:"Old Helm",slot:"Head",required_level:50,estimated:1},{id:6,name:"Low Helm",slot:"Head",required_level:5},{id:7,name:"Estimated low helm",slot:"Head",required_level:5,estimated:1}],quests:[{id:10,min_level:45}],sources:[{item_id:2,kind:"quest",source_id:10}]},
- db:{meta:{schema:1},item:{1:["Helm",3,50,55,4,1,1],2:["Quest Cap",3,0,20,4,1,1],8:["Observed Helm",3,50,55,4,1,1]},quest:{10:["Quest",50,45]},rew:{2:[10]},qx:{10:[0,0,[9]]},drop:{8:[99,500]},seen:{c99:{8:[1,20]}}},
+ db:{meta:{schema:1},item:{1:["Helm",3,50,55,4,1,1],2:["Quest Cap",3,0,20,4,1,1],8:["Observed Helm",3,50,55,4,1,1]},quest:{10:["Quest",50,45]},rew:{2:[10]},qx:{10:[0,0,[9]]},drop:{8:[[99,500]]},seen:{c99:{8:[1,20]}}},
  reject:r=>r.itemId===3?"non-player-item":null
  };
 }
@@ -34,4 +34,21 @@ test("duplicate IDs and unknown feed schema fail safely",()=>{
  assert.throws(()=>verifyBulk(f),/Duplicate/);
  const g=fixture();g.db.meta.schema=99;
  assert.throws(()=>verifyBulk(g),/schema/);
+});
+
+test("ForeverDB master JSON uses nested drop pairs and verified vendor sightings; empty samples are not evidence",()=>{
+ const f=fixture();
+ f.db.drop[2]=[[99,500],[100,250]];
+ f.db.seen.c99[2]=[0,20];f.db.seen.c100={2:[1,5]};
+ f.db.npc={99:["Not observed"],100:["Observed boss"],101:["Vendor"]};
+ f.db.vend={1:[101]};f.db.vendx={101:{1:{n:1}}};
+ f.db.src={_names:{0:"questie"},quest:{10:1}};
+ const rows=verifyBulk(f).rows;
+ assert.equal(rows[0].sourceStatus,"observed");
+ assert.equal(rows[1].sourceStatus,"observed");
+ assert.equal(rows[1].leads.find(x=>x.id===99).observed,false);
+ assert.equal(rows[1].leads.find(x=>x.id===100).observed,true);
+ assert.equal(rows[1].leads.find(x=>x.source==="forever-db"&&x.kind==="quest").corroborated,true);
+ assert.equal(rows[7].sourceStatus,"observed");
+ assert.equal(rows[1].approved,false);
 });
