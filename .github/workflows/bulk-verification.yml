@@ -14,6 +14,9 @@ on:
       - 'catalog.mjs'
       - 'guide-data.mjs'
       - 'item cache/manifest.json'
+      - 'item cache/upstream/**'
+      - 'item cache/itemDatabaseSources.json'
+      - 'item cache/reviewed-discoveries.json'
       - 'item cache/wowhead-direct.json'
 permissions:
   contents: write
@@ -37,20 +40,50 @@ jobs:
         if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
-          cp 'verification cache/source-evidence.json' 'item cache/source-evidence.json'
-          git add 'item cache/source-evidence.json'
-          if git diff --cached --quiet; then exit 0; fi
+          baseline=$(git rev-parse HEAD)
+          output='item cache/source-evidence.json'
+          generated='verification cache/source-evidence.json'
+          test -s "$generated"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh ForeverDB acquisition evidence'
-          git fetch origin main
-          # Refuse to publish evidence computed against changed catalog inputs.
-          if ! git diff --quiet HEAD^ origin/main -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verify.mjs' 'scripts/bulk-verification-core.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs'; then
-            echo 'Catalog inputs changed; a newer verification run must publish the evidence.'
-            exit 0
-          fi
-          git rebase origin/main
-          git push origin HEAD:main
+          for attempt in 1 2 3 4 5; do
+            git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+            remote=$(git rev-parse origin/main)
+            # Compare with the exact input snapshot used by this scan.
+            if ! git diff --quiet "$baseline" "$remote" -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verify.mjs' 'scripts/bulk-verification-core.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs' '.github/workflows/bulk-verification.yml'; then
+              echo 'Catalog inputs changed; leaving publication to a newer run.'
+              echo 'Source evidence publication skipped: catalog inputs changed.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # Rebuild the single-file commit on the current remote tip, not on the old checkout.
+            git checkout --detach "$remote"
+            if [ -f "$output" ] && cmp -s "$generated" "$output"; then
+              echo 'Source evidence is already current.'
+              exit 0
+            fi
+            # Never replace evidence published by another run after this scan began.
+            if ! git diff --quiet "$baseline" "$remote" -- "$output"; then
+              echo 'Newer source evidence exists on main; preserving it.'
+              echo 'Source evidence publication skipped: newer evidence exists.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            cp "$generated" "$output"
+            git add -- "$output"
+            git commit -m 'Refresh ForeverDB acquisition evidence'
+            if git push origin HEAD:refs/heads/main; then
+              echo 'Source evidence published successfully.'
+              exit 0
+            fi
+            git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+            if [ "$(git rev-parse origin/main)" = "$remote" ]; then
+              echo 'Push failed without a concurrent main update; check repository permissions or network.' >&2
+              exit 1
+            fi
+            echo "Main advanced during push (attempt $attempt); retrying on the latest tip."
+            sleep "$attempt"
+          done
+          echo 'Publication deferred: main kept changing; scan results remain in the artifact.'
+          echo 'Source evidence publication deferred after five concurrent updates.' >> "$GITHUB_STEP_SUMMARY"
       - name: Publish verification evidence
         if: always()
         uses: actions/upload-artifact@v4
