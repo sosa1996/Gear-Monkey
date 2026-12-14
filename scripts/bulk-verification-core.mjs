@@ -68,6 +68,15 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
    }
   }
   if(d){
+   // Instance IDs take precedence. For ordinary observed world sources,
+   // require explicit zone evidence rather than assuming an absent instance is outdoors.
+   const worldAreas=(prefix,sid,kind)=>{
+    const key=prefix+sid,ids=arr(db.ind?.[key]);
+    if(ids.length)return ids.map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]||"Unknown instance");
+    const maps=Object.keys(db.spm?.[key]||{}).map(a=>db.umap?.[a]?.[0]).filter(x=>typeof x==="string"&&x);
+    const named=(ksrc.get(id)||[]).filter(s=>s.kind===kind&&Number(s.source_id)===Number(sid)).map(s=>s.zone).filter(Boolean);
+    return [...new Set([...maps,...named])];
+   };
    // The merged ForeverDB array has client-first fields but may contain Classic fallbacks.
    evidence.push({source:"forever-db",identity:"mixed-client-and-classic",url:"https://github.com/foreverfraddons/forever-db/releases/latest"});
    if(local||original||directRow){
@@ -88,11 +97,11 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
    for(const [table,kind] of [["drop","drop"],["odrop","object"],["idrop","container"]]){
     for(const [sid,chance] of dropPairs(db[table]?.[id])){
      const prefix=table==="drop"?"c":table==="odrop"?"o":"i",sample=db.seen?.[prefix+sid]?.[id],observed=positiveObservation(sample),entity=prefix==="c"?db.npc:prefix==="o"?db.obj:db.item;
-     const areas=arr(db.ind?.[prefix+sid]).map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]).filter(x=>typeof x==="string"&&x);
+     const areas=worldAreas(prefix,sid,kind);
      leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":"mixed; could be Classic",kind,id:sid,name:entity?.[sid]?.[0],areas,event:!!db.nevent?.[sid],observed,sample:observed?sample:undefined,chance,url:"https://www.wowhead.com/forever/"+(prefix==="c"?"npc":prefix==="o"?"object":"item")+"="+sid});
     }
    }
-   for(const sid of arr(db.vend?.[id])){const observed=Object.hasOwn(db.vendx?.[sid]||{},id),listing=db.vendx?.[sid]?.[id];leads.push({source:"forever-db",listing,side:db.nfac?.[sid],areas:arr(db.ind?.["c"+sid]).map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]).filter(Boolean),event:!!db.nevent?.[sid],provenance:observed?"recorded vendor listing; requirements not validated":"mixed; requirements not validated",kind:"vendor",id:sid,name:db.npc?.[sid]?.[0],observed,url:"https://www.wowhead.com/forever/npc="+sid});}
+   for(const sid of arr(db.vend?.[id])){const observed=Object.hasOwn(db.vendx?.[sid]||{},id),listing=db.vendx?.[sid]?.[id];leads.push({source:"forever-db",listing,side:db.nfac?.[sid],areas:worldAreas("c",sid,"vendor"),event:!!db.nevent?.[sid],provenance:observed?"recorded vendor listing; requirements not validated":"mixed; requirements not validated",kind:"vendor",id:sid,name:db.npc?.[sid]?.[0],observed,url:"https://www.wowhead.com/forever/npc="+sid});}
    for(const sid of arr(db.rmade?.[id]))leads.push({source:"forever-db",provenance:"mixed; requirements not validated",kind:"crafted",id:sid,url:"https://www.wowhead.com/forever/spell="+sid});
   }
   const qlevels=leads.filter(s=>s.kind==="quest"&&!String(s.flags||"").includes("u")&&s.minLevel!==null).map(s=>s.minLevel);
