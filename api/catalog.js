@@ -1,4 +1,4 @@
-import {SOURCE,SOURCE_REGISTRY,withGuideSupplements,normalizeAll,isPublishedGear} from "../catalog.mjs";
+import {SOURCE,SOURCE_REGISTRY,withGuideSupplements,normalizeAll,isPublishedGear,mergeReviewedDiscoveries} from "../catalog.mjs";
 import {PROFILES,gearSlot} from "../engine.mjs";
 // Reuse normalized data across profiles in a warm function instance.
 const ttl=6*60*60*1000;
@@ -10,7 +10,7 @@ async function normalizedCatalog(force=false){
   const get=async url=>{const response=await fetch(url,{signal:AbortSignal.timeout(25000),headers:{Accept:"application/json"}});if(!response.ok)throw new Error("Upstream returned "+response.status);return response.json();};
   const [raw,registry]=await Promise.all([get(SOURCE),get(SOURCE_REGISTRY)]);
   if(!Array.isArray(raw)||!Array.isArray(registry)||!registry.length)throw new Error("Invalid upstream");
-  const audit={},normalized=normalizeAll(withGuideSupplements(raw),registry,audit);
+  const audit={},normalized=mergeReviewedDiscoveries(normalizeAll(withGuideSupplements(raw),registry,audit));
   if(!normalized.some(i=>i.approved))throw new Error("No eligible gear records returned");
   cache={normalized,audit,rawCount:raw.length,loadedAt:Date.now()};
   return cache;
