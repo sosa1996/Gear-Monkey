@@ -5,7 +5,7 @@ const validId=x=>Number.isSafeInteger(Number(x))&&Number(x)>0;
 const validLevel=x=>Number.isInteger(x)&&x>=1&&x<=60;
 const norm=s=>String(s||"").trim().normalize("NFKC").replace(/[’‘]/g,"'").toLowerCase();
 const classes={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
-const raceBits={Human:1,Orc:2,Dwarf:4,"Night Elf":8,Undead:16,Tauren:32,Gnome:64,Troll:128};
+const raceBits={Human:1,Orc:2,Dwarf:4,"Night Elf":8,Undead:16,Tauren:32,Gnome:64,Troll:128,"High Order Skyborne":4294967296,"Windshaper Skyborne":8589934592};
 const allClass=Object.values(classes).reduce((a,b)=>a|b,0);
 const commonZones=new Set("Azshara|Ashenvale|Alterac Mountains|Arathi Highlands|Badlands|Blackrock Mountain|Blasted Lands|Burning Steppes|Darkshore|Desolace|Dun Morogh|Durotar|Duskwood|Dustwallow Marsh|Eastern Plaguelands|Elwynn Forest|Felwood|Feralas|Hillsbrad Foothills|Ironforge|Loch Modan|Moonglade|Mulgore|Orgrimmar|Redridge Mountains|Searing Gorge|Silithus|Silverpine Forest|Stonetalon Mountains|Stormwind City|Stormwind|Stranglethorn Vale|Swamp of Sorrows|Tanaris|Teldrassil|The Barrens|The Hinterlands|Thousand Needles|Thunder Bluff|Tirisfal Glades|Un'Goro Crater|Undercity|Western Plaguelands|Westfall|Wetlands|Winterspring|Riverglades|Zephras Isle|Darnassus|Ragefire Chasm|Wailing Caverns|The Deadmines|Deadmines|Shadowfang Keep|Blackfathom Deeps|The Stockade|Gnomeregan|Razorfen Kraul|Razorfen Downs|Scarlet Monastery|Uldaman|Zul'Farrak|Maraudon|Temple of Atal'Hakkar|The Temple of Atal'Hakkar|Sunken Temple|Blackrock Depths|Blackrock Spire|Dire Maul|Scholomance|Stratholme".split("|").map(norm));
 const raidPatterns=[[/\b(?:the )?barrow deeps\b/i,"The Barrow Deeps"],[/\bhyjal summit\b/i,"Hyjal Summit"],[/\bonyxia(?:'s lair)?\b/i,"Onyxia's Lair"]];
@@ -28,25 +28,29 @@ function restrictions(x,k,flags){
  if(!["Both","Alliance","Horde"].includes(faction))return null;
  for(const [flag,side] of [["A","Alliance"],["H","Horde"]])if(flags.includes(flag)){if(faction!=="Both"&&faction!==side)return null;faction=side;}
  const m=Number(x[0]||0),cm=Number(x[1]||0);
- if(![0,-1,255,4294967295].includes(m)){
-  if(!Number.isInteger(m)||m<1||m>255)return null;
-  raceNames=Object.keys(raceBits).filter(n=>m&raceBits[n]);
-  if(!raceNames.length)return null;
-  const a=!!(m&77),h=!!(m&178),side=a&&!h?"Alliance":h&&!a?"Horde":"Both";
+ const allowedMask=Object.values(raceBits).reduce((a,b)=>a|BigInt(b),0n);
+ if(!Number.isSafeInteger(m)||m< -1||!Number.isSafeInteger(cm)||cm< -1)return null;
+ if(![0,-1,4294967295].includes(m)){
+  const bits=BigInt(m);
+  if((bits&allowedMask)===0n)return null;
+  raceNames=Object.keys(raceBits).filter(n=>(bits&BigInt(raceBits[n]))!==0n);
+  const a=(bits&4294967373n)!==0n,h=(bits&8589934770n)!==0n,side=a&&!h?"Alliance":h&&!a?"Horde":"Both";
   if(side!=="Both"){if(faction!=="Both"&&faction!==side)return null;faction=side;}
+  if((bits&allowedMask)===allowedMask)raceNames=null;
  }
  if(![0,-1,4294967295].includes(cm)&&(cm&allClass)!==allClass){
-  if(!Number.isInteger(cm)||cm<0)return null;
   classNames=Object.keys(classes).filter(n=>cm&classes[n]);if(!classNames.length)return null;
  }
  if(k?.classes){const names=String(k.classes).split(",").map(s=>s.trim());if(names.some(n=>!Object.hasOwn(classes,n)))return null;classNames=overlap(classNames,names);}
- if(classNames&&!classNames.length||flags.includes("c")&&!classNames)return null;
+ // ForeverDB marks any positive class mask as "c", including the all-class mask.
+ if(classNames&&!classNames.length||flags.includes("c")&&!classNames&&!cm)return null;
  return {faction,classNames,raceNames};
 }
 export function questRouteReview(db,kb,lead){
  const map=kb instanceof Map?kb:new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
  const raids=new Set(),chain=[],visiting=new Set(),done=new Set();
- let faction="Both",classNames=null,raceNames=null,maxLevel=0,tier05QuestReward=false,tier05Boss=false;
+ let faction="Both",classNames=null,raceNames=null,maxLevel=0,tier05QuestReward=false,tier05Boss=false,rep=0;
+ const skills=new Map(),reputation=new Map();
  const fail=reason=>({reason,route:null});
  if(!db||lead?.kind!=="quest"||!(lead.observed||lead.corroborated)||!validId(lead.id))return fail("Quest reward not confirmed");
  function walk(qid){
@@ -57,7 +61,14 @@ export function questRouteReview(db,kb,lead){
   if(!q||!q[0]||!Array.isArray(x)||!current(db,qid)||db.qgone?.[qid]||db.qreplaced?.[qid]||db.nyi?.["q"+qid]||/[une]/.test(flags))return "Quest availability or prerequisite details unresolved";
   const level=Number(q[2]||0);
   if(!validLevel(level)||k?.required_level!=null&&Number(k.required_level)!==level)return "Quest minimum level unresolved or conflicting";
-  if(arr(x[13]).some(Number)||arr(x[18]).some(Number)||Number(x[16])>0||Number(x[17])>0||arr(x[20]).length)return "Quest profession, reputation, parent or item-start requirement needs review";
+  const skill=arr(x[13]),minRep=arr(x[18]);
+  if(skill.some(Number)){if(skill.length!==2||!validId(skill[0])||!Number.isInteger(skill[1])||skill[1]<0||skill[1]>300)return "Quest profession requirement unresolved";skills.set(skill[0],Math.max(skills.get(skill[0])||0,skill[1]));}
+  if(minRep.some(Number)){
+   if(minRep.length!==2||!validId(minRep[0])||!Number.isFinite(minRep[1])||minRep[1]>42999)return "Quest reputation requirement unresolved";
+   const value=minRep[1],rank=value>=42000?5:value>=21000?4:value>=9000?3:value>=3000?2:value>=0?1:0;
+   rep=Math.max(rep,rank);reputation.set(minRep[0],Math.max(reputation.get(minRep[0])??-42000,value));
+  }
+  if(arr(x[20]).some(Number))return "Required quest source items need review";
   if(blockedTitle.test(q[0]))return "PvP requirement needs review";
   const r=restrictions(x,k,flags);if(!r)return "Quest class or race restrictions unresolved";
   if(r.faction!=="Both"){if(faction!=="Both"&&faction!==r.faction)return "Conflicting faction restrictions in chain";faction=r.faction;}
@@ -81,13 +92,13 @@ export function questRouteReview(db,kb,lead){
   // without an explicit acquisition chain leave those for review.
   if(arr(x[9]).length)return "Quest item objective dependencies require review";
   if(tierQuest.test(q[0]))tier05QuestReward=true;
-  const pre=arr(x[2]),group=arr(x[3]);
-  if(group.length||pre.length>1||pre.some(v=>!validId(v)))return "Alternative or grouped quest prerequisites require review";
+  const pre=[...new Set([...arr(x[2]),...(validId(x[16])?[Number(x[16])]:[])])],group=arr(x[3]);
+  if(group.length||arr(x[2]).length>1||pre.some(v=>!validId(v)))return "Alternative or grouped quest prerequisites require review";
   for(const p of pre){const reason=walk(Number(p));if(reason)return reason;}
   maxLevel=Math.max(maxLevel,level);chain.push(qid);visiting.delete(qid);done.add(qid);
   return null;
  }
  const reason=walk(Number(lead.id));if(reason)return fail(reason);
  const q=db.quest[lead.id],k=map.get(Number(lead.id)),zone=k?.zone||areaName(db,db.qx[lead.id][10]);
- return {reason:null,route:{type:"Quest",label:q[0]+(zone?" – "+zone:""),verified:true,questVerified:true,rank:0,rep:0,faction,...(classNames?{classNames}:{}),...(raceNames?{raceNames}:{}),raidDependencies:[...raids].sort(),evidence:"https://www.wowhead.com/forever/quest="+lead.id,confidence:lead.observed?"foreverdb-observed-quest":"forever-quest-corroborated",questMinLevel:Number(q[2]),prerequisiteMinLevel:maxLevel,prerequisiteQuestIds:chain.filter(id=>id!==Number(lead.id)),tier05QuestReward,tier05Boss}};
+ return {reason:null,route:{type:"Quest",label:q[0]+(zone?" – "+zone:"")+(skills.size?" (requires "+[...skills].map(([id,level])=>(db.skill?.[id]?.[0]||"profession #"+id)+" "+level).join(", ")+")":""),verified:true,questVerified:true,rank:0,rep,faction,...(classNames?{classNames}:{}),...(raceNames?{raceNames}:{}),raidDependencies:[...raids].sort(),evidence:"https://www.wowhead.com/forever/quest="+lead.id,confidence:lead.observed?"foreverdb-observed-quest":"forever-quest-corroborated",questMinLevel:Number(q[2]),prerequisiteMinLevel:maxLevel,prerequisiteQuestIds:chain.filter(id=>id!==Number(lead.id)),tier05QuestReward,tier05Boss,requiredSkills:[...skills].map(([id,level])=>({id,level})),requiredReputation:[...reputation].map(([id,value])=>({id,value}))}};
 }
