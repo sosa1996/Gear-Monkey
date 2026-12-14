@@ -1305,3 +1305,13 @@ test("WoWSims gear export uses canonical slots and game IDs with verified random
  assert.throws(()=>wowSimsExport(p,[{id:1000000000000}]),/valid WoWSims item ID/);
  assert.throws(()=>wowSimsExport(p,[{id:1000000000000,baseItemId:10795,randomAffix:"of Unknown"}]),/verified WoWSims random suffix ID/);
 });
+
+test("reusing the current set baseline preserves candidate plans and scores",()=>{
+ for(const p of Object.values(PROFILES)){
+  const f=defaults(p),gear=p.slots.map(()=>null);
+  const candidates=[...SEED,...FURY_SEED].filter(i=>eligibility(i,p,f,future)).slice(0,12);
+  if(candidates.length)gear[p.slots.indexOf(gearSlot(candidates[0],p))]=candidates[0];
+  const baseline=score(p,f,gear);
+  for(const i of candidates)assert.deepEqual(planEquip(i,p,f,gear,null,future,[],baseline),planEquip(i,p,f,gear,null,future,[]),p.name+" "+i.name);
+ }
+});
