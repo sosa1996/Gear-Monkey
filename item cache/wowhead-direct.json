@@ -2,5 +2,8 @@
   "version": "Forever",
   "lastCompleteScan": null,
   "records": [],
-  "pendingIds": []
+  "pendingIds": [],
+  "lastAttemptAt": "2026-12-14T08:52:18.312Z",
+  "lastError": "Wowhead access limited: HTTP 403",
+  "blockedUntil": "2026-12-15T08:52:18.312Z"
 }
