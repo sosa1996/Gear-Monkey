@@ -246,8 +246,9 @@ function configureHands(){
  $("def-cap-wrap").hidden=!supportsDefenseCapMode(p);
  $("def-cap-mode").setAttribute("aria-pressed",String(settings.defenseCapMode===true));
  $("rogue-mode-wrap").hidden=settings.profile!=="rogue-daggers";
- $("rogue-mode").textContent=settings.rogueMode==="sub"?"Sup":"Ass";
- $("rogue-mode").setAttribute("aria-pressed",String(settings.rogueMode==="sub"));
+ const sub=settings.rogueMode==="sub";
+ $("rogue-mode").textContent=sub?"Sub":"Ass";
+ $("rogue-mode").setAttribute("aria-label",sub?"Subtlety active. Switch to Assassination.":"Assassination active. Switch to Subtlety.");
  $("two-hand-wrap").hidden=!supportsTwoHandMode(p);
  $("two-hand-mode").setAttribute("aria-pressed",String(twoHand));
  const slots=p.slots.flatMap((name,j)=>{
