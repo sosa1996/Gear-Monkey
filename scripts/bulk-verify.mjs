@@ -4,6 +4,7 @@ import {gunzipSync} from "node:zlib";
 import {readOwnedCache,buildOwnedCatalog} from "../item cache/load.mjs";
 import {playerRecordReason} from "../catalog.mjs";
 import {verifyBulk} from "./bulk-verification-core.mjs";
+import {makeSourceSnapshot} from "./source-evidence.mjs";
 const ROOT=new URL("../verification cache/",import.meta.url);
 const API="https://gblaku.github.io/wow-forever-kb/api/";
 const DB="https://github.com/foreverfraddons/forever-db/releases/latest/download/forever.json.gz";
@@ -52,4 +53,7 @@ if(!kb||!forever){
 }
 await atomic("report.json",{summary,rows:report.rows});
 await atomic("summary.json",summary);
+const snapshot=makeSourceSnapshot(catalog,report);
+await atomic("source-evidence.json",snapshot);
+console.log("Source evidence: "+JSON.stringify({items:Object.keys(snapshot.items).length,observed:Object.values(snapshot.items).filter(x=>x.status==="observed").length,corroborated:Object.values(snapshot.items).filter(x=>x.status==="corroborated").length,promotable:Object.values(snapshot.items).filter(x=>x.route).length}));
 console.log(JSON.stringify(summary));
