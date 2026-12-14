@@ -9,6 +9,7 @@ on:
       - '.github/workflows/bulk-verification.yml'
       - 'scripts/bulk-verif*.mjs'
       - 'scripts/source-evidence.mjs'
+      - 'scripts/quest-route-review.mjs'
       - 'item cache/load.mjs'
       - 'catalog.mjs'
       - 'guide-data.mjs'
@@ -44,7 +45,7 @@ jobs:
           git commit -m 'Refresh ForeverDB acquisition evidence'
           git fetch origin main
           # Refuse to publish evidence computed against changed catalog inputs.
-          if ! git diff --quiet HEAD^ origin/main -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verify.mjs' 'scripts/bulk-verification-core.mjs' 'scripts/source-evidence.mjs'; then
+          if ! git diff --quiet HEAD^ origin/main -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verify.mjs' 'scripts/bulk-verification-core.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs'; then
             echo 'Catalog inputs changed; a newer verification run must publish the evidence.'
             exit 0
           fi
