@@ -88,7 +88,7 @@ test("quest routes retain faction, class, race and minimum level across prerequi
  db.ind={c5:[17]};db.area={17:["Hyjal Summit"]};
  assert.deepEqual(questRouteReview(db,kb,lead).route.raidDependencies,["Hyjal Summit"]);
  db.area[17]=["Molten Core"];assert.equal(questRouteReview(db,kb,lead).route,null);
- db.ind={};db.qx[9][13]=[356,1];assert.equal(questRouteReview(db,kb,lead).route,null);
+ db.ind={};db.qx[9][13]=[356,1];assert.deepEqual(questRouteReview(db,kb,lead).route.requiredSkills,[{id:356,level:1}]);
 });
 test("complete quest evidence promotes an existing matching tooltip and preserves the level threshold",()=>{
  const f=fixture(),i=f.catalog[1];Object.assign(i,{faction:"Both",classes:["Warrior"],routes:[],tooltip:"Quest Cap",acquisitionNote:"Quest minimum level or prerequisite chain needs verification."});
@@ -100,4 +100,23 @@ test("complete quest evidence promotes an existing matching tooltip and preserve
  assert.equal(attachSourceEvidence(f.catalog,snap)[1].levelScope,"quest-level");
  f.db.quest[10][2]=20;f.kb.quests[0].required_level=20;
  assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2].route,null);
+});
+
+test("Forever masks include Skyborne and all-class flags are not class restrictions",()=>{
+ const db={quest:{10:["Reward",50,45]},qx:{10:[4294967373,1535]},qinfo:{10:{ch:[2]}},qflag:{10:"Ac"},qg:{10:["c5"]},npc:{5:["Quest giver"]}};
+ const kb={quests:[{id:10,required_level:45,faction:"Alliance",zone:"Azshara"}]};
+ const r=questRouteReview(db,kb,{id:10,kind:"quest",observed:true}).route;
+ assert.equal(r.faction,"Alliance");assert.ok(r.raceNames.includes("High Order Skyborne"));assert.equal(r.classNames,undefined);
+});
+test("confirmed ordinary vendors and supported raid drops retain faction and raid gates",()=>{
+ const f=fixture(),i=f.catalog[1];Object.assign(i,{levelScope:"in-scope",requiredLevel:50,itemLevel:55,faction:"Both",routes:[],classes:["Warrior"],tooltip:"Quest Cap",acquisitionNote:"Acquisition source or its restrictions require verification."});
+ Object.assign(f.kb.items[1],{required_level:50,item_level:55});f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
+ f.db.vend={2:[100]};f.db.vendx={100:{2:{p:100,s:1}}};f.db.npc={100:["Merchant"]};f.db.nfac={100:"H"};
+ const snap=makeSourceSnapshot(f.catalog,verifyBulk(f));
+ assert.equal(snap.items[2].route.type,"Vendor");assert.equal(snap.items[2].route.faction,"Horde");
+ assert.equal(attachSourceEvidence(f.catalog,snap)[1].approved,true);
+ f.db.vendx[100][2].r=["Requires Exalted"];assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route,null);
+ f.db.drop[2]=[[100,250]];f.db.seen.c100={2:[1,5]};f.db.ind={c100:[21]};f.db.dng={21:["Hyjal Summit"]};
+ const raid=makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route;
+ assert.equal(raid.type,"Raid");assert.deepEqual(raid.raidDependencies,["Hyjal Summit"]);
 });
