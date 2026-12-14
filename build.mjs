@@ -1,7 +1,7 @@
 import {copyFile,mkdir,readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
-const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs",sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs"];
+const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
 const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
