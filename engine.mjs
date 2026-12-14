@@ -589,7 +589,7 @@ export function toggleSlotSelection(p,activeIndex,index){
  if(!Number.isInteger(index)||index<0||index>=p.slots.length||activeIndex===index)return {slot:"",activeIndex:null};
  return {slot:p.slots[index],activeIndex:index};
 }
-export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedIndices=[]){
+export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedIndices=[],baseline=null){
  const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
  if(!eligibility(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
  const locks=new Set(lockedIndices),current=p.slots.map((_,j)=>items[j]||null);
@@ -600,7 +600,7 @@ export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedI
  if(!explicit&&group&&copies)return {...fail("Already equipped.","equipped"),value:0};
  if(explicit&&current[activeIndex]?.id===item.id||!explicit&&indices.every(j=>current[j]?.id===item.id))return {...fail("Already equipped in this slot.","equipped"),value:0};
  let best=null,blockedReason="";
- const before=score(p,f,current),prioritizeDefense=defenseCapMode(p,f),targetDefense=defenseGearTarget(p,f);
+ const before=baseline||score(p,f,current),prioritizeDefense=defenseCapMode(p,f),targetDefense=defenseGearTarget(p,f);
  for(const j of explicit?[activeIndex]:indices){
   if(current[j]?.id===item.id)continue;
   if(locks.has(j)){blockedReason="This slot is locked. Unlock it to replace its item.";continue;}
