@@ -1,3 +1,4 @@
+import {questRouteReview} from "./quest-route-review.mjs";
 // Compact derived acquisition evidence from a successful bulk scan.
 // Keep source observation separate from complete optimizer eligibility.
 const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",quest:"Quest",crafted:"Crafted"};
@@ -22,15 +23,26 @@ function candidateRoute(i,row,lead){
  const dungeon=lead.areas[0];
  return {type:"Dungeon",label:lead.name+" – "+dungeon,rank:0,rep:0,faction:"Both",raidDependencies:[],verified:true,evidence:lead.url,confidence:"foreverdb-observed"};
 }
-export function makeSourceSnapshot(catalog,report){
+export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
+ const questMap=new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
  const byId=new Map(catalog.map(i=>[i.id,i])),items={};
  for(const row of report.rows){
   const i=byId.get(row.id);
   if(!i||row.rejected||row.status==="excluded")continue;
   const sources=row.leads.filter(s=>s.source==="forever-db"&&(s.observed||s.corroborated)&&Number.isSafeInteger(Number(s.id))&&Number(s.id)>0);
   if(!sources.length)continue;
-  const route=sources.map(s=>candidateRoute(i,row,s)).find(Boolean)||null;
-  items[row.id]={name:i.name,status:sources.some(s=>s.observed)?"observed":"corroborated",sources:sources.map(cleanSource),route, ...(route?{signature:signature(i)}:{})};
+  const reviewable=!i.approved&&!row.rejected&&!i.raidHints&&!row.conflicts.length&&["Acquisition source or its restrictions require verification.","Quest minimum level or prerequisite chain needs verification."].includes(i.acquisitionNote);
+  const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s)})):[];
+  const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
+   if(i.rank||i.rep||/\bRequires\s+(?!Level\b)[^\n]+|Races:|Alliance Only|Horde Only/i.test(i.tooltip||""))return false;
+   if(i.faction!=="Both"&&r.faction!==i.faction)return false;
+   if(r.classNames&&!r.classNames.some(n=>i.classes.includes(n)))return false;
+   return ["in-scope","exception","quest-level"].includes(i.levelScope)||i.levelScope==="quest-level-unverified"&&r.prerequisiteMinLevel>=40;
+  });
+  const dungeon=sources.map(s=>candidateRoute(i,row,s)).find(Boolean)||null;
+  if(dungeon)routes.push(dungeon);
+  const route=routes[0]||null;
+  items[row.id]={name:i.name,status:sources.some(s=>s.observed)?"observed":"corroborated",sources:sources.map(cleanSource),route,routes,questReview:questReviews.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason})), ...(route?{signature:signature(i)}:{})};
  }
  return {version:"Forever",source:"https://github.com/foreverfraddons/forever-db",items};
 }
@@ -43,10 +55,11 @@ export function attachSourceEvidence(catalog,snapshot){
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
   const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.length?"Dungeon":routeTypes[s.kind])])]};
-  const route=row.route;
-  if(!i.approved&&route?.type==="Dungeon"&&route.verified===true&&route.rank===0&&route.rep===0&&route.faction==="Both"&&Array.isArray(route.raidDependencies)&&!route.raidDependencies.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
-   return {...next,approved:true,routes:[...i.routes,route],acquisitionNote:""};
+  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&r.rank===0&&r.rep===0&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&(r.type==="Dungeon"&&!r.raidDependencies.length||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
+  if(!i.approved&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
+   return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }
+  if(row.questReview?.length&&!i.approved)next.acquisitionNote=row.questReview.map(x=>x.reason).filter((x,j,a)=>a.indexOf(x)===j).join("; ");
   return next;
  });
 }
