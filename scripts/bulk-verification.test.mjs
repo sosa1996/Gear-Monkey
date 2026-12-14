@@ -130,3 +130,33 @@ test("observed world sources are not silently treated as dungeon or non-raid sou
  assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route.type,"Drop");
  f.db.umap[5]=["Molten Core"];assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route,null);
 });
+
+test("tradeable crafted gear needs an obtainable formula and materials as well as the recipe spell",()=>{
+ const f=fixture(),i=f.catalog[1];
+ Object.assign(i,{levelScope:"in-scope",requiredLevel:50,itemLevel:55,faction:"Both",classes:["Warrior"],routes:[],
+  tooltip:"Quest Cap\nBinds when equipped",sourceTypes:["Crafted"],acquisitionNote:"Acquisition source or its restrictions require verification."});
+ Object.assign(f.kb.items[1],{required_level:50,item_level:55});
+ f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
+ f.kb.sources.push({item_id:2,kind:"crafted",source_id:100});
+ f.db.rmade={2:[100]};f.db.recipe={100:{s:197,l:200,m:2,re:{101:4},i:[102]}};
+ f.db.sla={100:[[197,1,210,240,0]]};
+ f.db.meta.build="2026-12-14";
+ const listed=["2026-12-13",1,1,1];
+ f.db.ahprice={market:{2:listed,101:listed,102:listed}};
+ const make=()=>makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb});
+ const snapshot=make();
+ assert.equal(snapshot.items[2].route.type,"Crafted");
+ assert.equal(snapshot.items[2].status,"corroborated");
+ assert.equal(attachSourceEvidence(f.catalog,snapshot)[1].approved,true);
+ f.db.ahprice.market[102]=["2026-11-20",1,1,1];
+ assert.equal(make().items[2]?.route??null,null);
+ f.db.ahprice.market[102]=listed;
+ delete f.db.ahprice.market[101];
+ assert.equal(make().items[2]?.route??null,null);
+ f.db.ahprice.market[101]=listed;
+ f.db.slagone={100:1};
+ assert.equal(make().items[2]?.route??null,null);
+ f.db.slagone={};
+ i.raidHints=true;
+ assert.equal(make().items[2]?.route??null,null);
+});

@@ -1,4 +1,5 @@
 import {questRouteReview,knownNonRaidZone} from "./quest-route-review.mjs";
+import {craftRestrictions} from "../guide-data.mjs";
 // Compact derived acquisition evidence from a successful bulk scan.
 // Keep source observation separate from complete optimizer eligibility.
 const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",quest:"Quest",crafted:"Crafted"};
@@ -43,15 +44,52 @@ function candidateRoute(i,row,lead){
  if(!areas.length||raids.length||areas.some(a=>simpleDungeonNames.has(a)))return null;
  return {...base,type:"Vendor",faction:i.faction!=="Both"?i.faction:faction,label:lead.name};
 }
+const professions={164:"Blacksmithing",165:"Leatherworking",171:"Alchemy",197:"Tailoring",202:"Engineering",333:"Enchanting"};
+function tradeableCrafts(db){
+ const listings=new Set();
+ const newestDate=Date.parse(db?.meta?.build);
+ if(!Number.isFinite(newestDate))return listings;
+ const oldestDate=newestDate-7*24*60*60*1000;
+ for(const market of Object.values(db.ahprice||{})){
+  for(const [id,[date,,,count]] of Object.entries(market)){
+   if(count>0&&Date.parse(date)>=oldestDate&&Date.parse(date)<=newestDate)listings.add(Number(id));
+  }
+ }
+ return listings;
+}
+function craftedRoute(i,row,db,listings){
+ if(!supportedScope(i)||i.raidHints||i.tier05||i.tier05Required||i.rank||i.rep||
+    Object.hasOwn(craftRestrictions,i.id)||!listings.has(i.id)||!/Binds when equipped/i.test(i.tooltip||"")||
+    !i.sourceTypes?.length||i.sourceTypes.some(type=>type!=="Crafted")||!itemConstraints(i,row)||db.nyi?.["i"+i.id])return null;
+ for(const lead of row.leads){
+  if(lead.source!=="forever-db"||lead.kind!=="crafted")continue;
+  const spell=Number(lead.id),recipe=db.recipe?.[spell],profession=professions[recipe?.s];
+  if(!Number.isSafeInteger(spell)||spell<=0||!profession||recipe.m!==i.id||!Number.isInteger(recipe.l)||recipe.l<1||recipe.l>300||
+     db.slagone?.[spell]||db.slaold?.[spell]||!db.sla?.[spell]?.some(entry=>entry[0]===recipe.s&&entry[4]!==3)||
+     !row.leads.some(other=>other.source==="knowledge-base"&&other.kind==="crafted"&&Number(other.id)===spell))continue;
+  const materials=Object.entries(recipe.re||{});
+  if(!materials.length||materials.some(([id,count])=>!Number.isInteger(count)||count<=0||db.nyi?.["i"+id]||!listings.has(Number(id))))continue;
+  // A recipe scroll listed on the live market confirms it can be acquired
+  // independently of legacy trainer and vendor tables.
+  if(!recipe.i?.some(id=>listings.has(id)&&!db.nyi?.["i"+id]))continue;
+  return {type:"Crafted",label:profession+" "+recipe.l+" – "+i.name,verified:true,rank:0,rep:0,faction:i.faction||"Both",
+   raidDependencies:[],evidence:lead.url,confidence:"foreverdb-market-corroborated",tier05Boss:false,tier05QuestReward:false,boeWorldEpic:false,
+   spell};
+ }
+ return null;
+}
 export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
  const questMap=new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
+ const listings=tradeableCrafts(db);
  const byId=new Map(catalog.map(i=>[i.id,i])),items={};
  for(const row of report.rows){
   const i=byId.get(row.id);
   if(!i||row.rejected||row.status==="excluded")continue;
   const sources=row.leads.filter(s=>s.source==="forever-db"&&(s.observed||s.corroborated)&&Number.isSafeInteger(Number(s.id))&&Number(s.id)>0);
-  if(!sources.length)continue;
   const reviewable=!i.approved&&!row.rejected&&!row.conflicts.length&&pendingAcquisition(i);
+  const craft=reviewable&&db?craftedRoute(i,row,db,listings):null;
+  if(craft)sources.push({kind:"crafted",id:craft.spell,name:craft.label,url:craft.evidence,corroborated:true});
+  if(!sources.length)continue;
   const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s)})):[];
   const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
    if(i.rank||!itemConstraints(i,row)||i.raidHints&&!r.raidDependencies.length)return false;
@@ -63,6 +101,7 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
    return ["in-scope","exception","quest-level"].includes(i.levelScope)||i.levelScope==="quest-level-unverified"&&r.prerequisiteMinLevel>=40;
   });
   routes.push(...sources.map(s=>candidateRoute(i,row,s)).filter(Boolean));
+  if(craft){const {spell,...route}=craft;routes.push(route);}
   const route=routes[0]||null;
   items[row.id]={name:i.name,status:sources.some(s=>s.observed)?"observed":"corroborated",sources:sources.map(cleanSource),route,routes,questReview:questReviews.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason})), ...(route?{signature:signature(i)}:{})};
  }
@@ -77,7 +116,7 @@ export function attachSourceEvidence(catalog,snapshot){
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
   const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.length?"Dungeon":routeTypes[s.kind])])]};
-  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&(["Dungeon","Vendor","Drop"].includes(r.type)&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
+  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&((["Dungeon","Vendor","Drop"].includes(r.type)||r.type==="Crafted"&&!Object.hasOwn(craftRestrictions,i.id))&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
   if(!i.approved&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
    return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }
