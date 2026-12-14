@@ -25,6 +25,14 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
  const rawMap=pairs(raw,"itemId"),cat=pairs(catalog,"id"),review=pairs(reviewed,"id"),directMap=pairs(direct,"itemId");
  const kitems=kb?pairs(kb.items,"id"):new Map(),quests=kb?pairs(kb.quests,"id"):new Map(),ksrc=kb?group(kb.sources,"item_id"):new Map();
  if(kb&&(!kitems.size||!quests.size||!ksrc.size))throw Error("Empty KB feed");
+ const recordedRewards=new Map();
+ if(db)for(const [qid,q] of Object.entries(db.qinfo||{})){
+  if(!validId(qid))continue;
+  for(const id of new Set([...arr(q.ch),...arr(q.rw)].map(Number).filter(validId))){
+   if(!recordedRewards.has(id))recordedRewards.set(id,[]);
+   recordedRewards.get(id).push(Number(qid));
+  }
+ }
  const ditems=db?new Map(Object.entries(db.item).filter(([id])=>validId(id)).map(([id,v])=>[Number(id),v])):new Map();
  if(db&&(!ditems.size||!db.quest||!db.rew||Number(db.meta?.schema)!==1))throw Error("Unsupported ForeverDB schema");
  const ids=new Set([...rawMap.keys(),...directMap.keys(),...cat.keys(),...kitems.keys(),...ditems.keys()]);
@@ -70,11 +78,12 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
      compare(conflicts,"itemLevel",num(local.itemLevel),num(d[3]),"forever-db");
     }
    }
-   for(const qid of arr(db.rew[id])){
+   for(const qid of new Set([...arr(db.rew[id]).map(Number),...(recordedRewards.get(id)||[])])){
     const q=db.quest[qid],flags=db.qflag?.[qid]||"",x=db.qx?.[qid];
     const questSources=entitySources(db,"quest",qid),corroborated=(ksrc.get(id)||[]).some(s=>s.kind==="quest"&&Number(s.source_id)===Number(qid));
     const foreverQuest=questSources.some(s=>["questie","att","client"].includes(s));
-    leads.push({source:"forever-db",provenance:"mixed; quest chain review required",kind:"quest",id:qid,name:q?.[0],minLevel:num(q?.[2]),flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,questSources,corroborated:foreverQuest&&corroborated&&!String(flags).includes("u")&&!db.qgone?.[qid]&&!db.nyi?.["q"+qid],url:"https://www.wowhead.com/forever/quest="+qid});
+    const observed=(recordedRewards.get(id)||[]).includes(qid)&&!String(flags).includes("u")&&!db.qgone?.[qid]&&!db.nyi?.["q"+qid]&&!db.qreplaced?.[qid];
+    leads.push({source:"forever-db",provenance:observed?"quest reward recorded in Forever; chain review required":"mixed; quest chain review required",kind:"quest",id:qid,name:q?.[0],minLevel:num(q?.[2]),observed,flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,questSources,corroborated:foreverQuest&&corroborated&&!String(flags).includes("u")&&!db.qgone?.[qid]&&!db.nyi?.["q"+qid],url:"https://www.wowhead.com/forever/quest="+qid});
    }
    for(const [table,kind] of [["drop","drop"],["odrop","object"],["idrop","container"]]){
     for(const [sid,chance] of dropPairs(db[table]?.[id])){
@@ -96,7 +105,7 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
   const explicitLevel=!!local||!!(k&&!estimated);
   const scopeExcluded=explicitLevel&&(scope==="above-level-cap"||scope==="below-level-floor");
   let status;
-  if(rejected&&!local||suspicious(name)||scopeExcluded)status="excluded";
+  if(rejected&&!local||suspicious(name)||scopeExcluded||db?.nyi?.["i"+id]&&!observed)status="excluded";
   else if(conflicts.length)status="conflict";
   else if(!local&&(kequip||dequip)&&((!estimated&&k&&kequip)||observed))status="missing-candidate";
   else if(!local&&(kequip||dequip))status="unverified";
