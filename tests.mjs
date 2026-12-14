@@ -1,7 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {setLibrary,buildLink,readSharedBuild} from "./sets.mjs";
+import {setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
 import {hitModeCap,referenceDamage} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -1279,4 +1279,29 @@ test("Holy spell damage has the same Paladin score and custom weight as general 
    assert.equal(referenceDamage(p,f,[holy]),referenceDamage(p,f,[sp]));
   }
  }
+});
+
+test("WoWSims gear export uses canonical slots and game IDs with verified random suffixes",()=>{
+ const p=PROFILES["paladin-ret"],picks=p.slots.map(()=>null);
+ picks[0]={id:12640};picks[10]={id:1000001079503,baseItemId:10795,randomAffix:"of the Monkey"};
+ picks[11]={id:1000001079516,baseItemId:10795,randomAffix:"of the Defender"};
+ picks[14]={id:12592};picks[16]={id:23203};
+ const result=JSON.parse(wowSimsExport(p,picks));
+ assert.deepEqual(Object.keys(result.player),["equipment"]);
+ const items=result.player.equipment.items;
+ assert.equal(items.length,17);
+ assert.deepEqual(items[0],{id:12640});assert.deepEqual(items[1],{});
+ assert.deepEqual(items[10],{id:10795,randomSuffix:13014});
+ assert.deepEqual(items[11],{id:10795,randomSuffix:13027});
+ assert.deepEqual(items[14],{id:12592});assert.deepEqual(items[15],{});
+ assert.deepEqual(items[16],{id:23203});
+ for(const profile of Object.values(PROFILES)){
+  const gear=profile.slots.map((_,j)=>({id:100+j}));
+  const exported=JSON.parse(wowSimsExport(profile,gear)).player.equipment.items;
+  assert.deepEqual(exported,gear);
+ }
+ assert.throws(()=>wowSimsExport(p,picks,[12640,123]),/not loaded/);
+ assert.throws(()=>wowSimsExport(p,[]),/Equip at least one/);
+ assert.throws(()=>wowSimsExport(p,[{id:1000000000000}]),/valid WoWSims item ID/);
+ assert.throws(()=>wowSimsExport(p,[{id:1000000000000,baseItemId:10795,randomAffix:"of Unknown"}]),/verified WoWSims random suffix ID/);
 });
