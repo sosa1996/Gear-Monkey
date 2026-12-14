@@ -13,9 +13,9 @@ const invTypes=new Set([1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,2
 const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s+(?:epic|rare|green|blue|purple|white|orange)\b|\s*(?:gm|test|debug|placeholder)\b)/i.test(n||"");
 const pairs=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(out.has(id))throw Error("Duplicate "+key+" "+id);out.set(id,x)}return out};
 const group=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(!out.has(id))out.set(id,[]);out.get(id).push(x)}return out};
-const fields={str:"strength",agi:"agility",sta:"stamina",int:"intellect",spi:"spirit",armor:"armor"};
+const fields={str:"strength",agi:"agility",sta:"stamina",int:"intellect",spirit:"spirit",armor:"armor"};
 const classBits={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
-const slotName=s=>({robe:"chest",cloak:"back",shield:"off hand","held in off-hand":"off hand",thrown:"ranged",libram:"relic",totem:"relic",idol:"relic"}[text(s)]||text(s));
+const slotName=s=>({"main-hand":"main hand","off-hand":"off hand","one hand":"one-hand","two hand":"two-hand",robe:"chest",cloak:"back",shield:"off hand","held in off-hand":"off hand",thrown:"ranged",libram:"relic",totem:"relic",idol:"relic"}[text(s)]||text(s));
 function compare(list,field,a,b,source,tolerance=0){
  if(a==null||b==null)return;
  if(typeof a==="number"&&typeof b==="number"?Math.abs(a-b)>tolerance:text(a)!==text(b))list.push({field,catalog:a,external:b,source});
@@ -92,7 +92,7 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
      leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":"mixed; could be Classic",kind,id:sid,name:entity?.[sid]?.[0],areas,event:!!db.nevent?.[sid],observed,sample:observed?sample:undefined,chance,url:"https://www.wowhead.com/forever/"+(prefix==="c"?"npc":prefix==="o"?"object":"item")+"="+sid});
     }
    }
-   for(const sid of arr(db.vend?.[id])){const observed=Object.hasOwn(db.vendx?.[sid]||{},id);leads.push({source:"forever-db",provenance:observed?"recorded vendor listing; requirements not validated":"mixed; requirements not validated",kind:"vendor",id:sid,name:db.npc?.[sid]?.[0],observed,url:"https://www.wowhead.com/forever/npc="+sid});}
+   for(const sid of arr(db.vend?.[id])){const observed=Object.hasOwn(db.vendx?.[sid]||{},id),listing=db.vendx?.[sid]?.[id];leads.push({source:"forever-db",listing,side:db.nfac?.[sid],areas:arr(db.ind?.["c"+sid]).map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]).filter(Boolean),event:!!db.nevent?.[sid],provenance:observed?"recorded vendor listing; requirements not validated":"mixed; requirements not validated",kind:"vendor",id:sid,name:db.npc?.[sid]?.[0],observed,url:"https://www.wowhead.com/forever/npc="+sid});}
    for(const sid of arr(db.rmade?.[id]))leads.push({source:"forever-db",provenance:"mixed; requirements not validated",kind:"crafted",id:sid,url:"https://www.wowhead.com/forever/spell="+sid});
   }
   const qlevels=leads.filter(s=>s.kind==="quest"&&!String(s.flags||"").includes("u")&&s.minLevel!==null).map(s=>s.minLevel);
