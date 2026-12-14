@@ -51,3 +51,38 @@ export function setLibrary(storage) {
     }
   };
 }
+
+// WoWSims Forever's gear-only JSON envelope: player.equipment is the
+// Gear category; omitted categories remain untouched in the importer.
+// Slot order matches proto/common.proto ItemSlot (0..16).
+// Suffix IDs are bonus-list IDs, not Gear Monkey's synthetic variant IDs.
+// Source: wowsims/forever assets/database/db.json, item 10795.
+const drakeclawSuffixIds=Object.freeze({
+ "of the Eagle":13012,"of the Whale":13013,"of the Monkey":13014,
+ "of the Bear":13015,"of the Boar":13016,"of the Wolf":13017,
+ "of the Tiger":13018,"of Agility":13019,"of Stamina":13020,
+ "of Strength":13021,"of Power":13022,"of the Beast":13023,
+ "of the Bandit":13024,"of Holy Wrath":13025,"of the Champion":13026,
+ "of the Defender":13027
+});
+const wowSimsSlots=["Head","Neck","Shoulder","Back","Chest","Wrist","Hands","Waist","Legs","Feet","Finger","Finger","Trinket","Trinket","Main Hand","Off Hand","Ranged"];
+export function wowSimsExport(profile,picks,pendingIds=null){
+ const items=wowSimsSlots.map((slot,index)=>{
+  const occurrence=wowSimsSlots.slice(0,index).filter(s=>s===slot).length;
+  const candidates=profile.slots.flatMap((s,j)=>(s===slot||slot==="Ranged"&&s==="Relic"||slot==="Main Hand"&&s==="Two-Hand")?[j]:[]);
+  const j=candidates[occurrence],item=picks[j];
+  if(pendingIds?.[j]&&!item)throw new Error("Some saved gear has not loaded. Refresh the catalog before exporting.");
+  if(!item)return {};
+  const id=item.baseItemId??item.id;
+  if(!Number.isSafeInteger(id)||id<=0||id>2147483647)throw new Error("No valid WoWSims item ID for "+item.name+".");
+  const spec={id};
+  if(item.randomAffix||item.baseItemId){
+   const suffix=id===10795?drakeclawSuffixIds[item.randomAffix]:undefined;
+   if(!suffix)throw new Error("No verified WoWSims random suffix ID for "+item.name+".");
+   spec.randomSuffix=suffix;
+  }
+  return spec;
+ });
+ if(!items.some(i=>i.id))throw new Error("Equip at least one item before exporting to WoWSims.");
+ return JSON.stringify({apiVersion:4,player:{equipment:{items}}},null,2);
+}
