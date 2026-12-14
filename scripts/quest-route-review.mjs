@@ -1,19 +1,29 @@
 // Verify quest acquisition, not item stats. The ForeverDB JSON master uses
 // zero-based JS offsets for the documented one-based Lua qx fields.
+import {foreverOnly} from "./bulk-verification-core.mjs";
+
 const arr=x=>Array.isArray(x)?x:[];
 const validId=x=>Number.isSafeInteger(Number(x))&&Number(x)>0;
 const validLevel=x=>Number.isInteger(x)&&x>=1&&x<=60;
 const norm=s=>String(s||"").trim().normalize("NFKC").replace(/[’‘]/g,"'").toLowerCase();
 const classes={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
 const raceBits={Human:1,Orc:2,Dwarf:4,"Night Elf":8,Undead:16,Tauren:32,Gnome:64,Troll:128,"High Order Skyborne":4294967296,"Windshaper Skyborne":8589934592};
+const professionNames={129:"First Aid",164:"Blacksmithing",165:"Leatherworking",171:"Alchemy",182:"Herbalism",185:"Cooking",186:"Mining",197:"Tailoring",202:"Engineering",333:"Enchanting",356:"Fishing",393:"Skinning"};
 const allClass=Object.values(classes).reduce((a,b)=>a|b,0);
-const commonZones=new Set("Azshara|Ashenvale|Alterac Mountains|Arathi Highlands|Badlands|Blackrock Mountain|Blasted Lands|Burning Steppes|Darkshore|Desolace|Dun Morogh|Durotar|Duskwood|Dustwallow Marsh|Eastern Plaguelands|Elwynn Forest|Felwood|Feralas|Hillsbrad Foothills|Ironforge|Loch Modan|Moonglade|Mulgore|Orgrimmar|Redridge Mountains|Searing Gorge|Silithus|Silverpine Forest|Stonetalon Mountains|Stormwind City|Stormwind|Stranglethorn Vale|Swamp of Sorrows|Tanaris|Teldrassil|The Barrens|The Hinterlands|Thousand Needles|Thunder Bluff|Tirisfal Glades|Un'Goro Crater|Undercity|Western Plaguelands|Westfall|Wetlands|Winterspring|Riverglades|Zephras Isle|Darnassus|Ragefire Chasm|Wailing Caverns|The Deadmines|Deadmines|Shadowfang Keep|Blackfathom Deeps|The Stockade|Gnomeregan|Razorfen Kraul|Razorfen Downs|Scarlet Monastery|Uldaman|Zul'Farrak|Maraudon|Temple of Atal'Hakkar|The Temple of Atal'Hakkar|Sunken Temple|Blackrock Depths|Blackrock Spire|Dire Maul|Scholomance|Stratholme".split("|").map(norm));
+const commonZones=new Set("Azshara|Ashenvale|Alterac Mountains|Arathi Highlands|Badlands|Blackrock Mountain|Blasted Lands|Burning Steppes|Darkshore|Desolace|Dun Morogh|Durotar|Duskwood|Dustwallow Marsh|Eastern Plaguelands|Elwynn Forest|Felwood|Feralas|Hillsbrad Foothills|Ironforge|Loch Modan|Moonglade|Mulgore|Orgrimmar|Redridge Mountains|Searing Gorge|Silithus|Silverpine Forest|Stonetalon Mountains|Stormwind City|Stormwind|Stranglethorn Vale|Swamp of Sorrows|Tanaris|Teldrassil|The Barrens|The Hinterlands|Thousand Needles|Thunder Bluff|Tirisfal Glades|Un'Goro Crater|Undercity|Western Plaguelands|Westfall|Wetlands|Winterspring|Riverglades|Zephras Isle|Mount Hyjal|Darnassus|Ragefire Chasm|Wailing Caverns|The Deadmines|Deadmines|Shadowfang Keep|Blackfathom Deeps|The Stockade|Gnomeregan|Razorfen Kraul|Razorfen Downs|Scarlet Monastery|Uldaman|Zul'Farrak|Maraudon|Blackmaw Hold|Temple of Atal'Hakkar|The Temple of Atal'Hakkar|Sunken Temple|Blackrock Depths|Blackrock Spire|Dire Maul|Scholomance|Stratholme".split("|").map(norm));
 export const knownNonRaidZone=s=>commonZones.has(norm(s));
 const raidPatterns=[[/\b(?:the )?barrow deeps\b/i,"The Barrow Deeps"],[/\bhyjal summit\b/i,"Hyjal Summit"],[/\bonyxia(?:'s lair)?\b/i,"Onyxia's Lair"]];
-const ambiguousRaid=/molten core|blackwing lair|ahn.qiraj|naxxramas|zul.gurub|\braid\b|mount hyjal|justice battlegear|malleable essence/i;
+const ambiguousRaid=/molten core|blackwing lair|ahn.qiraj|naxxramas|zul.gurub|\braid\b|justice battlegear|malleable essence/i;
 const tierQuest=/Falrin.s Vendetta|An Earnest Proposition|Just Compensation|Anthion.s Parting Words|Saving the Best for Last|Tier 0\.5|Dungeon Set 2/i;
 const summon=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
 const blockedTitle=/\b(?:battleground|honor rank|pvp|arena)\b/i;
+// Exact item and object IDs checked on the Forever quest and object pages.
+const reviewedQuestObjects=new Map([
+ ["5063:12734",175966], // Enchanted Scarlet Thread, Stratholme.
+ ["5067:12736",175965], // Frostwhisper's Embalming Fluid, Scholomance.
+]);
+const continentNames=new Set(["eastern kingdoms","kalimdor","azeroth","world"]);
+const seasonal=/Darkmoon Faire|Feast of Winter Veil|Hallow.s End|Lunar Festival|Midsummer Fire Festival|Love is in the Air|Children.s Week|Brewfest/i;
 const overlap=(a,b)=>!a?b:!b?a:a.filter(x=>b.includes(x));
 const sourceNames=(db,qid)=>{const mask=Number(db.src?.quest?.[qid]||0);return Object.entries(db.src?._names||{}).filter(([bit])=>Math.floor(mask/2**Number(bit))%2===1).map(([,s])=>s);};
 const current=(db,qid)=>!!db.qinfo?.[qid]||!!db.qtext?.[qid]?.rec||sourceNames(db,qid).some(s=>["questie","att","client"].includes(s));
@@ -47,11 +57,69 @@ function restrictions(x,k,flags){
  if(classNames&&!classNames.length||flags.includes("c")&&!classNames&&!cm)return null;
  return {faction,classNames,raceNames};
 }
-export function questRouteReview(db,kb,lead){
+// Area IDs identify zones; coordinates use a separate instance map ID.
+export function questLocationIndex(db){
+ const maps=new Map([[249,new Set(["Onyxia's Lair"])]]);
+ const canonical=new Map();
+ for(const [id,[name,map,parent]] of Object.entries(db.area||{})){
+  if(!parent&&map>1&&name){
+   const match=maps.get(map)||new Set();
+   match.add(name);maps.set(map,match);
+   if(norm(db.dng?.[id]?.[0])===norm(name))canonical.set(map,name);
+  }
+ }
+ return key=>{
+  const explicit=arr(db.ind?.[key]).map(id=>areaName(db,id)||"Unknown instance");
+  const coordinates=arr(db.spwz?.[key]).map(row=>row[0]).filter(Number.isInteger);
+  const instances=[...new Set(coordinates.filter(id=>id>1))].map(id=>{
+   const names=maps.get(id);
+   return canonical.get(id)||(names?.size===1?[...names][0]:"Unknown instance");
+  });
+  const outdoor=[...Object.keys(db.spm?.[key]||{}),...Object.keys(db.spz?.[key]||{})]
+   .map(id=>db.umap?.[id]?.[0]).filter(name=>name&&!continentNames.has(norm(name)));
+  return [...new Set([...explicit,...instances,...outdoor])];
+ };
+}
+
+function objectiveProof(db,locations,market,completed,qid,id){
+ if(!validId(id)||db.nyi?.["i"+id]||!db.item?.[id]?.[0])return null;
+ if(market.has(Number(id)))return {id:Number(id),method:"auction-listing",raids:[]};
+ for(const pre of completed){
+  if(arr(db.qinfo?.[pre]?.rw).includes(Number(id)))return {id:Number(id),method:"prerequisite-reward",sourceId:pre,raids:[]};
+ }
+ const name=db.item[id][0],recorded=db.qtext?.[qid];
+ const recordedObjective=recorded?.rec&&norm(recorded.o).includes(norm(name));
+ const candidates=[];
+ for(const [table,entity,prefix] of [["drop","npc","c"],["odrop","obj","o"]]){
+  for(const [sourceId,chance] of arr(db[table]?.[id])){
+   const key=prefix+sourceId,sourceName=db[entity]?.[sourceId]?.[0];
+   const reviewed=prefix==="o"&&reviewedQuestObjects.get(qid+":"+id)===sourceId&&chance>0;
+   if(!sourceName||prefix==="c"&&db.nevent?.[sourceId]||
+      prefix==="o"&&!reviewed&&(db.glock?.[sourceId]||db.oskill?.[sourceId]||db.chestLock?.[sourceId]))continue;
+   const sample=db.seen?.[key]?.[id];
+   const observed=sample?.[0]>0&&sample?.[1]>0;
+   const foreverLoot=chance>0&&foreverOnly(db,"item",id)&&foreverOnly(db,entity,sourceId);
+   const recordedTarget=recordedObjective&&chance>0&&norm(recorded.o).includes(norm(sourceName));
+   if(!observed&&!foreverLoot&&!recordedTarget&&!reviewed)continue;
+   const areas=locations(key),raids=new Set();
+   if(!areas.length||!areas.every(area=>classify(area,raids,true))||!classify(sourceName,raids))continue;
+   candidates.push({id:Number(id),method:prefix==="c"?"drop":"object",sourceId,...(reviewed?{evidence:"https://www.wowhead.com/forever/object="+sourceId}:{}),raids:[...raids],summon:tierQuest.test(sourceName)||summon.test(sourceName)});
+  }
+ }
+ return candidates.sort((a,b)=>a.raids.length-b.raids.length||Number(a.summon)-Number(b.summon))[0]||null;
+}
+export function questRouteReview(db,kb,lead,{locations=db?questLocationIndex(db):null,market=new Set()}={}){
  const map=kb instanceof Map?kb:new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
- const raids=new Set(),chain=[],visiting=new Set(),done=new Set();
- let faction="Both",classNames=null,raceNames=null,maxLevel=0,tier05QuestReward=false,tier05Boss=false,rep=0;
- const skills=new Map(),reputation=new Map();
+ let raids=new Set(),chain=[],visiting=new Set(),done=new Set(),skills=new Map(),reputation=new Map(),items=new Map();
+ let faction="Both",classNames=null,raceNames=null,maxLevel=0,tier05QuestReward=false,tier05Boss=false,rep=0,alternativesChecked=0;
+ const checkpoint=()=>({
+  raids:new Set(raids),chain:[...chain],visiting:new Set(visiting),done:new Set(done),
+  skills:new Map(skills),reputation:new Map(reputation),items:new Map(items),
+  faction,classNames,raceNames,maxLevel,tier05QuestReward,tier05Boss,rep,
+ });
+ function restore(state){
+  ({raids,chain,visiting,done,skills,reputation,items,faction,classNames,raceNames,maxLevel,tier05QuestReward,tier05Boss,rep}=state);
+ }
  const fail=reason=>({reason,route:null});
  if(!db||lead?.kind!=="quest"||!(lead.observed||lead.corroborated)||!validId(lead.id))return fail("Quest reward not confirmed");
  function walk(qid){
@@ -69,16 +137,19 @@ export function questRouteReview(db,kb,lead){
    const value=minRep[1],rank=value>=42000?5:value>=21000?4:value>=9000?3:value>=3000?2:value>=0?1:0;
    rep=Math.max(rep,rank);reputation.set(minRep[0],Math.max(reputation.get(minRep[0])??-42000,value));
   }
-  if(arr(x[20]).some(Number))return "Required quest source items need review";
   if(blockedTitle.test(q[0]))return "PvP requirement needs review";
+  if(seasonal.test(q[0]))return "Seasonal source requires review";
   const r=restrictions(x,k,flags);if(!r)return "Quest class or race restrictions unresolved";
   if(r.faction!=="Both"){if(faction!=="Both"&&faction!==r.faction)return "Conflicting faction restrictions in chain";faction=r.faction;}
   classNames=overlap(classNames,r.classNames);raceNames=overlap(raceNames,r.raceNames);
   if(classNames&&!classNames.length||raceNames&&!raceNames.length)return "Incompatible class or race prerequisites";
-  let zone=k?.zone||areaName(db,x[10]);
-  if(!classify(zone,raids,true)||!classify(q[0],raids))return "Quest location or raid dependency unresolved";
-  for(const s of [k?.start_where,k?.end_where])if(!classify(s,raids))return "Quest giver raid dependency unresolved";
-  const entities=[...arr(db.qg?.[qid]),...arr(db.qe?.[qid]),...arr(x[7]).map(n=>"c"+n),...arr(x[8]).map(n=>"o"+n),...arr(x[22])];
+  const declared=[k?.zone,areaName(db,x[10])].filter(Boolean);
+  if(declared.some(s=>!classify(s,raids))||!classify(q[0],raids))return "Quest location or raid dependency unresolved";
+  const places=[k?.start_where,k?.end_where].filter(Boolean);
+  if(places.some(s=>!classify(s,raids)))return "Quest giver raid dependency unresolved";
+  const givers=arr(db.qg?.[qid]),knownPlace=[...declared,...places].some(s=>classify(s,raids,true));
+  if(!knownPlace&&(!givers.length||!givers.every(key=>locations(key).some(s=>classify(s,raids,true)))))return "Quest location or raid dependency unresolved";
+  const entities=[...givers,...arr(db.qe?.[qid]),...arr(x[7]).map(n=>"c"+n),...arr(x[8]).map(n=>"o"+n),...arr(x[22])];
   if(!arr(db.qg?.[qid]).length)return "Quest giver unresolved";
   for(const key of entities){
    if(typeof key!=="string"||! /^[co]\d+$/.test(key))return "Quest objective or giver unresolved";
@@ -87,19 +158,37 @@ export function questRouteReview(db,kb,lead){
    if(!classify(entity,raids))return "Quest objective raid dependency unresolved";
    if(summon.test(entity))tier05Boss=true;
    if(key[0]==="c"&&arr(db.nevent?.[key.slice(1)]).length)return "Seasonal source requires review";
-   for(const area of arr(db.ind?.[key]))if(!classify(areaName(db,area),raids,true))return "Quest objective location unresolved";
+   const objectiveAreas=locations(key);
+   for(const area of objectiveAreas)if(!classify(area,raids,true))return "Quest objective location unresolved";
   }
-  // Item objectives may depend on boss drops, crafting or reputation;
-  // without an explicit acquisition chain leave those for review.
-  if(arr(x[9]).length)return "Quest item objective dependencies require review";
   if(tierQuest.test(q[0]))tier05QuestReward=true;
-  const pre=[...new Set([...arr(x[2]),...(validId(x[16])?[Number(x[16])]:[])])],group=arr(x[3]);
-  if(group.length||arr(x[2]).length>1||pre.some(v=>!validId(v)))return "Alternative or grouped quest prerequisites require review";
-  for(const p of pre){const reason=walk(Number(p));if(reason)return reason;}
+  // Questie requires every group prerequisite and at least one single option.
+  const single=[...new Set(arr(x[2]))],group=[...new Set(arr(x[3]))];
+  if([...single,...group].some(v=>!validId(v)))return "Active or unavailable quest prerequisites require review";
+  const required=[...new Set([...group,...(validId(x[16])?[Number(x[16])]:[]),...(single.length===1?single:[])])];
+  for(const p of required){const reason=walk(Number(p));if(reason)return reason;}
+  if(single.length>1&&!single.some(p=>done.has(Number(p)))){
+   let verified=false;
+   for(const pre of single){
+    if(++alternativesChecked>64)return "Excessive alternative quest prerequisites";
+    const state=checkpoint();
+    if(!walk(Number(pre))){verified=true;break;}
+    restore(state);
+   }
+   if(!verified)return "Alternative quest prerequisites require review";
+  }
+  for(const id of new Set([...arr(x[9]),...arr(x[20])])){
+   const proof=objectiveProof(db,locations,market,done,qid,id);
+   if(!proof)return arr(x[20]).includes(id)?"Required quest source items need review":"Quest item objective dependencies require review";
+   for(const raid of proof.raids)raids.add(raid);
+   tier05Boss||=!!proof.summon;
+   items.set(proof.id,proof);
+  }
   maxLevel=Math.max(maxLevel,level);chain.push(qid);visiting.delete(qid);done.add(qid);
   return null;
  }
  const reason=walk(Number(lead.id));if(reason)return fail(reason);
- const q=db.quest[lead.id],k=map.get(Number(lead.id)),zone=k?.zone||areaName(db,db.qx[lead.id][10]);
- return {reason:null,route:{type:"Quest",label:q[0]+(zone?" – "+zone:"")+(skills.size?" (requires "+[...skills].map(([id,level])=>(db.skill?.[id]?.[0]||"profession #"+id)+" "+level).join(", ")+")":""),verified:true,questVerified:true,rank:0,rep,faction,...(classNames?{classNames}:{}),...(raceNames?{raceNames}:{}),raidDependencies:[...raids].sort(),evidence:"https://www.wowhead.com/forever/quest="+lead.id,confidence:lead.observed?"foreverdb-observed-quest":"forever-quest-corroborated",questMinLevel:Number(q[2]),prerequisiteMinLevel:maxLevel,prerequisiteQuestIds:chain.filter(id=>id!==Number(lead.id)),tier05QuestReward,tier05Boss,requiredSkills:[...skills].map(([id,level])=>({id,level})),requiredReputation:[...reputation].map(([id,value])=>({id,value}))}};
+ const q=db.quest[lead.id],k=map.get(Number(lead.id));
+ const zone=[k?.zone,areaName(db,db.qx[lead.id][10]),k?.start_where,k?.end_where].find(s=>s&&classify(s,new Set(),true));
+ return {reason:null,route:{type:"Quest",label:q[0]+(zone?" – "+zone:"")+(skills.size?" (requires "+[...skills].map(([id,level])=>(db.skill?.[id]?.[0]||professionNames[id]||"profession #"+id)+" "+level).join(", ")+")":""),verified:true,questVerified:true,rank:0,rep,faction,...(classNames?{classNames}:{}),...(raceNames?{raceNames}:{}),raidDependencies:[...raids].sort(),evidence:"https://www.wowhead.com/forever/quest="+lead.id,confidence:lead.observed?"foreverdb-observed-quest":"forever-quest-corroborated",questMinLevel:Number(q[2]),prerequisiteMinLevel:maxLevel,prerequisiteQuestIds:chain.filter(id=>id!==Number(lead.id)),tier05QuestReward,tier05Boss,requiredSkills:[...skills].map(([id,level])=>({id,level})),requiredReputation:[...reputation].map(([id,value])=>({id,value})),requiredItems:[...items.values()]}};
 }

@@ -1,4 +1,4 @@
-import {questRouteReview,knownNonRaidZone} from "./quest-route-review.mjs";
+import {questRouteReview,knownNonRaidZone,questLocationIndex} from "./quest-route-review.mjs";
 import {craftRestrictions} from "../guide-data.mjs";
 // Compact derived acquisition evidence from a successful bulk scan.
 // Keep source observation separate from complete optimizer eligibility.
@@ -6,7 +6,7 @@ const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",que
 const norm=s=>String(s||"").trim().normalize("NFKC").replace(/[’‘]/g,"'").toLowerCase();
 const same=(a,b)=>norm(a)===norm(b);
 const signature=i=>[i.name,i.requiredLevel??null,i.itemLevel??null,i.quality??null,i.slot,i.weapon??null,i.armor??null,i.faction??null,(i.classes||[]).slice().sort().join(","),i.rank??null,i.rep??null,!!i.raidHints,!!i.tier05,!!i.tier05Required,i.tooltip||""];
-const simpleDungeonNames=new Set(["Ragefire Chasm","Wailing Caverns","The Deadmines","Deadmines","Shadowfang Keep","Blackfathom Deeps","The Stockade","Stockades","Gnomeregan","Razorfen Kraul","Razorfen Downs","Scarlet Monastery","Scarlet Monastery - Graveyard","Scarlet Monastery - Library","Scarlet Monastery - Armory","Scarlet Monastery - Cathedral","Uldaman","Zul'Farrak","Maraudon","Temple of Atal'Hakkar","The Temple of Atal'Hakkar","Sunken Temple","Blackrock Depths","Blackrock Spire","Lower Blackrock Spire","Upper Blackrock Spire","Dire Maul","Dire Maul East","Dire Maul West","Dire Maul North","Scholomance","Stratholme"]);
+const simpleDungeonNames=new Set(["Ragefire Chasm","Wailing Caverns","The Deadmines","Deadmines","Shadowfang Keep","Blackfathom Deeps","The Stockade","Stockades","Gnomeregan","Razorfen Kraul","Razorfen Downs","Scarlet Monastery","Scarlet Monastery - Graveyard","Scarlet Monastery - Library","Scarlet Monastery - Armory","Scarlet Monastery - Cathedral","Uldaman","Zul'Farrak","Maraudon","Blackmaw Hold","Temple of Atal'Hakkar","The Temple of Atal'Hakkar","Sunken Temple","Blackrock Depths","Blackrock Spire","Lower Blackrock Spire","Upper Blackrock Spire","Dire Maul","Dire Maul East","Dire Maul West","Dire Maul North","Scholomance","Stratholme"]);
 const summon=/Theldren|Lord Valthalak|Mor Grayhoof|Isalien|Kormok|Jarien|Sothos|Executor Asharell/i;
 const restrictedText=/\bRequires\s+(?!Level\b)[^\n]+|Classes:|Races:|Alliance Only|Horde Only/i;
 const cleanSource=s=>({kind:s.kind,id:Number(s.id),name:s.name||"",areas:s.areas||[],url:s.url,observed:!!s.observed,corroborated:!!s.corroborated,minLevel:s.minLevel??null});
@@ -22,13 +22,13 @@ const itemConstraints=(i,row)=>{
  return !/\bRequires\s+(?!Level\b)[^\n]+|Races:|Alliance Only|Horde Only/i.test(i.tooltip||"");
 };
 function candidateRoute(i,row,lead){
- if(i.approved||!pendingAcquisition(i)||row.conflicts.length||row.rejected||!itemConstraints(i,row)||!supportedScope(i)||!lead.observed||lead.event||!lead.name)return null;
- if(!["drop","vendor"].includes(lead.kind))return null;
+ if(i.approved||!pendingAcquisition(i)||row.conflicts.length||row.rejected||!itemConstraints(i,row)||!supportedScope(i)||!lead.observed&&lead.provenance!=="Forever-only loot source"||lead.event||lead.restricted||!lead.name)return null;
+ if(!["drop","object","vendor"].includes(lead.kind))return null;
  const areas=[...new Set(lead.areas||[])],raids=areas.filter(a=>knownRaids.has(a));
  if(areas.some(a=>!knownRaids.has(a)&&!simpleDungeonNames.has(a)&&!knownNonRaidZone(a)))return null;
  if(i.raidHints&&!raids.length)return null;
- const base={rank:i.rank||0,rep:i.rep||0,faction:i.faction||"Both",raidDependencies:raids,verified:true,evidence:lead.url,confidence:"foreverdb-observed",tier05Boss:summon.test(lead.name)||!!i.tier05Required,tier05QuestReward:!!i.tier05};
- if(lead.kind==="drop"){
+ const base={rank:i.rank||0,rep:i.rep||0,faction:i.faction||"Both",raidDependencies:raids,verified:true,evidence:lead.url,confidence:lead.observed?"foreverdb-observed":"foreverdb-current-loot",tier05Boss:summon.test(lead.name)||!!i.tier05Required,tier05QuestReward:!!i.tier05};
+ if(lead.kind==="drop"||lead.kind==="object"){
   if(!areas.length)return null;
   const dungeons=areas.filter(a=>simpleDungeonNames.has(a));
   if(raids.length&&raids.length!==areas.length||dungeons.length&&dungeons.length!==areas.length)return null;
@@ -45,6 +45,14 @@ function candidateRoute(i,row,lead){
  return {...base,type:"Vendor",faction:i.faction!=="Both"?i.faction:faction,label:lead.name};
 }
 const professions={164:"Blacksmithing",165:"Leatherworking",171:"Alchemy",197:"Tailoring",202:"Engineering",333:"Enchanting"};
+// Exact crafting spells with a Taught by tab on Wowhead Forever.
+const verifiedTrainerSpells=new Set([
+ 9931, // Mithril Plate Pants
+ 10548,10558, // Nightscape Pants and Boots
+ 12067,12070, // Dreamweave Gloves and Vest
+ 12069,12088, // Cindercloth Robe and Boots
+ 12072,12073,12074, // Black Mageweave Headband, Boots, and Shoulders
+]);
 function tradeableCrafts(db){
  const listings=new Set();
  const newestDate=Date.parse(db?.meta?.build);
@@ -69,18 +77,19 @@ function craftedRoute(i,row,db,listings){
      !row.leads.some(other=>other.source==="knowledge-base"&&other.kind==="crafted"&&Number(other.id)===spell))continue;
   const materials=Object.entries(recipe.re||{});
   if(!materials.length||materials.some(([id,count])=>!Number.isInteger(count)||count<=0||db.nyi?.["i"+id]||!listings.has(Number(id))))continue;
-  // A recipe scroll listed on the live market confirms it can be acquired
-  // independently of legacy trainer and vendor tables.
-  if(!recipe.i?.some(id=>listings.has(id)&&!db.nyi?.["i"+id]))continue;
-  return {type:"Crafted",label:profession+" "+recipe.l+" – "+i.name,verified:true,rank:0,rep:0,faction:i.faction||"Both",
-   raidDependencies:[],evidence:lead.url,confidence:"foreverdb-market-corroborated",tier05Boss:false,tier05QuestReward:false,boeWorldEpic:false,
+  // A current listed scroll or an explicitly reviewed Forever trainer proves
+  // the recipe can be learned independently of legacy source tables.
+  const trainer=verifiedTrainerSpells.has(spell);
+  if(!trainer&&!recipe.i?.some(id=>listings.has(id)&&!db.nyi?.["i"+id]))continue;
+  return {type:"Crafted",label:profession+" "+(trainer?"trainer":recipe.l)+" – "+i.name,verified:true,rank:0,rep:0,faction:i.faction||"Both",
+   raidDependencies:[],evidence:lead.url,confidence:trainer?"wowhead-forever-trainer":"foreverdb-market-corroborated",tier05Boss:false,tier05QuestReward:false,boeWorldEpic:false,
    spell};
  }
  return null;
 }
 export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
  const questMap=new Map((kb?.quests||[]).map(q=>[Number(q.id),q]));
- const listings=tradeableCrafts(db);
+ const listings=tradeableCrafts(db),questLocations=db?questLocationIndex(db):null;
  const byId=new Map(catalog.map(i=>[i.id,i])),items={};
  for(const row of report.rows){
   const i=byId.get(row.id);
@@ -90,7 +99,7 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   const craft=reviewable&&db?craftedRoute(i,row,db,listings):null;
   if(craft)sources.push({kind:"crafted",id:craft.spell,name:craft.label,url:craft.evidence,corroborated:true});
   if(!sources.length&&!db)continue;
-  const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s)})):[];
+  const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s,{locations:questLocations,market:listings})})):[];
   const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
    if(i.rank||!itemConstraints(i,row)||i.raidHints&&!r.raidDependencies.length)return false;
    r.rep=Math.max(r.rep,i.rep||0);

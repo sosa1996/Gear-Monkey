@@ -194,3 +194,44 @@ test("named ForeverDB acquisition leads remain available for research without gr
  f.db.nyi={i2:1};
  assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2],undefined);
 });
+
+test("a reward sourced solely to Forever can be corroborated even before the knowledge base has the quest",()=>{
+ const f=fixture();
+ f.db.src={_names:{0:"client",1:"att",2:"questie",3:"cmangos"},item:{2:1},quest:{10:6}};
+ f.kb.sources=[{item_id:1,kind:"quest",source_id:10}];
+ const source=()=>verifyBulk(f).rows.find(row=>row.id===2).leads.find(lead=>lead.kind==="quest");
+ assert.equal(source().corroborated,true);
+ f.db.src.item[2]=9;
+ assert.equal(source().corroborated,false);
+});
+
+test("current market evidence verifies a required item without ignoring the rest of the quest",()=>{
+ const db={quest:{10:["Specific Quest",55,50]},qx:{10:Array(11).fill(null)},qg:{10:["c1"]},npc:{1:["Quest Giver"]},
+  qinfo:{10:{rw:[2]}},area:{5:["Westfall"]},item:{3:["Required Material"]},nyi:{}};
+ db.qx[10][10]=5;
+ db.qx[10][9]=[3];
+ const lead={id:10,kind:"quest",observed:true};
+ assert.match(questRouteReview(db,null,lead).reason,/item objective/);
+ const route=questRouteReview(db,null,lead,{market:new Set([3])}).route;
+ assert.equal(route.questMinLevel,50);
+ assert.deepEqual(route.requiredItems.map(item=>[item.id,item.method]),[[3,"auction-listing"]]);
+ db.nyi.i3=1;
+ assert.match(questRouteReview(db,null,lead,{market:new Set([3])}).reason,/item objective/);
+});
+
+test("quest groups require every quest and failed alternatives do not leak their restrictions",()=>{
+ const db={area:{5:["Westfall"]},quest:{10:["Final Quest",55,40],11:["Group Quest",55,43],12:["Blocked Option",55,55],13:["Second Option",55,49]},
+  qx:{},qg:{},qinfo:{},npc:{1:["Quest Giver"]},qflag:{12:"H"}};
+ for(const id of [10,11,12,13]){
+  db.qx[id]=Array(11).fill(null);db.qx[id][10]=5;
+  db.qg[id]=["c1"];db.qinfo[id]={rw:[]};
+ }
+ db.qx[10][2]=[12,13];db.qx[10][3]=[11];db.qx[12][9]=[99];
+ const lead={id:10,kind:"quest",observed:true};
+ const route=questRouteReview(db,null,lead).route;
+ assert.equal(route.faction,"Both");
+ assert.equal(route.prerequisiteMinLevel,49);
+ assert.deepEqual(route.prerequisiteQuestIds,[11,13]);
+ delete db.qx[11];
+ assert.equal(questRouteReview(db,null,lead).route,null);
+});

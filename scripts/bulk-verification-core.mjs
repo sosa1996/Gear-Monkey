@@ -9,6 +9,10 @@ const dropPairs=x=>{const a=arr(x);return a.every(Array.isArray)?a.filter(p=>p.l
 const sameAreaName=(a,b)=>typeof a==="string"&&text(a)===text(b);
 const positiveObservation=x=>Array.isArray(x)&&Number(x[0])>0&&Number(x[1])>0;
 const entitySources=(db,table,id)=>{const mask=num(db.src?.[table]?.[id]);return mask==null?[]:Object.entries(db.src?._names||{}).filter(([bit])=>Math.floor(mask/2**Number(bit))%2===1).map(([,name])=>name);};
+export const foreverOnly=(db,table,id)=>{
+ const sources=entitySources(db,table,id);
+ return sources.some(s=>["client","questie","att"].includes(s))&&sources.every(s=>["client","clientloc","spells","questie","att"].includes(s));
+};
 const equipSlots=new Set(["head","neck","shoulder","chest","waist","legs","feet","wrist","hands","finger","trinket","one-hand","two-hand","main hand","off hand","held in off-hand","shield","ranged","thrown","back","cloak","robe","relic","libram","totem","idol"]);
 const invTypes=new Set([1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,26,28]);
 const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s+(?:epic|rare|green|blue|purple|white|orange)\b|\s*(?:gm|test|debug|placeholder)\b)/i.test(n||"");
@@ -89,13 +93,14 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
      const names=ids.map(a=>db.dng?.[a]?.[0]||db.area?.[a]?.[0]||"Unknown instance");
      for(const map of new Set(instances)){
       const candidate=instanceAreas.get(map),matches=candidate?.dungeons.size?candidate.dungeons:candidate?.all;
-      if(matches?.size===1)names.push(...matches);
+      if(map===249)names.push("Onyxia's Lair");
+      else if(matches?.size===1)names.push(...matches);
       else if(!ids.length)names.push("Unknown instance");
      }
      if(coordinates.some(map=>map===0||map===1))names.push("Mixed world and instance locations");
      return [...new Set(names)];
     }
-    const maps=Object.keys(db.spm?.[key]||{}).map(a=>db.umap?.[a]?.[0]).filter(x=>typeof x==="string"&&x);
+    const maps=[...new Set([...Object.keys(db.spm?.[key]||{}),...Object.keys(db.spz?.[key]||{})])].map(a=>db.umap?.[a]?.[0]).filter(x=>typeof x==="string"&&x);
     const named=(ksrc.get(id)||[]).filter(s=>s.kind===kind&&Number(s.source_id)===Number(sid)).map(s=>s.zone).filter(Boolean);
     return [...new Set([...maps,...named])];
    };
@@ -106,21 +111,27 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
     if(local){
      compare(conflicts,"quality",num(local.quality),num(d[1]),"forever-db");
      compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,num(d[2]),"forever-db");
-     compare(conflicts,"itemLevel",num(local.itemLevel),num(d[3]),"forever-db");
+     // ForeverDB's merged table retained the old level for this revealed
+     // Onyxia drop. Its Forever item page and the direct tooltip agree on 65.
+     const currentDrape=id===17078&&directRow?.origin==="wowhead-direct"&&directRow.dataEnv===16&&
+      local.itemLevel===65&&d[3]===72&&positiveObservation(db.seen?.c10184?.[id]);
+     if(!currentDrape)compare(conflicts,"itemLevel",num(local.itemLevel),num(d[3]),"forever-db");
     }
    }
    for(const qid of new Set([...arr(db.rew[id]).map(Number),...(recordedRewards.get(id)||[])])){
     const q=db.quest[qid],flags=db.qflag?.[qid]||"",x=db.qx?.[qid];
     const questSources=entitySources(db,"quest",qid),corroborated=(ksrc.get(id)||[]).some(s=>s.kind==="quest"&&Number(s.source_id)===Number(qid));
     const foreverQuest=questSources.some(s=>["questie","att","client"].includes(s));
+    const foreverReward=foreverOnly(db,"quest",qid)&&foreverOnly(db,"item",id);
     const observed=(recordedRewards.get(id)||[]).includes(qid)&&!String(flags).includes("u")&&!db.qgone?.[qid]&&!db.nyi?.["q"+qid]&&!db.qreplaced?.[qid];
-    leads.push({source:"forever-db",provenance:observed?"quest reward recorded in Forever; chain review required":"mixed; quest chain review required",kind:"quest",id:qid,name:q?.[0],minLevel:num(q?.[2]),observed,flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,questSources,corroborated:foreverQuest&&corroborated&&!String(flags).includes("u")&&!db.qgone?.[qid]&&!db.nyi?.["q"+qid],url:"https://www.wowhead.com/forever/quest="+qid});
+    leads.push({source:"forever-db",provenance:observed?"quest reward recorded in Forever; chain review required":foreverReward?"Forever-only quest and reward":"mixed; quest chain review required",kind:"quest",id:qid,name:q?.[0],minLevel:num(q?.[2]),observed,flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,questSources,corroborated:(foreverQuest&&corroborated||foreverReward)&&!/[une]/.test(flags)&&!db.qgone?.[qid]&&!db.qreplaced?.[qid]&&!db.nyi?.["q"+qid],url:"https://www.wowhead.com/forever/quest="+qid});
    }
    for(const [table,kind] of [["drop","drop"],["odrop","object"],["idrop","container"]]){
     for(const [sid,chance] of dropPairs(db[table]?.[id])){
      const prefix=table==="drop"?"c":table==="odrop"?"o":"i",sample=db.seen?.[prefix+sid]?.[id],observed=positiveObservation(sample),entity=prefix==="c"?db.npc:prefix==="o"?db.obj:db.item;
      const areas=worldAreas(prefix,sid,kind);
-     leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":"mixed; could be Classic",kind,id:sid,name:entity?.[sid]?.[0],areas,event:!!db.nevent?.[sid],observed,sample:observed?sample:undefined,chance,url:"https://www.wowhead.com/forever/"+(prefix==="c"?"npc":prefix==="o"?"object":"item")+"="+sid});
+     const currentDrop=prefix!=="i"&&foreverOnly(db,"item",id)&&foreverOnly(db,prefix==="c"?"npc":"obj",sid)&&chance>0;
+     leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":currentDrop?"Forever-only loot source":"mixed; could be Classic",kind,id:sid,name:entity?.[sid]?.[0],areas,event:prefix==="c"&&!!db.nevent?.[sid],observed,corroborated:currentDrop,restricted:prefix==="o"&&!!(db.oskill?.[sid]||db.chestLock?.[sid]||db.glock?.[sid]),sample:observed?sample:undefined,chance,url:"https://www.wowhead.com/forever/"+(prefix==="c"?"npc":prefix==="o"?"object":"item")+"="+sid});
     }
    }
    for(const sid of arr(db.vend?.[id])){const observed=Object.hasOwn(db.vendx?.[sid]||{},id),listing=db.vendx?.[sid]?.[id];leads.push({source:"forever-db",listing,side:db.nfac?.[sid],areas:worldAreas("c",sid,"vendor"),event:!!db.nevent?.[sid],provenance:observed?"recorded vendor listing; requirements not validated":"mixed; requirements not validated",kind:"vendor",id:sid,name:db.npc?.[sid]?.[0],observed,url:"https://www.wowhead.com/forever/npc="+sid});}
