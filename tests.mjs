@@ -1518,3 +1518,15 @@ test("Local equipment artwork repairs stale catalog placeholders and numeric tex
  assert.deepEqual(itemIconCandidates({id:280729,icon:"8101155"},files),["./assets/item-icons/item-280729.jpg","./assets/item-icons/8101155.jpg","./assets/item-icons/missing.svg"]);
  assert.deepEqual([...equipmentRequests([{itemId:280729,iconName:"8101155"}]).byTexture.get(8101155)],[280729]);
 });
+
+test("Item tooltip artwork shares the same local fallback path and stays beside hovered gear",async()=>{
+ const {itemTooltipPosition}=await import("./ui.mjs");
+ assert.deepEqual(itemTooltipPosition({left:50,right:83,top:40},300,180,1000,700),{left:93,top:40});
+ assert.deepEqual(itemTooltipPosition({left:900,right:933,top:660},300,180,1000,700),{left:590,top:512});
+ assert.deepEqual(itemTooltipPosition({left:110,right:143,top:0},300,180,320,200),{left:12,top:8});
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ const html=readFileSync(new URL("./index.html",import.meta.url),"utf8");
+ assert.match(app,/itemArtwork\(i,true,true\)/);
+ assert.match(app,/itemIconCandidates\(i,cachedItemIcons,reviewedItemIcons\)/);
+ assert.match(html,/\.tip \.tip-art \.icon\{width:48px;height:48px/);
+});

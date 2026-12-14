@@ -15,6 +15,12 @@ export function itemIconCandidates(item,cached=new Set(),reviewedIcons={}){
  urls.push(base+"missing.svg");
  return [...new Set(urls)];
 }
+// Keep hover panels on screen and clear of the item when either side has room.
+export function itemTooltipPosition(rect,width,height,viewportWidth,viewportHeight){
+ const margin=8,gap=10,right=rect.right+gap,left=rect.left-width-gap;
+ const x=right+width<=viewportWidth-margin?right:left>=margin?left:right;
+ return {left:Math.max(margin,Math.min(x,viewportWidth-width-margin)),top:Math.max(margin,Math.min(rect.top,viewportHeight-height-margin))};
+}
 // Keep catalog identifiers and numeric ranges intact while formatting player-facing text.
 export function displayText(value){
  return String(value??"").replace(/(?<=\p{L})[-‐‑](?=[\p{L}\d])|(?<=\d)[-‐‑](?=\p{L})/gu," ")

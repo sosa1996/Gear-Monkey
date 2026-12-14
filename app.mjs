@@ -2,7 +2,7 @@ import {catalogCache,runAutofill} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight,itemIconCandidates} from "./ui.mjs";
+import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition} from "./ui.mjs";
 import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
@@ -374,8 +374,10 @@ function showTip(e,i){
  const tip=itemTooltip(i,picks),t=$("tooltip");
  const line=(text,cls)=>node("div",{class:cls||"",text});
  const set=tip.set;
- t.replaceChildren(node("b",{class:"q"+i.quality,text:i.name}),
-  ...(tip.bind?[line(tip.bind)]:[]),
+ t.replaceChildren(node("div",{class:"tip-header"},[
+   itemArtwork(i,true,true),
+   node("div",{class:"tip-heading"},[node("b",{class:"q"+i.quality,text:i.name}),...(tip.bind?[line(tip.bind)]:[])])
+  ]),
   node("div",{class:"tip-slot"},[node("span",{text:tip.slot}),node("span",{text:tip.type})]),
   ...tip.header.map(text=>line(text)),
   node("div",{},tooltipStatLines(tip.body.join("\n").trim())),
@@ -385,25 +387,27 @@ function showTip(e,i){
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
   ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[]));
  t.style.display="block";
- const rect=e.currentTarget.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
- t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";
+ const rect=e.currentTarget.getBoundingClientRect();
+ const position=itemTooltipPosition(rect,t.offsetWidth,t.offsetHeight,innerWidth,innerHeight);
+ t.style.left=position.left+"px";t.style.top=position.top+"px";
 }
 function hideTip(){$("tooltip").style.display="none"}
+function itemArtwork(i,eager=false,tooltip=false){
+ const art=node("span",{class:"item-art item-loading"+(tooltip?" tip-art":""),"aria-hidden":"true","aria-busy":"true"});
+ const finish=()=>{art.classList.remove("item-loading");art.removeAttribute("aria-busy");};
+ const candidates=itemIconCandidates(i,cachedItemIcons,reviewedItemIcons);let attempt=0;
+ const img=node("img",{class:"icon q"+i.quality,alt:"",loading:eager?"eager":"lazy",decoding:"async",onload:finish,onerror:()=>{
+  if(++attempt<candidates.length){img.src=candidates[attempt];return;}
+  finish();
+  art.classList.add("item-art-missing");
+ }});
+ art.append(img);
+ img.src=candidates[attempt];
+ return art;
+}
 function itemLink(i,icon=false,eager=false){
  const a=node("a",{href:"https://www.wowhead.com/forever/item="+(i.baseItemId||i.id),target:"_blank",rel:"noopener noreferrer",class:icon?"":"itemname q"+i.quality,"aria-label":i.name+" on Wowhead Forever"});
- if(icon){
-  a.classList.add("item-art","item-loading");
-  a.setAttribute("aria-busy","true");
-  const finish=()=>{a.classList.remove("item-loading");a.removeAttribute("aria-busy");};
-  const candidates=itemIconCandidates(i,cachedItemIcons,reviewedItemIcons);let attempt=0;
-  const img=node("img",{class:"icon q"+i.quality,alt:"",loading:eager?"eager":"lazy",decoding:"async",onload:finish,onerror:()=>{
-   if(++attempt<candidates.length){img.src=candidates[attempt];return;}
-   finish();
-   a.classList.add("item-art-missing");
-  }});
-  a.append(img);
-  img.src=candidates[attempt];
- } else a.textContent=displayText(i.name);
+ if(icon)a.append(itemArtwork(i,eager));else a.textContent=displayText(i.name);
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
