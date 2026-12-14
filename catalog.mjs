@@ -291,7 +291,15 @@ export function isResearchCandidate(i){return i?.version==="Forever"&&i.approved
 export function isPublishedGear(i){return i?.approved===true||isResearchCandidate(i);}
 // All in-scope, identity-validated equipment stays available for catalog review.
 // This is deliberately broader than verified acquisition and never grants eligibility.
-export function isCatalogGear(i){return i?.version==="Forever"&&Number.isSafeInteger(i.id)&&EQUIP_SLOTS.includes(i.slot)&&Array.isArray(i.classes)&&i.classes.length>0&&i.stats&&Array.isArray(i.routes);}
+// Keep random green gear only when a class BiS guide explicitly lists its base ID.
+export function randomGreenAllowed(i,className=null){
+ if(!i||Number(i.quality)!==2||!(i.randomAffix||i.randomEnchantment||/random enchantment/i.test(i.tooltip||"")))return true;
+ const links=guidesById.get(i.baseItemId||i.id)||[];
+ if(!className)return links.length>0;
+ const key=String(className).toLowerCase();
+ return links.some(url=>new RegExp("(?:[/=\\-])"+key+"(?:[/&?\\-]|$)","i").test(url));
+}
+export function isCatalogGear(i){return i?.version==="Forever"&&Number.isSafeInteger(i.id)&&EQUIP_SLOTS.includes(i.slot)&&Array.isArray(i.classes)&&i.classes.length>0&&i.stats&&Array.isArray(i.routes)&&randomGreenAllowed(i);}
 export function catalogLevelScope(i,{exception=false,questReward=false,questLevels=[]}={}){
  const req=i.requiredLevel,ilvl=i.itemLevel;
  if(Number.isFinite(req)&&req>60)return "above-level-cap";
@@ -376,6 +384,7 @@ export function normalizeAll(raw,registry=null,audit=null){
   const setId=setIdOf(x.tooltipHtml);
   if(setId){i.tooltipSetId=setId;i.setMembers=setRosters.get(setId);}
   i.guideSources=guidesById.get(i.id);
+  if(!randomGreenAllowed(i)){if(audit)audit.randomGreenExcluded=(audit.randomGreenExcluded||0)+1;continue;}
   const questReward=x.sourceTypes?.includes("Quest")||(guideAcquisition[i.id]||[]).some(r=>r.type==="Quest");
   const questLevels=(guideAcquisition[i.id]||[]).filter(r=>r.type==="Quest"&&r.questVerified===true).map(r=>Math.max(r.questMinLevel||0,r.prerequisiteMinLevel||0));
   i.levelScope=catalogLevelScope(i,{exception:!!(i.priorityRank||reviewed.has(i.id)||i.guideSources?.length||heldItems.has(i.id)),questReward,questLevels});
