@@ -10,7 +10,7 @@ const classes={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128
 const raceBits={Human:1,Orc:2,Dwarf:4,"Night Elf":8,Undead:16,Tauren:32,Gnome:64,Troll:128,"High Order Skyborne":4294967296,"Windshaper Skyborne":8589934592};
 const professionNames={129:"First Aid",164:"Blacksmithing",165:"Leatherworking",171:"Alchemy",182:"Herbalism",185:"Cooking",186:"Mining",197:"Tailoring",202:"Engineering",333:"Enchanting",356:"Fishing",393:"Skinning"};
 const allClass=Object.values(classes).reduce((a,b)=>a|b,0);
-const commonZones=new Set("Azshara|Ashenvale|Alterac Mountains|Arathi Highlands|Badlands|Blackrock Mountain|Blasted Lands|Burning Steppes|Darkshore|Desolace|Dun Morogh|Durotar|Duskwood|Dustwallow Marsh|Eastern Plaguelands|Elwynn Forest|Felwood|Feralas|Hillsbrad Foothills|Ironforge|Loch Modan|Moonglade|Mulgore|Orgrimmar|Redridge Mountains|Searing Gorge|Silithus|Silverpine Forest|Stonetalon Mountains|Stormwind City|Stormwind|Stranglethorn Vale|Swamp of Sorrows|Tanaris|Teldrassil|The Barrens|The Hinterlands|Thousand Needles|Thunder Bluff|Tirisfal Glades|Un'Goro Crater|Undercity|Western Plaguelands|Westfall|Wetlands|Winterspring|Riverglades|Zephras Isle|Mount Hyjal|Darnassus|Ragefire Chasm|Wailing Caverns|The Deadmines|Deadmines|Shadowfang Keep|Blackfathom Deeps|The Stockade|Gnomeregan|Razorfen Kraul|Razorfen Downs|Scarlet Monastery|Uldaman|Zul'Farrak|Maraudon|Blackmaw Hold|The Drowned City|Krol'dok Stronghold|Alcaz Prison|The Shaper's Terrace|City of Dalaran|Ruins of Lordaeron|Excavation Site: Wetlands|The Hall of Thanes|Manor Mistmantle|Temple of Atal'Hakkar|The Temple of Atal'Hakkar|Sunken Temple|Blackrock Depths|Blackrock Spire|Dire Maul|Scholomance|Stratholme".split("|").map(norm));
+const commonZones=new Set("Azshara|Ashenvale|Alterac Mountains|Arathi Highlands|Badlands|Blackrock Mountain|Blasted Lands|Burning Steppes|Darkshore|Desolace|Dun Morogh|Durotar|Duskwood|Dustwallow Marsh|Eastern Plaguelands|Elwynn Forest|Felwood|Feralas|Hillsbrad Foothills|Ironforge|Loch Modan|Moonglade|Mulgore|Orgrimmar|Redridge Mountains|Searing Gorge|Silithus|Silverpine Forest|Stonetalon Mountains|Stormwind City|Stormwind|Stranglethorn Vale|Swamp of Sorrows|Tanaris|Teldrassil|The Barrens|The Hinterlands|Thousand Needles|Thunder Bluff|Tirisfal Glades|Un'Goro Crater|Undercity|Western Plaguelands|Westfall|Wetlands|Winterspring|Riverglades|Zephras Isle|Mount Hyjal|Darnassus|Ragefire Chasm|Wailing Caverns|The Deadmines|Deadmines|Shadowfang Keep|Blackfathom Deeps|The Stockade|Gnomeregan|Razorfen Kraul|Razorfen Downs|Scarlet Monastery|Scarlet Monastery - Graveyard|Scarlet Monastery - Library|Scarlet Monastery - Armory|Scarlet Monastery - Cathedral|Uldaman|Zul'Farrak|Maraudon|Blackmaw Hold|The Drowned City|Krol'dok Stronghold|Alcaz Prison|The Shaper's Terrace|City of Dalaran|Ruins of Lordaeron|Excavation Site: Wetlands|The Hall of Thanes|Manor Mistmantle|Temple of Atal'Hakkar|The Temple of Atal'Hakkar|Sunken Temple|Blackrock Depths|Blackrock Spire|Dire Maul|Scholomance|Stratholme".split("|").map(norm));
 export const knownNonRaidZone=s=>commonZones.has(norm(s));
 const raidPatterns=[[/\b(?:the )?barrow deeps\b/i,"The Barrow Deeps"],[/\bhyjal summit\b/i,"Hyjal Summit"],[/\bonyxia(?:'s lair)?\b/i,"Onyxia's Lair"]];
 const ambiguousRaid=/molten core|blackwing lair|ahn.qiraj|naxxramas|zul.gurub|\braid\b|justice battlegear|malleable essence/i;
@@ -21,6 +21,26 @@ const blockedTitle=/\b(?:battleground|honor rank|pvp|arena)\b/i;
 const reviewedQuestObjects=new Map([
  ["5063:12734",175966], // Enchanted Scarlet Thread, Stratholme.
  ["5067:12736",175965], // Frostwhisper's Embalming Fluid, Scholomance.
+]);
+// These specific collection objectives and their locations are described
+// on the linked Wowhead Forever quest pages. Preserve the full chain checks.
+const reviewedQuestObjectives=new Map([
+ ["2937:9324",[2707,"drop","The Hinterlands"]],
+ ["3527:10660",[7272,"drop","Zul'Farrak"]],
+ ["3527:10661",[7795,"drop","Zul'Farrak"]],
+ ["4787:12402",[175889,"object","The Hinterlands"]],
+ ["3528:10663",[8443,"drop","The Temple of Atal'Hakkar"]],
+ ["8412:20610",[1822,"drop","Western Plaguelands"]],
+ ["8412:20611",[1815,"drop","Western Plaguelands"]],
+ ["8413:20606",[5713,"drop","The Temple of Atal'Hakkar"]],
+ ["8413:20607",[5715,"drop","The Temple of Atal'Hakkar"]],
+ ["8413:20608",[5712,"drop","The Temple of Atal'Hakkar"]],
+ ["7850:19071",[179922,"object","The Hinterlands"]],
+ ["7849:19069",[179915,"object","The Hinterlands"]],
+ ["7849:19070",[179914,"object","The Hinterlands"]],
+ ["3161:8443",[140971,"object","Tanaris"]],
+ ["7840:19034",[14748,"drop","The Hinterlands"]],
+ ["3822:11058",[8977,"drop","Burning Steppes"]],
 ]);
 const continentNames=new Set(["eastern kingdoms","kalimdor","azeroth","world"]);
 const seasonal=/Darkmoon Faire|Feast of Winter Veil|Hallow.s End|Lunar Festival|Midsummer Fire Festival|Love is in the Air|Children.s Week|Brewfest/i;
@@ -90,10 +110,12 @@ function objectiveProof(db,locations,market,completed,qid,id){
  const name=db.item[id][0],recorded=db.qtext?.[qid];
  const recordedObjective=recorded?.rec&&norm(recorded.o).includes(norm(name));
  const candidates=[];
+ const confirmed=reviewedQuestObjectives.get(qid+":"+id);
  for(const [table,entity,prefix] of [["drop","npc","c"],["odrop","obj","o"]]){
   for(const [sourceId,chance] of arr(db[table]?.[id])){
    const key=prefix+sourceId,sourceName=db[entity]?.[sourceId]?.[0];
-   const reviewed=prefix==="o"&&reviewedQuestObjects.get(qid+":"+id)===sourceId&&chance>0;
+   const questReviewed=confirmed&&sourceId===confirmed[0]&&confirmed[1]===(prefix==="c"?"drop":"object")&&chance>0;
+   const reviewed=questReviewed||prefix==="o"&&reviewedQuestObjects.get(qid+":"+id)===sourceId&&chance>0;
    if(!sourceName||prefix==="c"&&db.nevent?.[sourceId]||
       prefix==="o"&&!reviewed&&(db.glock?.[sourceId]||db.oskill?.[sourceId]||db.chestLock?.[sourceId]))continue;
    const sample=db.seen?.[key]?.[id];
@@ -101,9 +123,9 @@ function objectiveProof(db,locations,market,completed,qid,id){
    const foreverLoot=chance>0&&foreverOnly(db,"item",id)&&foreverOnly(db,entity,sourceId);
    const recordedTarget=recordedObjective&&chance>0&&norm(recorded.o).includes(norm(sourceName));
    if(!observed&&!foreverLoot&&!recordedTarget&&!reviewed)continue;
-   const areas=locations(key),raids=new Set();
+   const reported=locations(key),areas=questReviewed&&!reported.length?[confirmed[2]]:reported,raids=new Set();
    if(!areas.length||!areas.every(area=>classify(area,raids,true))||!classify(sourceName,raids))continue;
-   candidates.push({id:Number(id),method:prefix==="c"?"drop":"object",sourceId,...(reviewed?{evidence:"https://www.wowhead.com/forever/object="+sourceId}:{}),raids:[...raids],summon:tierQuest.test(sourceName)||summon.test(sourceName)});
+   candidates.push({id:Number(id),method:prefix==="c"?"drop":"object",sourceId,...(questReviewed?{evidence:"https://www.wowhead.com/forever/quest="+qid}:reviewed?{evidence:"https://www.wowhead.com/forever/object="+sourceId}:{}),raids:[...raids],summon:tierQuest.test(sourceName)||summon.test(sourceName)});
   }
  }
  return candidates.sort((a,b)=>a.raids.length-b.raids.length||Number(a.summon)-Number(b.summon))[0]||null;
@@ -178,7 +200,10 @@ export function questRouteReview(db,kb,lead,{locations=db?questLocationIndex(db)
    if(!verified)return "Alternative quest prerequisites require review";
   }
   for(const id of new Set([...arr(x[9]),...arr(x[20])])){
-   const proof=objectiveProof(db,locations,market,done,qid,id);
+   // The quest-provided Egg of Hakkar becomes a Filled Egg once the
+   // Avatar's Essence is collected. The essence still needs its own proof.
+   const filledEgg=qid===3528&&id===10662&&arr(x[20]).includes(10663)&&db.item?.[10662]?.[0]==="Filled Egg of Hakkar";
+   const proof=filledEgg?{id,method:"quest-provided-item",sourceId:3528,raids:[]}:objectiveProof(db,locations,market,done,qid,id);
    if(!proof)return arr(x[20]).includes(id)?"Required quest source items need review":"Quest item objective dependencies require review";
    for(const raid of proof.raids)raids.add(raid);
    tier05Boss||=!!proof.summon;

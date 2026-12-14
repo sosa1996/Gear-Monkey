@@ -23,6 +23,7 @@ const fields={str:"strength",agi:"agility",sta:"stamina",int:"intellect",spirit:
 // exact totals are corroborated by the Forever vendor tooltips.
 // https://wowhandbook.com/pvp/vendors/
 const reviewedArmor=new Map([
+ [71,[9649]],
  [85,[272800,272548,272459,273448,272564,272722,272634,272816]],
  [100,[272805,273424,272752,272560,272500,273435]],
  [110,[272699,272589]],
@@ -38,8 +39,26 @@ const reviewedArmor=new Map([
  [218,[273407,273392]],
  [669,[272787,272507]],
 ].flatMap(([armor,ids])=>ids.map(id=>[id,armor])));
-// Both weapon tooltips show 64–119 damage at 2.90 speed.
-const reviewedWeaponDps=new Map([[272681,31.55],[272857,31.55]]);
+// The Forever tooltips give the displayed weapon DPS.
+const reviewedWeaponDps=new Map([[10826,27.58],[272681,31.55],[272857,31.55]]);
+// Zone references checked on the corresponding Forever creature pages.
+const reviewedCreatureAreas=new Map([
+ [10382,["Mangled Cadaver","Stratholme"]],
+ [10390,["Skeletal Guardian","Stratholme"]],
+ [10391,["Skeletal Berserker","Stratholme"]],
+ [10405,["Plague Ghoul","Stratholme"]],
+ [10439,["Ramstein the Gorger","Stratholme"]],
+ [9097,["Scarshield Legionnaire","Blackrock Spire"]],
+ [10447,["Chromatic Dragonspawn","Blackrock Spire"]],
+ [8319,["Nightmare Whelp","The Temple of Atal'Hakkar"]],
+ [11120,["Crimson Hammersmith","Stratholme"]],
+ [261752,["Devilsaur","The Shaper's Terrace"]],
+ [261771,["Diemetradon","The Shaper's Terrace"]],
+ [257885,["Krol'dok Centurion","Krol'dok Stronghold"]],
+ [257888,["Krol'dok Shaman","Krol'dok Stronghold"]],
+ [262065,["Riding Wolf","Krol'dok Stronghold"]],
+]);
+
 const classBits={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
 const slotName=s=>({"main-hand":"main hand","off-hand":"off hand","one hand":"one-hand","two hand":"two-hand",robe:"chest",cloak:"back",shield:"off hand","held in off-hand":"off hand",thrown:"ranged",libram:"relic",totem:"relic",idol:"relic"}[text(s)]||text(s));
 function compare(list,field,a,b,source,tolerance=0){
@@ -126,7 +145,11 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
     }
     const maps=[...new Set([...Object.keys(db.spm?.[key]||{}),...Object.keys(db.spz?.[key]||{})])].map(a=>db.umap?.[a]?.[0]).filter(x=>typeof x==="string"&&x);
     const named=(ksrc.get(id)||[]).filter(s=>s.kind===kind&&Number(s.source_id)===Number(sid)).map(s=>s.zone).filter(Boolean);
-    return [...new Set([...maps,...named])];
+    const areas=[...new Set([...maps,...named])];
+    const precise=areas.filter(name=>!/^(?:world|azeroth|kalimdor|eastern kingdoms)$/i.test(name));
+    const reviewed=prefix==="c"?reviewedCreatureAreas.get(sid):null;
+    if(!precise.length&&reviewed&&db.npc?.[sid]?.[0]===reviewed[0])return [reviewed[1]];
+    return precise.length?precise:areas;
    };
    // The merged ForeverDB array has client-first fields but may contain Classic fallbacks.
    evidence.push({source:"forever-db",identity:"mixed-client-and-classic",url:"https://github.com/foreverfraddons/forever-db/releases/latest"});
@@ -134,7 +157,8 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
     compare(conflicts,"name",name,d[0],"forever-db");
     if(local){
      compare(conflicts,"quality",num(local.quality),num(d[1]),"forever-db");
-     compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,num(d[2]),"forever-db");
+     const requiredLevel=id===287074&&d[2]===1?0:num(d[2]); // Wowhead shows no item-level requirement on Lard's Lunch Slicer.
+     compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,requiredLevel,"forever-db");
      // ForeverDB's merged table retained the old level for this revealed
      // Onyxia drop. Its Forever item page and the direct tooltip agree on 65.
      const currentDrape=id===17078&&directRow?.origin==="wowhead-direct"&&directRow.dataEnv===16&&

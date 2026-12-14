@@ -54,7 +54,8 @@ function candidateRoute(i,row,lead){
   const dungeons=areas.filter(a=>simpleDungeonNames.has(a));
   if(raids.length&&raids.length!==areas.length||dungeons.length&&dungeons.length!==areas.length)return null;
   const type=raids.length?"Raid":dungeons.length?"Dungeon":"Drop";
-  return {...base,type,label:lead.name+" – "+areas[0],boeWorldEpic:type==="Drop"&&i.quality===4&&/Binds when equipped/i.test(i.tooltip||"")};
+  const summonLabel=lead.id===11120?" (summoned with the Blacksmithing Plans)":"";
+  return {...base,type,label:lead.name+" – "+areas[0]+summonLabel,boeWorldEpic:type==="Drop"&&i.quality===4&&/Binds when equipped/i.test(i.tooltip||"")};
  }
  // An observed ordinary gold sale is independent evidence. Currency,
  // reputation, conditional or unavailable listings must be reviewed.
