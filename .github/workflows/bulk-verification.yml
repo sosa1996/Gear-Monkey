@@ -8,12 +8,14 @@ on:
     paths:
       - '.github/workflows/bulk-verification.yml'
       - 'scripts/bulk-verif*.mjs'
+      - 'scripts/source-evidence.mjs'
+      - 'item cache/load.mjs'
       - 'catalog.mjs'
       - 'guide-data.mjs'
       - 'item cache/manifest.json'
       - 'item cache/wowhead-direct.json'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: bulk-item-verification
   cancel-in-progress: false
@@ -30,6 +32,17 @@ jobs:
         run: node --test scripts/bulk-verification.test.mjs
       - name: Scan all item IDs
         run: node --max-old-space-size=4096 scripts/bulk-verify.mjs
+      - name: Publish source evidence to main
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          cp 'verification cache/source-evidence.json' 'item cache/source-evidence.json'
+          git add 'item cache/source-evidence.json'
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh ForeverDB acquisition evidence'
+          git push origin HEAD:main
       - name: Publish verification evidence
         if: always()
         uses: actions/upload-artifact@v4
