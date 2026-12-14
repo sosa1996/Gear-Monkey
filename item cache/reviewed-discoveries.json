@@ -68,7 +68,9 @@
       "Chillhowl"
     ],
     "raidHints": true,
-    "dataOrigin": "reviewed-discovery"
+    "dataOrigin": "reviewed-discovery",
+    "iconFileDataId": 8095489,
+    "iconFileDataIdEvidence": "In-game C_Item.GetItemIconByID(278555) result supplied by user"
   },
   {
     "id": 278666,
