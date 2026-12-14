@@ -1,5 +1,5 @@
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {generalUseItem,isAQ40Signet,raidGatedItem} from "./catalog.mjs";
+import {generalUseItem,isAQ40Signet,raidGatedItem,randomGreenAllowed} from "./catalog.mjs";
 import {trinketGuides} from "./guide-data.mjs";
 import {hunterPreset} from "./hunter-talents.mjs";
 // Gear Monkey: spec-independent eligibility and set optimization.
@@ -391,7 +391,7 @@ function excludedAcquisitionItem(item,f){
 }
 export function eligibility(item,p,f,now=Date.now()){
   if(isAQ40Signet(item))item=raidGatedItem(item);
-  if(!item||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!gearSlot(item,p)||!allowsWeaponMode(item,p,f))return false;
+  if(!item||!randomGreenAllowed(item,p.className)||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!gearSlot(item,p)||!allowsWeaponMode(item,p,f))return false;
   if(!Array.isArray(item.classes)||!item.classes.includes(p.className))return false;
   if(item.faction!=="Both"&&item.faction!==p.races[f.race].faction)return false;
   if(item.armor&&!f.armor.includes(item.armor))return false;
@@ -470,7 +470,7 @@ export function expertiseValue(p,f,value){
  const soft=p.overcapExpWeight===undefined?capped:Math.min(p.expertiseBehind,capped);
  return soft*p.expertiseWeight+(capped-soft)*(p.overcapExpWeight||0);
 }
-export function canBrowse(item,p,f){return !!item&&allowsWeaponMode(item,p,f)&&item.version==="Forever"&&item.classes?.includes(p.className)&&!!gearSlot(item,p)&&(!item.armor||f.armor.includes(item.armor))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
+export function canBrowse(item,p,f){return !!item&&randomGreenAllowed(item,p.className)&&allowsWeaponMode(item,p,f)&&item.version==="Forever"&&item.classes?.includes(p.className)&&!!gearSlot(item,p)&&(!item.armor||f.armor.includes(item.armor))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
 export function rankingPreferenceEnabled(items,p,f,now=Date.now()){
