@@ -3,7 +3,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
-import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const $=id=>document.getElementById(id);
 const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",naturePower:"Nature spell damage",firePower:"Fire spell damage",holyPower:"Holy spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
@@ -430,7 +430,7 @@ function render(){
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const cap=hitModeCap(settings);
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
- const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off hand hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
+ const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off hand hit":p.talent.spellHitPerPoint?fmt(bonusSpellHit(p,settings))+"% Holy spell hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
  if(p.maelstromSpellHit)$("maelstrom-value").textContent=settings.maelstromRank+"/5 · "+p.maelstromSpellHit[settings.maelstromRank]+"% spell hit";
  $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+talentEffect;
  $("gearHitNeed").textContent=p.role==="healer"?"Not required for healing":fmt(Math.max(0,cap-otherHit))+"% gear to cap";
@@ -474,6 +474,8 @@ function render(){
   if(fury.offhandEquipped)lines.push(["Off-hand weapon skill",fmt(p.level*5+fury.offSkill)]);
   attachMetricTooltip(hitMetric,"warrior-hit-breakdown",lines);
  }
+ if(p.talent.spellHitPerPoint)attachMetricTooltip(hitMetric,"shockadin-hit-breakdown",[
+  ["Melee hit",fmt(totalHit)+"%"],["Holy spell hit",fmt(totalHit+bonusSpellHit(p,settings))+"%"],["Divine Precision",fmt(bonusSpellHit(p,settings))+"% Holy spell hit"]]);
  if(p.maelstromSpellHit)attachMetricTooltip(hitMetric,"shaman-hit-breakdown",[
   ["Melee hit",fmt(totalHit)+"%"],["Spell hit ("+settings.maelstromRank+"/5 Maelstrom Weapon)",fmt(totalHit+p.maelstromSpellHit[settings.maelstromRank])+"%"]]);
  $("summary").replaceChildren(...(p.role==="healer"?[metric("Healing power",fmt(picks.reduce((sum,i)=>sum+healingPower(i?.stats),0)),"Effective gear healing"),metric("Mana per 5 sec",fmt(s.stats.mp5||0),"Gear · "+fmt(s.stats.int||0)+" Intellect")]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),"Gear · +"+fmt(s.stats.naturePower||0)+" Nature / +"+fmt(s.stats.firePower||0)+" Fire"):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)]),...tankMetrics);
