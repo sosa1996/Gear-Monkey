@@ -1,7 +1,7 @@
 import {SOURCE,SOURCE_REGISTRY,withGuideSupplements,normalizeAll,isPublishedGear,mergeReviewedDiscoveries} from "../catalog.mjs";
 import {PROFILES,gearSlot} from "../engine.mjs";
 // Reuse normalized data across profiles in a warm function instance.
-const ttl=6*60*60*1000;
+const ttl=60*60*1000;
 let cache=null,inFlight=null;
 async function normalizedCatalog(force=false){
  if(!force&&cache&&Date.now()-cache.loadedAt<ttl)return cache;
@@ -26,7 +26,7 @@ export default async function handler(req,res){
   const items=normalized.filter(isPublishedGear);
   if(!items.some(i=>i.approved))throw new Error("No eligible gear records returned");
   const latestUpstreamAt=items.map(i=>i.updatedAt).filter(Boolean).sort().at(-1)||null;
-  res.setHeader("Cache-Control",req.query?.refresh?"no-store":"public, max-age=300, s-maxage=21600, stale-while-revalidate=3600");
+  res.setHeader("Cache-Control",req.query?.refresh?"no-store":"public, max-age=0, s-maxage=3600");
   res.status(200).json({version:"Forever",checkedAt:new Date(data.loadedAt).toISOString(),latestUpstreamAt,rawCount:data.rawCount,eligibleSourceCount:items.filter(i=>i.approved).length,researchCount:items.filter(i=>!i.approved).length,withheldSourceCount:normalized.length-items.length,dataOrigin:"wowhead-forever-cache",audit:data.audit,items});
  }catch(err){console.error("Catalog refresh",err);res.setHeader("Cache-Control","no-store");res.status(503).json({error:"Forever data refresh unavailable. Try refreshing again."})}
 }
