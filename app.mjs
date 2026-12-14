@@ -1,3 +1,4 @@
+import {catalogCache,runAutofill} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
@@ -17,6 +18,8 @@ const seedForProfile=id=>preparedStarter.filter(i=>fitsProfile(i,PROFILES[id]));
 const profileCatalogs=new Map();
 const refreshInterval=6*60*60*1000;
 let snapshotPromise=null,refreshGeneration=0,activeRefresh=null;
+const diskCatalog=catalogCache();
+let autofilling=false;
 function loadSnapshot(){
  if(!snapshotPromise)snapshotPromise=fetch("/guide-snapshot.json",{signal:AbortSignal.timeout(10000)}).then(res=>{
   if(!res.ok)throw new Error("Guide snapshot unavailable");
@@ -81,14 +84,7 @@ function activate(id){
  const build=library.get(id);
  currentId=id;
  currentName=build.name;
- const oldCatalog=settings.profile===build.settings.profile?catalog:null,oldStatus=status;
  restore(build);
- if(oldCatalog?.length>catalog.length){
-  catalog=oldCatalog;status=oldStatus;
-  const byId=new Map(catalog.map(i=>[i.id,i]));
-  picks=(pendingIds||[]).map(id=>byId.get(id)||null);
-  if(pendingIds?.every((id,j)=>!id||picks[j]))pendingIds=null;
- }
  slot="";activeIndex=null;search="";$("query").value="";lockNotice="";
  library.activate(settings.profile,id);
 }
@@ -538,7 +534,8 @@ function render(){
   if(exact)$("results").replaceChildren(node("div",{class:"blank"},[itemLink(exact),document.createTextNode(" · "+displayText(hiddenItemHint(exact,p)))]));
  }
  $("more").hidden=evaluated.length<=visibleLimit;renderCatalogStatus();
- $("autofill").disabled=unresolvedLocks();$("clear").disabled=unresolvedLocks();
+ $("autofill").disabled=autofilling||unresolvedLocks();
+ $("autofill").textContent=autofilling?"Optimizing gear…":"✦ Autofill best gear";$("clear").disabled=unresolvedLocks();
  renderAutoFillExclusions();
  $("unlock-all").disabled=locks.length===0;
  $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Autofill.");
@@ -562,7 +559,8 @@ function hiddenItemHint(item,p){
  if(item.faction!=="Both"&&item.faction!==p.races[settings.race].faction)return "Available to the "+item.faction+" faction.";
  return "Check this set’s source, rank, reputation and raid filters.";
 }
-function changed(){visibleLimit=100;hideTip();render()}
+let searchTimer;
+function changed(){clearTimeout(searchTimer);visibleLimit=100;hideTip();render()}
 function setSlotFilter(next){
  slot=next.slot;activeIndex=next.activeIndex;
  changed();$("results").scrollTop=0;
@@ -618,7 +616,7 @@ for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input"
 for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>{const v=$("slot").value;const j=v.startsWith("slot-")?Number(v.slice(5)):null;setSlotFilter({slot:j===null?v:profile().slots[j],activeIndex:j});});
-$("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=searchText($("query").value.trim());changed()});
+$("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=searchText($("query").value.trim());clearTimeout(searchTimer);searchTimer=setTimeout(changed,120)});
 $("hit-mode").addEventListener("change",()=>{settings.hitMode=$("hit-mode").checked?"world":"raid";lockNotice="";renderWeightControls();changed();});
 $("bonus-defense").addEventListener("change",()=>{settings.bonusDefense=clamp($("bonus-defense").value,0,140);$("bonus-defense").value=settings.bonusDefense;changed();});
 $("weight-form").addEventListener("submit",event=>{
@@ -633,15 +631,23 @@ $("weight-reset").addEventListener("click",()=>{settings.customWeights={};render
 $("reset").addEventListener("click",()=>{settings=resetGearFilters(settings);slot="";activeIndex=null;search="";$("query").value="";configure();render()});
 $("unlock-all").addEventListener("click",()=>{locks=[];lockNotice="All slots unlocked.";render()});
 $("clear").addEventListener("click",()=>{if(unresolvedLocks())return;pendingIds=null;picks=fixedItems();lockNotice=locks.length?"Cleared unlocked slots.":"";render()});
-$("autofill").addEventListener("click",()=>{
- if(unresolvedLocks())return;
+$("autofill").addEventListener("click",async()=>{
+ if(autofilling||unresolvedLocks())return;
+ const requestedCatalog=catalog,requestedId=currentId,requestedBuild=JSON.stringify(buildData());
+ autofilling=true;render();
  try{
-  const p=profile(),result=optimize(catalog,p,settings,Date.now(),fixedItems(),autoFillExclusions.keys());
-  pendingIds=null;picks=result.picks;
+  const p=profile(),result=await runAutofill({items:requestedCatalog,profile:settings.profile,settings:{...settings},now:Date.now(),fixed:fixedItems(),excluded:[...autoFillExclusions.keys()]},()=>optimize(requestedCatalog,p,settings,Date.now(),fixedItems(),autoFillExclusions.keys()));
+  if(currentId!==requestedId||catalog!==requestedCatalog||JSON.stringify(buildData())!==requestedBuild){
+   lockNotice="Gear or filters changed during Autofill. Run it again for the current set.";return;
+  }
+  pendingIds=null;
+  const byId=new Map(catalog.map(i=>[i.id,i]));
+  picks=result.picks.map(i=>byId.get(i?.id)||null);
   const missing=settings.defenseCapMode&&supportsDefenseCapMode(p)?Math.max(0,(p.defenseCap??440)-defenseTotal(p,settings,score(p,settings,picks).stats)):0;
   lockNotice=[missing>0?"Defense cap not reached: "+fmt(missing)+" Defense short with current filters and locks.":"",result.bounded?"Gear set optimized with a bounded search.":""].filter(Boolean).join(" ");
   slot="";activeIndex=null;$("slot").value="";render();
- }catch(err){lockNotice=err.message;render();}
+ }catch(err){lockNotice=err.message;}
+ finally{autofilling=false;render();}
 });
 $("share").addEventListener("click",async()=>{
  const url=buildLink(location.href,buildData());
@@ -686,39 +692,61 @@ function installCatalog(pid,items,label,checkedAt=0){
  profileCatalogs.set(pid,{items,status:label,checkedAt});
  render();
 }
+function validLiveItems(data){
+ if(data?.version!=="Forever"||!Array.isArray(data.items)||!data.items.length)throw new Error("Invalid catalog");
+ const items=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
+ if(!items.length)throw new Error("Empty gear database");
+ return items;
+}
+function catalogLabel(data,checkedAt){
+ return "Checked "+new Date(checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
+}
 async function refresh(manual=false){
  const pid=settings.profile,cached=profileCatalogs.get(pid);
  if(!manual&&activeRefresh?.pid===pid){refreshing=true;renderCatalogStatus();return;}
  if(!manual&&cached?.checkedAt&&Date.now()-cached.checkedAt<refreshInterval){
-  if(activeRefresh){refreshGeneration++;activeRefresh=null;}
+  if(activeRefresh){activeRefresh.controller.abort();refreshGeneration++;activeRefresh=null;}
   refreshing=false;renderCatalogStatus();return;
  }
- const generation=++refreshGeneration;
+ if(activeRefresh)activeRefresh.controller.abort();
+ const generation=++refreshGeneration,controller=new AbortController();
  const current=()=>generation===refreshGeneration&&settings.profile===pid;
- activeRefresh={pid,generation};refreshing=true;renderCatalogStatus();
+ activeRefresh={pid,generation,controller};refreshing=true;renderCatalogStatus();
+ let haveLive=!!cached?.checkedAt;
+ // Read disk and CDN snapshot concurrently; the newer live catalog always wins.
+ const snapshotTask=cached?Promise.resolve():loadSnapshot().then(snapshot=>{
+  if(!current()||haveLive)return;
+  const included=snapshot.filter(i=>fitsProfile(i,PROFILES[pid]));
+  if(included.length){
+   const merged=[...new Map([...seedForProfile(pid),...included].map(i=>[i.id,i])).values()];
+   installCatalog(pid,merged,"Reviewed gear snapshot · "+REVIEWED_AT);
+  }
+ }).catch(()=>{});
  try{
-  // The static reviewed catalog is available on the CDN even when the API is slow.
-  if(!cached){
-   try{
-    const snapshot=await loadSnapshot();
-    if(!current())return;
-    const included=snapshot.filter(i=>fitsProfile(i,PROFILES[pid]));
-    if(included.length){
-     const merged=[...new Map([...catalog,...included].map(i=>[i.id,i])).values()];
-     installCatalog(pid,merged,"Reviewed gear snapshot · "+REVIEWED_AT);
-    }
-   }catch{ /* Starter gear remains usable. */ }
+  if(!haveLive){
+   const disk=await diskCatalog.read(pid);
+   if(!current())return;
+   if(disk){
+    try{
+     const items=validLiveItems(disk),checkedAt=Date.parse(disk.checkedAt);
+     if(Number.isFinite(checkedAt)&&Date.now()-checkedAt<7*24*60*60*1000){
+      haveLive=true;
+      installCatalog(pid,items,catalogLabel(disk,checkedAt)+" · saved locally",checkedAt);
+      if(!manual&&Date.now()-checkedAt<refreshInterval)return;
+     }
+    }catch{}
+   }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=15&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  const res=await fetch("/api/catalog?schema=15&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
-  if(data.version!=="Forever"||!Array.isArray(data.items)||!data.items.length)throw new Error("Invalid catalog");
-  const next=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
-  if(!next.length)throw new Error("Empty gear database");
-  const checkedAt=Date.parse(data.checkedAt)||Date.now();
-  installCatalog(pid,next,"Checked "+new Date(checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown"),checkedAt);
+  const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
+  haveLive=true;
+  installCatalog(pid,next,catalogLabel(data,checkedAt),checkedAt);
+  void diskCatalog.write(pid,data);
  }catch(err){
+  await snapshotTask;
   if(current())status="Refresh unavailable · retaining current catalog";
  }finally{
   if(current()){activeRefresh=null;refreshing=false;render();}
