@@ -2,7 +2,7 @@ import {mkdir,writeFile,rename} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
 import {readOwnedCache,buildOwnedCatalog} from "../item cache/load.mjs";
-import {playerRecordReason} from "../catalog.mjs";
+import {playerRecordReason,randomGreenAllowed} from "../catalog.mjs";
 import {verifyBulk} from "./bulk-verification-core.mjs";
 import {makeSourceSnapshot} from "./source-evidence.mjs";
 const ROOT=new URL("../verification cache/",import.meta.url);
@@ -36,15 +36,15 @@ async function loadDB(){
  return {db:data.json,metadata:{build:data.json.meta.build,sha256:data.sha256,url:data.url}};
 }
 await mkdir(ROOT,{recursive:true});
-const owned=await readOwnedCache(),catalog=buildOwnedCatalog({...owned,sourceEvidence:null}),errors={};
+const owned=await readOwnedCache(),audit={},catalog=buildOwnedCatalog({...owned,sourceEvidence:null},audit),errors={};
 const [kb,forever]=await Promise.all([loadKB().catch(e=>{errors.knowledgeBase=String(e.message);return null}),loadDB().catch(e=>{errors.foreverDB=String(e.message);return null})]);
 const scannedAt=new Date().toISOString();
 if(!kb&&!forever){
  await atomic("last-attempt.json",{scannedAt,errors,success:false});
  throw Error("Both external feeds failed; no previous report was overwritten");
 }
-const report=verifyBulk({raw:owned.raw,catalog,reviewed:owned.reviewed,direct:owned.direct.records,kb,db:forever?.db,reject:playerRecordReason});
-const summary={...report.summary,scannedAt,localCommit:process.env.GITHUB_SHA||null,sourceVersions:{wowheadCache:owned.manifest.upstream,knowledgeBase:kb?.metadata||null,foreverDB:forever?.metadata||null},errors,completeSources:!!kb&&!!forever,lastCompleteWowheadScan:owned.direct.lastCompleteScan||null};
+const report=verifyBulk({raw:owned.raw,catalog,reviewed:owned.reviewed,direct:owned.direct.records,kb,db:forever?.db,reject:r=>playerRecordReason(r)||(!randomGreenAllowed({id:r.itemId,quality:Number(r.tooltipHtml?.match(/<b class="q(\d)">/)?.[1]),tooltip:r.tooltipHtml})?"random-green-not-in-class-guide":null)});
+const summary={...report.summary,randomGreenExcluded:audit.randomGreenExcluded||0,scannedAt,localCommit:process.env.GITHUB_SHA||null,sourceVersions:{wowheadCache:owned.manifest.upstream,knowledgeBase:kb?.metadata||null,foreverDB:forever?.metadata||null},errors,completeSources:!!kb&&!!forever,lastCompleteWowheadScan:owned.direct.lastCompleteScan||null};
 await atomic("last-attempt.json",{scannedAt,errors,success:!!kb&&!!forever});
 if(!kb||!forever){
  await atomic("partial-report.json",{summary,rows:report.rows});
