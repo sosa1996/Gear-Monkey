@@ -4,7 +4,7 @@ const idOf=x=>Number(x);
 const text=x=>typeof x==="string"?x.trim().normalize("NFKC").replace(/[‘’]/g,"'").toLowerCase():"";
 const num=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x))?Number(x):null;
 const arr=x=>Array.isArray(x)?x:[];
-const equipSlots=new Set(["head","neck","shoulder","shirt","chest","waist","legs","feet","wrist","hands","finger","trinket","one-hand","two-hand","main hand","off hand","held in off-hand","shield","ranged","thrown","back","cloak","robe","relic","libram","totem","idol","tabard"]);
+const equipSlots=new Set(["head","neck","shoulder","chest","waist","legs","feet","wrist","hands","finger","trinket","one-hand","two-hand","main hand","off hand","held in off-hand","shield","ranged","thrown","back","cloak","robe","relic","libram","totem","idol"]);
 const invTypes=new Set([1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,26,28]);
 const suspicious=n=>/^(?:\s*\[(?:tmp|ph|unused|dnt|test|ny[i]?|debug)\]|\s*\d+\s+(?:epic|rare|green|blue|purple|white|orange)\b|\s*(?:gm|test|debug|placeholder)\b)/i.test(n||"");
 const pairs=(rows,key)=>{const out=new Map();for(const x of rows){if(!validId(x[key]))throw Error("Invalid "+key);const id=idOf(x[key]);if(out.has(id))throw Error("Duplicate "+key+" "+id);out.set(id,x)}return out};
@@ -30,6 +30,7 @@ export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
   if(!known&&!kequip&&!dequip)continue;
   const evidence=[],conflicts=[],leads=[];
   if(original)evidence.push({source:"wowhead-cache",url:original.itemUrl,updated:original.lastUpdatedAt});
+  if(local?.routes?.length)evidence.push({source:"catalog-routes",routes:local.routes.map(x=>({type:x.type,label:x.label,evidence:x.evidence,faction:x.faction,classNames:x.classNames,rank:x.rank,rep:x.rep,raidDependencies:x.raidDependencies,questVerified:x.questVerified}))});
   if(manual)evidence.push({source:"reviewed-cache",routes:manual.routes?.map(x=>({type:x.type,evidence:x.evidence}))});
   if(k){
    evidence.push({source:"knowledge-base",estimated,identity:estimated?"classic-fallback":"client-derived",url:"https://gblaku.github.io/wow-forever-kb/ai/item/"+id+".md"});
@@ -76,15 +77,18 @@ export function verifyBulk({raw,catalog,reviewed=[],kb,db,reject=()=>null}){
   const exception=text(k?.slot)==="trinket"||["relic","libram","totem","idol"].includes(text(k?.slot))||[12,28].includes(d?.[6]);
   const scope=local?.levelScope||(req>60?"above-level-cap":exception?"exception":req>=40||ilvl>=45?"in-scope":(!req&&qlevels.some(x=>x>=40&&x<=60))?"quest-level-lead":(!req&&leads.some(s=>s.kind==="quest"))?"quest-level-unverified":req==null&&ilvl==null?"level-unverified":"below-level-floor");
   const rejected=original?reject(original):null;
+  const observed=leads.some(s=>s.observed);
+  const explicitLevel=!!local||!!(k&&!estimated);
+  const scopeExcluded=explicitLevel&&(scope==="above-level-cap"||scope==="below-level-floor");
   let status;
-  if(rejected&&!local||suspicious(name)||scope==="above-level-cap"||scope==="below-level-floor")status="excluded";
+  if(rejected&&!local||suspicious(name)||scopeExcluded)status="excluded";
   else if(conflicts.length)status="conflict";
-  else if(!local&&(kequip||dequip)&&!estimated&&k&&kequip)status="missing-candidate";
+  else if(!local&&(kequip||dequip)&&((!estimated&&k&&kequip)||observed))status="missing-candidate";
   else if(!local&&(kequip||dequip))status="unverified";
   else if(local&&local.approved&&manual&&manual.routes?.some(r=>r.verified&&r.evidence)&&evidence.some(e=>e.source==="knowledge-base"&&!e.estimated))status="reviewed-corroborated";
   else if(local&&(local.approved||leads.length||k&&!estimated))status="partial";
   else status="unverified";
-  rows.push({id,name,status,scope,catalog:!!local,approved:!!local?.approved,requiredLevel:req,itemLevel:ilvl,rejected,estimated,conflicts,evidence,leads,wowhead:"https://www.wowhead.com/forever/item="+id});
+  rows.push({id,name,status,scope,catalog:!!local,approved:!!local?.approved,requiredLevel:req,itemLevel:ilvl,rejected,estimated,conflicts,evidence,leads,restrictions:{catalogClasses:local?.classes,catalogFaction:local?.faction,kbClassMask:k?.class_mask,foreverDBClassMask:d?.[8],foreverDBSkill:d?.[9],foreverDBSkillRank:d?.[10],foreverDBRaceMask:d?.[11],foreverDBMinFaction:d?.[12],foreverDBMinReputation:d?.[13]},wowhead:"https://www.wowhead.com/forever/item="+id});
  }
  rows.sort((a,b)=>a.id-b.id);
  const counts={};for(const row of rows)counts[row.status]=(counts[row.status]||0)+1;
