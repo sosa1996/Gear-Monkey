@@ -1,0 +1,38 @@
+name: Refresh Forever item cache
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/refresh-item-cache.yml'
+      - 'scripts/update-item-cache.mjs'
+permissions:
+  contents: write
+concurrency:
+  group: forever-item-cache
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Fetch new Wowhead Forever item records
+        run: node scripts/update-item-cache.mjs
+      - name: Test and publish changed cache
+        run: |
+          if git diff --quiet -- 'item cache/wowhead-direct.json'; then
+            echo 'No cache changes.'
+            exit 0
+          fi
+          npm test
+          git config user.name 'gear-monkey-cache[bot]'
+          git config user.email 'gear-monkey-cache[bot]@users.noreply.github.com'
+          git add -- 'item cache/wowhead-direct.json'
+          git commit -m 'Refresh direct Wowhead Forever item cache'
+          git push origin HEAD:main

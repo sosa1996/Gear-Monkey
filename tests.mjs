@@ -1439,3 +1439,15 @@ test("Owned cache contains the complete upstream mirror and reviewed additions",
  const result=mergeDirectRecords([old],[direct]).find(i=>i.itemId===999999);
  assert.ok(result);assert.deepEqual(result.sourceLabels,[]);
 });
+
+test("Wowhead direct discovery parser never executes page JavaScript and validates tooltip identity",async()=>{
+ const {listviewIds,tooltipRecord}=await import("./scripts/update-item-cache.mjs");
+ const html='var listviewitems = [{id:42,name:"A [bracket]",sourcemore:[{id:123}]},{id:43,name:"B"}];';
+ assert.deepEqual(listviewIds(html).ids,[42,43]);
+ assert.throws(()=>listviewIds("Access denied"));
+ assert.throws(()=>listviewIds("var listviewitems = [{id:2}"));
+ const row=tooltipRecord(42,{name:"Valid Helm",icon:"inv_helmet_01",tooltip:'<b class="q4">Valid Helm</b>'});
+ assert.equal(row.itemUrl,"https://www.wowhead.com/forever/item=42");
+ assert.deepEqual(row.sourceKeys,[]);
+ assert.throws(()=>tooltipRecord(42,{name:"Valid Helm",tooltip:'<b class="q4">Wrong Helm</b>'}));
+});
