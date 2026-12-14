@@ -1634,7 +1634,7 @@ test("All-class catalog audit validates every normalized equipment record and ac
  const owned=await readOwnedCache(),audit={},catalog=buildOwnedCatalog(owned,audit),report=catalogAuditReport(owned,catalog,audit);
  const ids=new Set(report.items.map(i=>i.id));
  assert.equal(ids.size,report.items.length);
- assert.equal(report.summary.supported+report.summary.pending,report.items.length);
+ assert.equal(report.summary.supported+report.summary.pending+report.summary.unavailable,report.items.length);
  assert.equal(owned.raw.filter(r=>ids.has(r.itemId)).length+report.summary.upstreamOmitted,owned.raw.length);
  for(const i of catalog){
   assert.ok(Number.isSafeInteger(i.id)&&i.id>0&&i.name&&i.version==="Forever",String(i.id));
@@ -1644,6 +1644,10 @@ test("All-class catalog audit validates every normalized equipment record and ac
   if(!i.approved)assert.equal(eligibility(i,p,f),false,i.name);
  }
  for(const name of ["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"])assert.ok(report.items.some(i=>i.classes.includes(name)),name);
+ for(const item of report.items.filter(i=>i.state==="unavailable")){
+  assert.equal(item.sourceVerification.status,"unavailable",item.name);
+  assert.ok(item.sourceVerification.sources.every(s=>/^https:\/\//.test(s.url)),item.name);
+ }
  assert.ok(report.summary.missingQuestLevel>0);
 });
 

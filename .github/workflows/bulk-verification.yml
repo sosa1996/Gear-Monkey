@@ -10,6 +10,8 @@ on:
       - 'scripts/bulk-verif*.mjs'
       - 'scripts/source-evidence.mjs'
       - 'scripts/quest-route-review.mjs'
+      - 'scripts/catalog-audit.mjs'
+      - 'tests.mjs'
       - 'item cache/load.mjs'
       - 'catalog.mjs'
       - 'guide-data.mjs'
@@ -36,6 +38,12 @@ jobs:
         run: node --test scripts/bulk-verification.test.mjs
       - name: Scan all item IDs
         run: node --max-old-space-size=4096 scripts/bulk-verify.mjs
+      - name: Validate the catalog against the generated evidence
+        shell: bash
+        run: |
+          cp 'verification cache/source-evidence.json' 'item cache/source-evidence.json'
+          node --test tests.mjs
+          git restore -- 'item cache/source-evidence.json'
       - name: Publish source evidence to main
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -50,7 +58,7 @@ jobs:
             git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
             remote=$(git rev-parse origin/main)
             # Compare with the exact input snapshot used by this scan.
-            if ! git diff --quiet "$baseline" "$remote" -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verif*.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs' '.github/workflows/bulk-verification.yml'; then
+            if ! git diff --quiet "$baseline" "$remote" -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verif*.mjs' 'scripts/source-evidence.mjs' 'scripts/quest-route-review.mjs' 'scripts/catalog-audit.mjs' 'tests.mjs' '.github/workflows/bulk-verification.yml'; then
               echo 'Catalog inputs changed; leaving publication to a newer run.'
               echo 'Source evidence publication skipped: catalog inputs changed.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
