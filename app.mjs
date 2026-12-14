@@ -11,7 +11,19 @@ const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Serg
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 
 const starterGear=[...new Map([...SEED,...FURY_SEED].map(item=>[item.id,item])).values()];
-const seedForProfile=id=>starterGear.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.classes.includes(PROFILES[id].className)&&gearSlot(i,PROFILES[id])&&(!i.armor||PROFILES[id].armor.includes(i.armor)));
+const preparedStarter=starterGear.flatMap(expandRandomAffixes).map(generalUseItem);
+const fitsProfile=(i,p)=>i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor));
+const seedForProfile=id=>preparedStarter.filter(i=>fitsProfile(i,PROFILES[id]));
+const profileCatalogs=new Map();
+const refreshInterval=6*60*60*1000;
+let snapshotPromise=null,refreshGeneration=0,activeRefresh=null;
+function loadSnapshot(){
+ if(!snapshotPromise)snapshotPromise=fetch("/guide-snapshot.json",{signal:AbortSignal.timeout(10000)}).then(res=>{
+  if(!res.ok)throw new Error("Guide snapshot unavailable");
+  return res.json();
+ }).then(items=>items.flatMap(expandRandomAffixes).map(generalUseItem).filter(isPublishedGear)).catch(err=>{snapshotPromise=null;throw err;});
+ return snapshotPromise;
+}
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.flatMap(expandRandomAffixes).map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 const autoFillExclusions=new Map();
@@ -53,9 +65,15 @@ function restore(saved){
   settings.twoHandMode=hasSavedMode?s.twoHandMode:d.twoHandMode&&!saved.picks?.[off];
   inferHandMode=!hasSavedMode&&!saved.picks?.[off]&&!!saved.picks?.[main];
  }
- catalog=seedForProfile(pid).slice();
- pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;picks=pendingIds?pendingIds.map(id=>catalog.find(i=>i.id===id)||null):[];
- locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(pendingIds?.[j])))]:[];
+ const cached=profileCatalogs.get(pid);
+ catalog=cached?.items||seedForProfile(pid);
+ status=cached?.status||"Starter gear · "+REVIEWED_AT;
+ refreshing=false;
+ pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;
+ const byId=new Map(catalog.map(i=>[i.id,i]));
+ picks=pendingIds?pendingIds.map(id=>byId.get(id)||null):[];
+ if(pendingIds?.every((id,j)=>!id||picks[j]))pendingIds=null;
+ locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(saved.picks?.[j])))]:[];
 }
 function buildData(){return {handSlots:true,name:currentName,settings:inferHandMode?{...settings,twoHandMode:undefined}:settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks],autoFillExclusions:[...autoFillExclusions].map(([id,name])=>({id,name}))};}
 function save(){if(currentId)library.put(currentId,buildData());}
@@ -63,11 +81,12 @@ function activate(id){
  const build=library.get(id);
  currentId=id;
  currentName=build.name;
- const oldCatalog=settings.profile===build.settings.profile?catalog:null;
+ const oldCatalog=settings.profile===build.settings.profile?catalog:null,oldStatus=status;
  restore(build);
  if(oldCatalog?.length>catalog.length){
-  catalog=oldCatalog;
-  picks=(pendingIds||[]).map(id=>catalog.find(i=>i.id===id)||null);
+  catalog=oldCatalog;status=oldStatus;
+  const byId=new Map(catalog.map(i=>[i.id,i]));
+  picks=(pendingIds||[]).map(id=>byId.get(id)||null);
   if(pendingIds?.every((id,j)=>!id||picks[j]))pendingIds=null;
  }
  slot="";activeIndex=null;search="";$("query").value="";lockNotice="";
@@ -361,13 +380,13 @@ function showTip(e,i){
  t.style.left=Math.max(8,Math.min(rect.right+10,innerWidth-w-8))+"px";t.style.top=Math.max(8,Math.min(rect.top,innerHeight-h-8))+"px";
 }
 function hideTip(){$("tooltip").style.display="none"}
-function itemLink(i,icon=false){
+function itemLink(i,icon=false,eager=false){
  const a=node("a",{href:"https://www.wowhead.com/forever/item="+(i.baseItemId||i.id),target:"_blank",rel:"noopener noreferrer",class:icon?"":"itemname q"+i.quality,"aria-label":i.name+" on Wowhead Forever"});
  if(icon){
   a.classList.add("item-art","item-loading");
   a.setAttribute("aria-busy","true");
   const finish=()=>{a.classList.remove("item-loading");a.removeAttribute("aria-busy");};
-  const img=node("img",{class:"icon q"+i.quality,alt:"",loading:"lazy",onload:finish,onerror:()=>{
+  const img=node("img",{class:"icon q"+i.quality,alt:"",loading:eager?"eager":"lazy",decoding:"async",onload:finish,onerror:()=>{
    finish();
    a.classList.add("item-art-missing");
   }});
@@ -398,6 +417,7 @@ function renderAutoFillExclusions(){
   node("li",{},[node("span",{text:name}),node("button",{type:"button",text:"Remove","aria-label":"Remove "+name+" in Autofill",onClick:()=>toggleAutoFillExclusion(id,name)})])
  ));
 }
+let rankingCache=null;
 function render(){
  hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
@@ -463,7 +483,7 @@ function render(){
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
-  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
+  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }).filter(Boolean));
  const activeSets=equippedSetBonuses(picks);
  $("gear-set-bonuses").hidden=activeSets.length===0;
@@ -472,11 +492,19 @@ function render(){
   node("ul",{},set.bonuses.map(bonus=>node("li",{text:bonus.pieces+"-piece · "+bonus.text,style:equipStatColor})))
  ])));
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
- const pool=catalog.filter(eligible);
+ const now=Date.now(),rankingKey=JSON.stringify([settings,picks.map(i=>i?.id||0),locks,unresolvedLocks(),Math.floor(now/60000)]);
+ if(!rankingCache||rankingCache.catalog!==catalog||rankingCache.key!==rankingKey){
+  rankingCache={catalog,key:rankingKey,pool:catalog.filter(i=>eligibility(i,p,settings,now)),plans:new Map()};
+ }
+ const pool=rankingCache.pool;
  const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&(i.guideSources?.length||i.sourceTypes?.some(t=>settings.types.includes(t)))):pool;
  const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||searchText(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).includes(search)));
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
- function candidate(i){return unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,targetIndex,Date.now(),locks);}
+ function candidate(i){
+  const key=i.id+":"+(targetIndex??"any");
+  if(!rankingCache.plans.has(key))rankingCache.plans.set(key,unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,targetIndex,now,locks,s));
+  return rankingCache.plans.get(key);
+ }
  const baselineDamage=referenceDamage(p,settings,picks);
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
@@ -509,13 +537,16 @@ function render(){
   const exact=catalog.find(i=>searchText(i.name)===search&&i.classes.includes(p.className)&&gearSlot(i,p));
   if(exact)$("results").replaceChildren(node("div",{class:"blank"},[itemLink(exact),document.createTextNode(" · "+displayText(hiddenItemHint(exact,p)))]));
  }
- $("more").hidden=evaluated.length<=visibleLimit;$("status").textContent=status+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
- $("refresh").disabled=refreshing;
+ $("more").hidden=evaluated.length<=visibleLimit;renderCatalogStatus();
  $("autofill").disabled=unresolvedLocks();$("clear").disabled=unresolvedLocks();
  renderAutoFillExclusions();
  $("unlock-all").disabled=locks.length===0;
  $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Autofill.");
  save();
+}
+function renderCatalogStatus(){
+ $("status").textContent=status+(refreshing?" · Updating in background…":"")+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
+ $("refresh").disabled=refreshing;
 }
 function searchText(value){return displayText(value).toLowerCase().replace(/['’]/g,"");}
 function hiddenItemHint(item,p){
@@ -646,37 +677,52 @@ $("export-wowsims").addEventListener("click",async()=>{
  }
 });
 $("copy-wowsims").addEventListener("click",copyWowSims);
+function installCatalog(pid,items,label,checkedAt=0){
+ const ids=pendingIds||picks.map(i=>i?.id??null);
+ catalog=items;status=label;
+ const byId=new Map(items.map(i=>[i.id,i]));
+ picks=ids.map(id=>byId.get(id)||null);
+ pendingIds=ids.every((id,j)=>!id||picks[j])?null:ids;
+ profileCatalogs.set(pid,{items,status:label,checkedAt});
+ render();
+}
 async function refresh(manual=false){
- if(refreshing)return;const requestedProfile=settings.profile;refreshing=true;status="Checking Forever data…";render();
- try{
-  const res=await fetch("/api/catalog?schema=15&profile="+encodeURIComponent(requestedProfile)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
-  if(!res.ok)throw new Error("HTTP "+res.status);
-  const data=await res.json();if(requestedProfile!==settings.profile)return;
-  if(data.version!=="Forever"||!Array.isArray(data.items)||data.items.length===0)throw new Error("Invalid catalog");
-  const next=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
-  if(!next.length)throw new Error("Empty gear database");catalog=next;
-  if(pendingIds){picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);pendingIds=null;}
-  status="Checked "+new Date(data.checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
- }catch(err){
-  if(requestedProfile!==settings.profile)return;
-  status="Refresh unavailable · retaining current catalog";
-  if(catalog.length<=seedForProfile(requestedProfile).length){
-   try{
-    const snapshot=await fetch("/guide-snapshot.json",{signal:AbortSignal.timeout(10000)});
-    if(!snapshot.ok)throw new Error("Guide snapshot unavailable");
-    const items=await snapshot.json();
-    if(requestedProfile!==settings.profile)return;
-    const p=profile();
-    const included=items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>isPublishedGear(i)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor)));
-    if(included.length){
-     catalog=[...new Map([...catalog,...included].map(i=>[i.id,i])).values()];
-     if(pendingIds)picks=pendingIds.map(id=>catalog.find(i=>i.id===id)||null);
-     status="Reviewed BiS guide snapshot · "+REVIEWED_AT;
-    }
-   }catch{ /* The bundled starter items are still available. */ }
-  }
+ const pid=settings.profile,cached=profileCatalogs.get(pid);
+ if(!manual&&activeRefresh?.pid===pid){refreshing=true;renderCatalogStatus();return;}
+ if(!manual&&cached?.checkedAt&&Date.now()-cached.checkedAt<refreshInterval){
+  if(activeRefresh){refreshGeneration++;activeRefresh=null;}
+  refreshing=false;renderCatalogStatus();return;
  }
- finally{refreshing=false;if(requestedProfile!==settings.profile)refresh(true);else render()}
+ const generation=++refreshGeneration;
+ const current=()=>generation===refreshGeneration&&settings.profile===pid;
+ activeRefresh={pid,generation};refreshing=true;renderCatalogStatus();
+ try{
+  // The static reviewed catalog is available on the CDN even when the API is slow.
+  if(!cached){
+   try{
+    const snapshot=await loadSnapshot();
+    if(!current())return;
+    const included=snapshot.filter(i=>fitsProfile(i,PROFILES[pid]));
+    if(included.length){
+     const merged=[...new Map([...catalog,...included].map(i=>[i.id,i])).values()];
+     installCatalog(pid,merged,"Reviewed gear snapshot · "+REVIEWED_AT);
+    }
+   }catch{ /* Starter gear remains usable. */ }
+  }
+  if(!current())return;
+  const res=await fetch("/api/catalog?schema=15&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.timeout(30000)});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  const data=await res.json();if(!current())return;
+  if(data.version!=="Forever"||!Array.isArray(data.items)||!data.items.length)throw new Error("Invalid catalog");
+  const next=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&i.dataOrigin==="wowhead-forever-cache"&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
+  if(!next.length)throw new Error("Empty gear database");
+  const checkedAt=Date.parse(data.checkedAt)||Date.now();
+  installCatalog(pid,next,"Checked "+new Date(checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown"),checkedAt);
+ }catch(err){
+  if(current())status="Refresh unavailable · retaining current catalog";
+ }finally{
+  if(current()){activeRefresh=null;refreshing=false;render();}
+ }
 }
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});
 $("more").addEventListener("click",()=>{visibleLimit+=100;render()});
