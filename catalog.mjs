@@ -195,6 +195,9 @@ export function generalUseItem(item){
  if(item?.stats&&item.stats.holyPower===undefined&&/holy (?:spells?|damage)/i.test(item.tooltip||"")){
   const {holyPower}=parseStats(item.tooltip);if(holyPower)item={...item,stats:{...item.stats,holyPower}};
  }
+ if(item?.stats&&item.stats.healing===undefined&&/healing done by|Healing Power/i.test(item.tooltip||"")){
+  const {healing}=parseStats(item.tooltip);if(healing)item={...item,stats:{...item.stats,healing}};
+ }
  if(!item?.tooltip || !creatureBonus.test(item.tooltip))return item;
  const original=parseStats(item.tooltip,false), clean=parseStats(item.tooltip);
  const conditional=item.tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
