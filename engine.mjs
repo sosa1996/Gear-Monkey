@@ -38,6 +38,16 @@ const protPresets={
  offensive:{...protThreat,sta:.8,def:.5,overcapDefense:.4,agi:.25,block:3,parry:2,dodge:1.8,blockValue:.12,str:.4,int:.1,ap:.2,dps:3,mp5:.15,weaponSkill:4,spirit:0}
 };
 PROFILES["paladin-ret"].role="dps";
+// Holy Shock PvE 23/0/28: Wowhead Ret talent/rotation guides; AP-equivalent
+// Shockadin-specific estimates from SixtySim's Dec 13 benchmark (Strength / 0.41 AP).
+// Below-cap hit and weapon skill retain the guide's conservative Ret defaults.
+PROFILES["paladin-shock"]={
+ ...PROFILES["paladin-ret"],name:"Shockadin",specIcon:"spell_holy_searinglight",
+ talent:{name:"Divine Precision",max:2,hitPerPoint:0,spellHitPerPoint:4},
+ weights:{str:2.44,agi:2.49,int:1.71,ap:1,sp:3.85,crit:52.68,spellCrit:52.68,haste:47.56,dps:13.07,mp5:.05,pen:0},
+ expertiseWeight:50.49,overcapHitWeight:10.41,fastWeaponPreference:true,
+ source:"https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps"
+};
 PROFILES["paladin-prot"]={
  ...PROFILES["paladin-ret"],name:"Protection",role:"tank",specIcon:"spell_holy_devotionaura",
  preferTwoHand:false,twoHandWeapons:[],
@@ -396,8 +406,9 @@ export function furyHitDetails(p,f,stats,picks){
   mainAuto:ability+(offhandEquipped?p.dualWieldMissPenalty:0),offAuto:meleeHitTarget(p,f,offSkill)+p.dualWieldMissPenalty,
   talentHit:offhandTalentHit(p,f)};
 }
+export function bonusSpellHit(p,f){return (p.talent.spellHitPerPoint||0)*f.talent;}
 export function spellGearCap(p,f){
- const target=p.dualWieldMissPenalty&&!f.twoHandMode?p.meleeHit+p.dualWieldMissPenalty:(p.spellHit??p.meleeHit)-(p.maelstromSpellHit?.[f.maelstromRank??5]??0);
+ const target=p.dualWieldMissPenalty&&!f.twoHandMode?p.meleeHit+p.dualWieldMissPenalty:(p.spellHit??p.meleeHit)-(p.maelstromSpellHit?.[f.maelstromRank??5]??0)-bonusSpellHit(p,f);
  return f.hitMode==="world"?hitCap(p,f):Math.max(0,target-bonusHit(p,f));
 }
 export function hitValue(p,f,h,mainSkill=0,offSkill=0,hasOffhand=!!p.dualWield){
@@ -546,11 +557,13 @@ export function base(p,i,weapon=null,slot=null,f){
  // Mortal Strike uses actual weapon damage. Compare its weapon component on a six-second cadence.
  const armsWeapon=i.slot==="Two-Hand"&&p.talent?.damagePerPoint;
  const speedAdjustment=armsWeapon&&i.speed&&!rawStatsOnly(i,f)?(i.speed-3.3)/6:0;
+ // Bounded speed preference for Seal of Righteousness; not a proc or full simulation.
+ const shockSpeed=p.fastWeaponPreference&&i.slot==="Two-Hand"&&i.speed>0&&!rawStatsOnly(i,f)?Math.max(-25,Math.min(25,(3-i.speed)*25))*(p.weights.ap??1):0;
  const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(k==="healing"&&p.role==="healer"?healingPower(i.stats):n(i.stats,k)+(k==="sp"&&p.className==="Paladin"?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
   +n(i.stats,"def")*(p.defenseAfterWeight||0)
-  +hunterBonus+twoHandBonus+furyWeaponAdjustment(p,i,slot,f)
+  +hunterBonus+twoHandBonus+shockSpeed+furyWeaponAdjustment(p,i,slot,f)
   +rogueProcDps(p,i,slot,f)*14*(p.weights.ap??1);
 }
 function furySkillValue(p,mainSkill,offSkill){
@@ -790,7 +803,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
 
 // Marginal single-target damage around level-60 WoWSims Forever reference builds.
 // Use default damage weights even when the player chooses custom ranking weights.
-const damagePerAp={"paladin-ret":.20076,"warrior-fury":.18481,"rogue-swords":.19328,"rogue-daggers":.13042};
+const damagePerAp={"paladin-ret":.20076,"paladin-shock":.170,"warrior-fury":.18481,"rogue-swords":.19328,"rogue-daggers":.13042};
 export function referenceDamage(p,settings,items){
  const f={...settings,customWeights:{}};
  const rated=score(p,f,items);
