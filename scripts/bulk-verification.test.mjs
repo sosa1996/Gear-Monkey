@@ -196,7 +196,7 @@ test("named ForeverDB acquisition leads remain available for research without gr
  assert.equal(item.approved,false);
  assert.deepEqual(item.sourceLabels,["Named creature"]);
  f.db.nyi={i2:1};
- assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2],undefined);
+ assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db,kb:f.kb}).items[2].status,"unavailable");
 });
 
 test("a reward sourced solely to Forever can be corroborated even before the knowledge base has the quest",()=>{
@@ -300,4 +300,16 @@ test("a corroborated armor total resolves only the matching item and value",()=>
  assert.deepEqual(verifyBulk(f).rows.find(row=>row.id===id).conflicts,[]);
  f.catalog.at(-1).stats.armor=126;
  assert.equal(verifyBulk(f).rows.find(row=>row.id===id).status,"conflict");
+});
+
+test("an explicit ForeverDB exclusion reaches the audit without approving equipment",()=>{
+ const f=fixture();
+ f.db.nyi={i2:1};
+ const unverified=f.catalog[1];
+ const snapshot=makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db});
+ assert.equal(snapshot.items[2].status,"unavailable");
+ const result=attachSourceEvidence(f.catalog,snapshot)[1];
+ assert.equal(result.approved,false);
+ assert.equal(result.sourceVerification.status,"unavailable");
+ assert.match(result.acquisitionNote,/Marked unavailable/);
 });

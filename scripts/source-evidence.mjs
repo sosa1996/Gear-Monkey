@@ -115,7 +115,14 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
  const byId=new Map(catalog.map(i=>[i.id,i])),items={};
  for(const row of report.rows){
   const i=byId.get(row.id);
-  if(!i||row.rejected||row.status==="excluded")continue;
+  if(!i||row.rejected)continue;
+  if(row.status==="excluded"){
+   if(!i.approved&&db?.nyi?.["i"+row.id]&&same(db.item?.[row.id]?.[0],i.name)){
+    const url="https://github.com/foreverfraddons/forever-db/releases/latest";
+    items[row.id]={name:i.name,status:"unavailable",sources:[{kind:"availability",id:row.id,name:"ForeverDB release",url}],route:null,routes:[],questReview:[]};
+   }
+   continue;
+  }
   const sources=row.leads.filter(s=>s.source==="forever-db"&&(s.observed||s.corroborated)&&Number.isSafeInteger(Number(s.id))&&Number(s.id)>0);
   const reviewable=!i.approved&&!row.rejected&&!row.conflicts.length&&pendingAcquisition(i);
   const craft=reviewable&&db?craftedRoute(i,row,db,listings):null;
@@ -168,7 +175,9 @@ export function attachSourceEvidence(catalog,snapshot){
  if(snapshot?.version!=="Forever"||!snapshot.items)return catalog;
  return catalog.map(i=>{
   const row=snapshot.items[i.id];
-  if(!row||!same(i.name,row.name)||!Array.isArray(row.sources)||!["observed","corroborated","lead"].includes(row.status))return i;
+  if(!row||!same(i.name,row.name)||!Array.isArray(row.sources))return i;
+  if(row.status==="unavailable"&&!i.approved)return {...i,sourceVerification:{status:row.status,sources:row.sources},acquisitionNote:"Marked unavailable in the current ForeverDB release."};
+  if(!["observed","corroborated","lead"].includes(row.status))return i;
   const sources=row.sources.filter(s=>routeTypes[s.kind]&&Number.isSafeInteger(s.id)&&s.id>0);
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];

@@ -4,7 +4,7 @@ export function catalogAuditReport(owned,catalog,audit={}){
  const items=catalog.filter(isCatalogGear).map(i=>({
   id:i.id,name:i.name,slot:i.slot,quality:i.quality,armor:i.armor,weapon:i.weapon,
   classes:i.classes,faction:i.faction,requiredLevel:i.requiredLevel??null,itemLevel:i.itemLevel??null,
-  scope:i.levelScope||"reviewed",state:i.approved?"supported":"pending",note:i.acquisitionNote||"",sourceVerification:i.sourceVerification||null,
+  scope:i.levelScope||"reviewed",state:i.approved?"supported":i.sourceVerification?.status==="unavailable"?"unavailable":"pending",note:i.acquisitionNote||"",sourceVerification:i.sourceVerification||null,
   sources:i.approved?i.routes.map(r=>r.label):i.sourceLabels||[],
   icon:i.icon,stats:i.stats,link:"https://www.wowhead.com/forever/item="+i.id
  })).sort((a,b)=>a.name.localeCompare(b.name)||a.id-b.id);
@@ -16,6 +16,7 @@ export function catalogAuditReport(owned,catalog,audit={}){
  },{});
  const summary={upstreamRecords:owned.raw.length,reviewedAdditions:owned.reviewed.length,directRecords:owned.direct.records.length,
   equipment:items.length,supported:items.filter(i=>i.state==="supported").length,pending:items.filter(i=>i.state==="pending").length,
+  unavailable:items.filter(i=>i.state==="unavailable").length,
   sourceObserved:items.filter(i=>i.sourceVerification?.status==="observed").length,sourceCorroborated:items.filter(i=>i.sourceVerification?.status==="corroborated").length,sourceObservedPending:items.filter(i=>i.sourceVerification?.status==="observed"&&i.state==="pending").length,
   missingQuestLevel:items.filter(i=>i.scope==="quest-level-unverified").length,upstreamOmitted:omitted.length,
   rejected,scopeCounts:audit.scopeCounts||{},upstreamUpdatedAt:owned.manifest.upstream.updatedAt,
