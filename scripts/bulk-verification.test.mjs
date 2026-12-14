@@ -111,7 +111,7 @@ test("Forever masks include Skyborne and all-class flags are not class restricti
 test("confirmed ordinary vendors and supported raid drops retain faction and raid gates",()=>{
  const f=fixture(),i=f.catalog[1];Object.assign(i,{levelScope:"in-scope",requiredLevel:50,itemLevel:55,faction:"Both",routes:[],classes:["Warrior"],tooltip:"Quest Cap",acquisitionNote:"Acquisition source or its restrictions require verification."});
  Object.assign(f.kb.items[1],{required_level:50,item_level:55});f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
- f.db.vend={2:[100]};f.db.vendx={100:{2:{p:100,s:1}}};f.db.npc={100:["Merchant"]};f.db.nfac={100:"H"};
+ f.db.vend={2:[100]};f.db.vendx={100:{2:{p:100,s:1}}};f.db.npc={100:["Merchant"]};f.db.nfac={100:"H"};f.db.spm={c100:{5:[100,100]}};f.db.umap={5:["Azshara"]};
  const snap=makeSourceSnapshot(f.catalog,verifyBulk(f));
  assert.equal(snap.items[2].route.type,"Vendor");assert.equal(snap.items[2].route.faction,"Horde");
  assert.equal(attachSourceEvidence(f.catalog,snap)[1].approved,true);
@@ -119,4 +119,14 @@ test("confirmed ordinary vendors and supported raid drops retain faction and rai
  f.db.drop[2]=[[100,250]];f.db.seen.c100={2:[1,5]};f.db.ind={c100:[21]};f.db.dng={21:["Hyjal Summit"]};
  const raid=makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route;
  assert.equal(raid.type,"Raid");assert.deepEqual(raid.raidDependencies,["Hyjal Summit"]);
+});
+
+test("observed world sources are not silently treated as dungeon or non-raid sources",()=>{
+ const f=fixture(),i=f.catalog[1];Object.assign(i,{levelScope:"in-scope",requiredLevel:50,itemLevel:55,faction:"Both",routes:[],classes:["Warrior"],tooltip:"Quest Cap",acquisitionNote:"Acquisition source or its restrictions require verification."});
+ Object.assign(f.kb.items[1],{required_level:50,item_level:55});f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
+ f.db.drop[2]=[[100,250]];f.db.seen.c100={2:[1,5]};f.db.npc={100:["Observed mob"]};
+ assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route,null);
+ f.db.spm={c100:{5:[100,100]}};f.db.umap={5:["Azshara"]};
+ assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route.type,"Drop");
+ f.db.umap[5]=["Molten Core"];assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route,null);
 });
