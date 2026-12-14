@@ -1530,3 +1530,15 @@ test("Item tooltip artwork shares the same local fallback path and stays beside 
  assert.match(app,/itemIconCandidates\(i,cachedItemIcons,reviewedItemIcons\)/);
  assert.match(html,/\.tip \.tip-art \.icon\{width:48px;height:48px/);
 });
+
+test("Mouse-following item tooltips flip at screen edges and stay inside the viewport",async()=>{
+ const {pointerTooltipPosition}=await import("./ui.mjs");
+ assert.deepEqual(pointerTooltipPosition(100,100,300,180,1000,700),{left:116,top:116});
+ assert.deepEqual(pointerTooltipPosition(990,690,300,180,1000,700),{left:674,top:494});
+ assert.deepEqual(pointerTooltipPosition(5,5,300,180,1000,700),{left:21,top:21});
+ assert.deepEqual(pointerTooltipPosition(160,100,300,180,320,200),{left:12,top:12});
+ assert.deepEqual(pointerTooltipPosition(140,100,300,184,320,200),{left:12,top:8});
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ assert.match(app,/addEventListener\("mousemove",positionTip\)/);
+ assert.match(app,/e\.type==="focus"/);
+});

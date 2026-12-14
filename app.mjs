@@ -2,7 +2,7 @@ import {catalogCache,runAutofill} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition} from "./ui.mjs";
+import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {rogueModeProfile,healingPower,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
@@ -387,11 +387,19 @@ function showTip(e,i){
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
   ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[]));
  t.style.display="block";
- const rect=e.currentTarget.getBoundingClientRect();
- const position=itemTooltipPosition(rect,t.offsetWidth,t.offsetHeight,innerWidth,innerHeight);
+ positionTip(e);
+}
+function positionTip(e){
+ const t=$("tooltip");
+ if(t.style.display!=="block")return;
+ const width=document.documentElement.clientWidth,height=document.documentElement.clientHeight;
+ const position=e.type==="focus"
+  ?itemTooltipPosition(e.currentTarget.getBoundingClientRect(),t.offsetWidth,t.offsetHeight,width,height)
+  :pointerTooltipPosition(e.clientX,e.clientY,t.offsetWidth,t.offsetHeight,width,height);
  t.style.left=position.left+"px";t.style.top=position.top+"px";
 }
 function hideTip(){$("tooltip").style.display="none"}
+window.addEventListener("resize",hideTip);
 function itemArtwork(i,eager=false,tooltip=false){
  const art=node("span",{class:"item-art item-loading"+(tooltip?" tip-art":""),"aria-hidden":"true","aria-busy":"true"});
  const finish=()=>{art.classList.remove("item-loading");art.removeAttribute("aria-busy");};
@@ -408,7 +416,7 @@ function itemArtwork(i,eager=false,tooltip=false){
 function itemLink(i,icon=false,eager=false){
  const a=node("a",{href:"https://www.wowhead.com/forever/item="+(i.baseItemId||i.id),target:"_blank",rel:"noopener noreferrer",class:icon?"":"itemname q"+i.quality,"aria-label":i.name+" on Wowhead Forever"});
  if(icon)a.append(itemArtwork(i,eager));else a.textContent=displayText(i.name);
- a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
+ a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
  return i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");

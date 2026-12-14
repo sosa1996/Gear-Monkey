@@ -21,6 +21,16 @@ export function itemTooltipPosition(rect,width,height,viewportWidth,viewportHeig
  const x=right+width<=viewportWidth-margin?right:left>=margin?left:right;
  return {left:Math.max(margin,Math.min(x,viewportWidth-width-margin)),top:Math.max(margin,Math.min(rect.top,viewportHeight-height-margin))};
 }
+// Follow the pointer with a gap; flip before crossing either viewport edge.
+export function pointerTooltipPosition(x,y,width,height,viewportWidth,viewportHeight){
+ const margin=8,gap=16;
+ const axis=(point,size,extent)=>{
+  const forward=point+gap,backward=point-size-gap;
+  const preferred=forward+size<=extent-margin?forward:backward>=margin?backward:forward;
+  return Math.max(margin,Math.min(preferred,extent-size-margin));
+ };
+ return {left:axis(x,width,viewportWidth),top:axis(y,height,viewportHeight)};
+}
 // Keep catalog identifiers and numeric ranges intact while formatting player-facing text.
 export function displayText(value){
  return String(value??"").replace(/(?<=\p{L})[-‐‑](?=[\p{L}\d])|(?<=\d)[-‐‑](?=\p{L})/gu," ")

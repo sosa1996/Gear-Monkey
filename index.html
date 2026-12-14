@@ -111,6 +111,7 @@ footer.bottom{padding:12px 15px;border-top:1px solid #78613c}
 @keyframes item-spin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.item-loading::after{animation:none}}
 .tip{background:linear-gradient(160deg,#11182b,#080c16 70%);border:1px solid #939baf;box-shadow:inset 0 0 0 1px #252c3d,0 5px 18px #000d;color:#fff;padding:10px 12px}
+.tip{max-height:calc(100dvh - 16px);overflow:hidden;overflow-wrap:anywhere}
 .tip-header{display:flex;align-items:flex-start;gap:10px;margin-bottom:7px;min-width:0}
 .tip-heading{flex:1;min-width:0;overflow-wrap:anywhere}
 .tip .tip-heading b{font-size:15px;line-height:1.25;margin:0 0 3px}
