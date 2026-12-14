@@ -2,7 +2,7 @@ import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatT
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
-import {hitModeCap,referenceDamage} from "./engine.mjs";
+import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
@@ -15,7 +15,7 @@ test("two-hander sets, shared world drops and both Shaper's Terrace quest routes
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  const byId=new Map(rows.map(i=>[i.id,i])),axe=byId.get(1263),polearm=byId.get(279910),cleaver=byId.get(279908),orb=byId.get(279912);
  for(const p of Object.values(PROFILES)){
-  const f=defaults(p),enabled=["paladin-ret","warrior-arms","shaman-enh"].includes(f.profile);
+  const f=defaults(p),enabled=["paladin-ret","paladin-shock","warrior-arms","shaman-enh"].includes(f.profile);
   assert.equal(!!f.twoHandMode,enabled);
   if(!enabled)continue;
   assert.equal(planEquip(axe,p,f,[],null,future).status,"equip");
@@ -1375,3 +1375,26 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  const hermit=rows.find(i=>i.id===275737);assert.ok(hermit.approved);assert.equal(hermit.routes[0].type,"Quest");assert.deepEqual(hermit.routes[0].raidDependencies,[]);
  assert.equal(mergeReviewedDiscoveries([{...twin,routes:[{type:"Drop"}]}]).find(i=>i.id===twin.id).routes[0].type,"Raid");
 });
+
+ test("Shockadin uses separate DPS weights, spell-only talent hit and weapon speed",()=>{
+ const p=PROFILES["paladin-shock"],f=defaults(p),ret=PROFILES["paladin-ret"];
+ assert.equal(p.role,"dps");assert.equal(f.profile,"paladin-shock");
+ assert.equal(characterChoices(f).spec.choices.find(x=>x.value===f.profile).label,"Shockadin");
+ assert.equal(f.twoHandMode,true);
+ assert.equal(bonusSpellHit(p,f),8);assert.equal(bonusHit(p,f),0);
+ assert.equal(hitCap(p,f),8);assert.equal(spellGearCap(p,f),9);
+ assert.equal(spellGearCap(p,{...f,talent:0}),17);
+ assert.equal(hitCap(p,{...f,hitMode:"world"}),5);
+ assert.equal(hitValue(p,f,9),hitValue(p,f,17));
+ assert.ok(hitValue(p,f,9)>hitValue(p,f,8));
+ const sample=stats=>({...item(12640),stats});
+ assert.ok(score(p,f,[sample({sp:20})]).score>score(p,f,[sample({ap:20})]).score);
+ assert.equal(score(p,f,[sample({sp:20})]).score,score(p,f,[sample({holyPower:20})]).score);
+ assert.ok(p.weights.sp>ret.weights.sp);
+ const main=p.slots.indexOf("Main Hand"),fast=p.slots.map(()=>null),slow=[...fast];
+ fast[main]={...sample({dps:40}),slot:"Two-Hand",weapon:"Sword",speed:2};
+ slow[main]={...fast[main],speed:4};
+ assert.ok(score(p,f,fast).score>score(p,f,slow).score);
+ assert.equal(score(p,{...f,weaponRawStats:true},fast).score,score(p,{...f,weaponRawStats:true},slow).score);
+ assert.ok(Number.isFinite(referenceDamage(p,f,fast)));
+ });
