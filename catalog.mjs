@@ -238,6 +238,7 @@ export function parseStats(t,filterCreatures=true){
  if(blockValues.length)stats.blockValue=blockValues.reduce((a,b)=>a+b,0);
  const healing=s.match(/Increases healing done by up to\s+([\d.]+)\s+and damage done by up to\s+([\d.]+)/i);
  if(healing){stats.healing=+healing[1];stats.sp=+healing[2];}
+ else {const pure=s.match(/(?:Increases healing done by(?: spells and effects)?(?: by)? up to\s+([\d.]+)|\+([\d.]+)\s+Healing Power\b)/i);if(pure)stats.healing=Number(pure[1]||pure[2]);}
  const spellDamageAndHealing=s.match(/Increases spell damage and healing by up to\s+([\d.]+)/i);
  if(spellDamageAndHealing)stats.sp=+spellDamageAndHealing[1];
  return stats;
