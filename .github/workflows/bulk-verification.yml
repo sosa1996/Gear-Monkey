@@ -42,6 +42,13 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Refresh ForeverDB acquisition evidence'
+          git fetch origin main
+          # Refuse to publish evidence computed against changed catalog inputs.
+          if ! git diff --quiet HEAD^ origin/main -- 'item cache/manifest.json' 'item cache/upstream' 'item cache/itemDatabaseSources.json' 'item cache/reviewed-discoveries.json' 'item cache/wowhead-direct.json' 'catalog.mjs' 'guide-data.mjs' 'item cache/load.mjs' 'scripts/bulk-verify.mjs' 'scripts/bulk-verification-core.mjs' 'scripts/source-evidence.mjs'; then
+            echo 'Catalog inputs changed; a newer verification run must publish the evidence.'
+            exit 0
+          fi
+          git rebase origin/main
           git push origin HEAD:main
       - name: Publish verification evidence
         if: always()
