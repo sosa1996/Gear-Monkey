@@ -1,4 +1,4 @@
-import {questRouteReview} from "./quest-route-review.mjs";
+import {questRouteReview,knownNonRaidZone} from "./quest-route-review.mjs";
 // Compact derived acquisition evidence from a successful bulk scan.
 // Keep source observation separate from complete optimizer eligibility.
 const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",quest:"Quest",crafted:"Crafted"};
@@ -24,12 +24,15 @@ function candidateRoute(i,row,lead){
  if(i.approved||!pendingAcquisition(i)||row.conflicts.length||row.rejected||!itemConstraints(i,row)||!supportedScope(i)||!lead.observed||lead.event||!lead.name)return null;
  if(!["drop","vendor"].includes(lead.kind))return null;
  const areas=[...new Set(lead.areas||[])],raids=areas.filter(a=>knownRaids.has(a));
- if(areas.some(a=>!knownRaids.has(a)&&!simpleDungeonNames.has(a)))return null;
+ if(areas.some(a=>!knownRaids.has(a)&&!simpleDungeonNames.has(a)&&!knownNonRaidZone(a)))return null;
  if(i.raidHints&&!raids.length)return null;
  const base={rank:i.rank||0,rep:i.rep||0,faction:i.faction||"Both",raidDependencies:raids,verified:true,evidence:lead.url,confidence:"foreverdb-observed",tier05Boss:summon.test(lead.name)||!!i.tier05Required,tier05QuestReward:!!i.tier05};
  if(lead.kind==="drop"){
   if(!areas.length)return null;
-  return {...base,type:raids.length?"Raid":"Dungeon",label:lead.name+" – "+areas[0]};
+  const dungeons=areas.filter(a=>simpleDungeonNames.has(a));
+  if(raids.length&&raids.length!==areas.length||dungeons.length&&dungeons.length!==areas.length)return null;
+  const type=raids.length?"Raid":dungeons.length?"Dungeon":"Drop";
+  return {...base,type,label:lead.name+" – "+areas[0],boeWorldEpic:type==="Drop"&&i.quality===4&&/Binds when equipped/i.test(i.tooltip||"")};
  }
  // An observed ordinary gold sale is independent evidence. Currency,
  // reputation, conditional or unavailable listings must be reviewed.
@@ -37,7 +40,7 @@ function candidateRoute(i,row,lead){
  if(!sale||sale.u===false||!Number.isFinite(sale.p)||sale.p<=0||sale.c?.length||sale.r?.length||!["A","H","AH"].includes(lead.side)||i.rank||i.rep||i.tier05||i.tier05Required)return null;
  const faction=lead.side==="A"?"Alliance":lead.side==="H"?"Horde":"Both";
  if(i.faction!=="Both"&&faction!=="Both"&&i.faction!==faction)return null;
- if(raids.length||areas.length)return null;
+ if(!areas.length||raids.length||areas.some(a=>simpleDungeonNames.has(a)))return null;
  return {...base,type:"Vendor",faction:i.faction!=="Both"?i.faction:faction,label:lead.name};
 }
 export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
@@ -74,7 +77,7 @@ export function attachSourceEvidence(catalog,snapshot){
   if(!sources.length)return i;
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
   const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.length?"Dungeon":routeTypes[s.kind])])]};
-  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&(["Dungeon","Vendor"].includes(r.type)&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
+  const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&(["Dungeon","Vendor","Drop"].includes(r.type)&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
   if(!i.approved&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
    return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }
