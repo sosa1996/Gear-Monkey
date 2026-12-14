@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {verifyBulk} from "./bulk-verification-core.mjs";
+import {makeSourceSnapshot,attachSourceEvidence} from "./source-evidence.mjs";
 const item=(id,name,more={})=>({id,name,slot:"Head",quality:3,itemLevel:55,requiredLevel:50,stats:{str:10},approved:true,...more});
 function fixture(){
  return {
@@ -51,4 +52,21 @@ test("ForeverDB master JSON uses nested drop pairs and verified vendor sightings
  assert.equal(rows[1].leads.find(x=>x.source==="forever-db"&&x.kind==="quest").corroborated,true);
  assert.equal(rows[7].sourceStatus,"observed");
  assert.equal(rows[1].approved,false);
+});
+
+test("source evidence does not grant eligibility without validated ordinary dungeon route and current item signature",()=>{
+ const f=fixture(),i=f.catalog[1];
+ Object.assign(i,{levelScope:"in-scope",requiredLevel:50,itemLevel:55,faction:"Both",routes:[],classes:["Warrior"],tooltip:"Quest Cap\nRequires Level 50",acquisitionNote:"Acquisition source or its restrictions require verification."});
+ Object.assign(f.kb.items[1],{required_level:50,item_level:55});f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
+ f.db.drop[2]=[[100,250]];f.db.seen.c100={2:[1,5]};f.db.npc={100:["Observed boss"]};f.db.ind={c100:[21]};f.db.dng={21:["Scholomance"]};
+ const report=verifyBulk(f),snapshot=makeSourceSnapshot(f.catalog,report),row=snapshot.items[2];
+ assert.equal(row.status,"observed");
+ assert.equal(row.route.type,"Dungeon");
+ assert.equal(attachSourceEvidence(f.catalog,snapshot)[1].approved,true);
+ assert.equal(attachSourceEvidence([ {...i,tooltip:"Changed tooltip"} ],snapshot)[0].approved,false);
+ f.db.dng[21]=["Molten Core"];
+ const raid=makeSourceSnapshot(f.catalog,verifyBulk(f));
+ assert.equal(raid.items[2].route,null);
+ assert.equal(attachSourceEvidence(f.catalog,raid)[1].approved,false);
+ assert.equal(attachSourceEvidence(f.catalog,raid)[1].sourceVerification.status,"observed");
 });
