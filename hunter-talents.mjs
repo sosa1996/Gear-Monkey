@@ -60,7 +60,7 @@ const trees=[
 ];
 export const hunterTrees=trees.map(tree=>({...tree,talents:tree.talents.map(([key,name,row,max,spell,requires])=>({key,name,row,max,spell,requires}))}));
 // The sim's level-60 BM and MM PvE presets, in client talent order.
-const presets={bm:"5320001505101251-00530502014",mm:"502-0053552501520051-5"};
+const presets={bm:"5320001505101251-00530502014",mm:"502-0053552501520051-5",sv:"50230005001-005005-500230230050220100"};
 export function hunterPreset(spec){
  const parts=presets[spec].split("-");
  const ranks={};
