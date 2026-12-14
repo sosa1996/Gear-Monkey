@@ -36,7 +36,7 @@ async function loadDB(){
  return {db:data.json,metadata:{build:data.json.meta.build,sha256:data.sha256,url:data.url}};
 }
 await mkdir(ROOT,{recursive:true});
-const owned=await readOwnedCache(),catalog=buildOwnedCatalog(owned),errors={};
+const owned=await readOwnedCache(),catalog=buildOwnedCatalog({...owned,sourceEvidence:null}),errors={};
 const [kb,forever]=await Promise.all([loadKB().catch(e=>{errors.knowledgeBase=String(e.message);return null}),loadDB().catch(e=>{errors.foreverDB=String(e.message);return null})]);
 const scannedAt=new Date().toISOString();
 if(!kb&&!forever){
