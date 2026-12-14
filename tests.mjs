@@ -1375,3 +1375,13 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  const hermit=rows.find(i=>i.id===275737);assert.ok(hermit.approved);assert.equal(hermit.routes[0].type,"Quest");assert.deepEqual(hermit.routes[0].raidDependencies,[]);
  assert.equal(mergeReviewedDiscoveries([{...twin,routes:[{type:"Drop"}]}]).find(i=>i.id===twin.id).routes[0].type,"Raid");
 });
+
+ test("Rogue mode switch keeps the same released appearance in either mode",()=>{
+ const html=readFileSync(new URL("./index.html",import.meta.url),"utf8");
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ const button=html.match(/<button id="rogue-mode"[^>]*>/)?.[0];
+ assert.ok(button);assert.ok(!button.includes("aria-pressed"));
+ assert.ok(!html.includes('#rogue-mode[aria-pressed'));
+ assert.ok(!app.includes('$("rogue-mode").setAttribute("aria-pressed"'));
+ assert.ok(app.includes('textContent=sub?"Sub":"Ass"'));
+ });
