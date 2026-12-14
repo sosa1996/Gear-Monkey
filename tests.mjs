@@ -1470,3 +1470,12 @@ test("Wowhead direct discovery parser never executes page JavaScript and validat
  const owned=await readOwnedCache(),old=owned.raw.find(i=>i.itemId===12640);
  assert.equal(mergeDirectRecords([old],[{...old,iconName:"inv_misc_questionmark"}])[0].iconName,old.iconName);
  });
+
+test("Reviewed Forever discoveries retain the verified item artwork",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const owned=await readOwnedCache(),live=buildOwnedCatalog(owned),snapshot=mergeReviewedDiscoveries([]);
+ const expected={"228162":"inv_sword_13","278202":"inv_polearm_2h_emeralddreamoutdoor_d_01","278220":"inv_hand_1h_raidbarrowc60_d_01","278270":"inv_cape_cloth_raidwarlockhyjalc60_d_01","278272":"inv_belt_cloth_raidpriesthyjalc60_d_01","278317":"inv_cape_leather_raiddruidhyjalc60_d_01","278319":"inv_pants_10","278412":"inv_cape_plate_raidwarriorhyjalc60_d_01","278434":"inv_bracer_cloth_raidpriesthyjalc60_d_01","278435":"inv_bracer_leather_raidroguehyjalc60_d_01","278473":"inv_bracer_mail_raidhunterhyjalc60_d_01","278551":"inv_mace_08","278607":"inv_shoulder_05","278614":"inv_polearm_2h_raidbarrowc60_d_01","278658":"inv_shield_1h_raidbarrowc60_d_01","278661":"inv_sword_2h_raidbarrowc60_d_01","278664":"inv_staff_2h_raidbarrowc60_d_01","278666":"inv_bow_1h_raidbarrowc60_d_01","278669":"inv_axe_2h_raidbarrowc60_d_01","278935":"inv_chest_fur","278962":"inv_cape_mail_raidhunterhyjalc60_d_01","278992":"inv_shield_1h_raidbarrowc60_d_01","280206":"inv_mace_2h_raidbarrowc60_d_01"};
+ for(const [id,icon] of Object.entries(expected)){
+  for(const rows of [owned.reviewed,live,snapshot])assert.equal(rows.find(i=>i.id===Number(id))?.icon,icon,"Icon for "+id);
+ }
+});
