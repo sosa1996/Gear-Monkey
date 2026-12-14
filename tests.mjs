@@ -8,7 +8,7 @@ import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes} from "./catalog.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
@@ -1368,3 +1368,10 @@ test("Daggers mode changes poison-hit scoring and survives filter reset",()=>{
 });
 
 test("Holy damage does not incorrectly count as healing for a healer",()=>{const p=PROFILES["paladin-holy"],f=defaults(p);assert.equal(score(p,f,[{...item(12640),stats:{holyPower:20}}]).score,0);});
+
+test("December discoveries preserve raid gating and boss names in the merged catalog",()=>{
+ const rows=mergeReviewedDiscoveries([]);assert.ok(rows.length>=150);
+ const twin=rows.find(i=>i.name==="Twin Fang Mantle");assert.ok(twin.approved);assert.equal(twin.routes[0].boss,"Khalith the Dreadspinner");assert.deepEqual(twin.routes[0].raidDependencies,["The Barrow Deeps"]);
+ const hermit=rows.find(i=>i.id===275737);assert.ok(hermit.approved);assert.equal(hermit.routes[0].type,"Quest");assert.deepEqual(hermit.routes[0].raidDependencies,[]);
+ assert.equal(mergeReviewedDiscoveries([{...twin,routes:[{type:"Drop"}]}]).find(i=>i.id===twin.id).routes[0].type,"Raid");
+});
