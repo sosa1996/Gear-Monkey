@@ -4,7 +4,7 @@ import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipSentenceBreaks,epTooltipText,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {rogueModeProfile,healingPower,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
-import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isResearchCandidate,isPublishedGear} from "./catalog.mjs";
+import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
 const $=id=>document.getElementById(id);
@@ -26,7 +26,7 @@ function loadSnapshot(){
  if(!snapshotPromise)snapshotPromise=fetch("/guide-snapshot.json",{signal:AbortSignal.timeout(10000)}).then(res=>{
   if(!res.ok)throw new Error("Guide snapshot unavailable");
   return res.json();
- }).then(items=>items.flatMap(expandRandomAffixes).map(generalUseItem).filter(isPublishedGear)).catch(err=>{snapshotPromise=null;throw err;});
+ }).then(items=>items.flatMap(expandRandomAffixes).map(generalUseItem).filter(isCatalogGear)).catch(err=>{snapshotPromise=null;throw err;});
  return snapshotPromise;
 }
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
@@ -521,7 +521,7 @@ function render(){
   rankingCache={catalog,key:rankingKey,pool:catalog.filter(i=>eligibility(i,p,settings,now)),plans:new Map()};
  }
  const pool=rankingCache.pool;
- const candidates=research?catalog.filter(i=>isResearchCandidate(i)&&canBrowse(i,p,settings)&&(i.guideSources?.length||i.sourceTypes?.some(t=>settings.types.includes(t)))):pool;
+ const candidates=research?catalog.filter(i=>!i.approved&&isCatalogGear(i)&&canBrowse(i,p,settings)&&(!i.sourceTypes?.length||i.guideSources?.length||i.sourceTypes.some(t=>settings.types.includes(t)||t==="Raid"&&settings.raidsEnabled||t==="WorldBoss"&&settings.types.includes("Drop")))):pool;
  const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||searchText(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).includes(search)));
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
  function candidate(i){
@@ -541,7 +541,7 @@ function render(){
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
   const b=node("button",{text:research?"Unverified source":locked&&(blocked||equipped)?"Locked":equipped?"Worn":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
-  const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+(i.sourceLabels||[]).join(" / "):sourceText(i))+" "});
+  const source=node("div",{class:"source",text:(research?"Unverified acquisition · "+((i.sourceLabels||[]).join(" / ")||"Source pending"):sourceText(i))+" "});
   const excluded=autoFillExclusions.has(i.id);
   const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
   let scoreHint=null;
@@ -728,7 +728,7 @@ function installCatalog(pid,items,label,checkedAt=0){
 }
 function validLiveItems(data){
  if(data?.version!=="Forever"||!Array.isArray(data.items)||!data.items.length)throw new Error("Invalid catalog");
- const items=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&["wowhead-forever-cache","reviewed-discovery"].includes(i.dataOrigin)&&Array.isArray(i.routes)&&i.stats&&isPublishedGear(i));
+ const items=data.items.flatMap(expandRandomAffixes).map(generalUseItem).filter(i=>i.version==="Forever"&&["wowhead-forever-cache","reviewed-discovery"].includes(i.dataOrigin)&&Array.isArray(i.routes)&&i.stats&&isCatalogGear(i));
  if(!items.length)throw new Error("Empty gear database");
  return items;
 }

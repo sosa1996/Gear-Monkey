@@ -1,8 +1,8 @@
 // Cache only public item data; no character builds or settings are written here.
-const cacheName="gm-catalog-v16";
+const cacheName="gm-catalog-v17";
 export function catalogCache(storage){
  const open=async()=>{try{return await (storage??globalThis.caches)?.open(cacheName);}catch{return null;}};
- const key=pid=>"/__gm_catalog_v16?profile="+encodeURIComponent(pid);
+ const key=pid=>"/__gm_catalog_v17?profile="+encodeURIComponent(pid);
  return {
   async read(pid){try{const cache=await open(),response=await cache?.match(key(pid));return response?await response.json():null;}catch{return null;}},
   async write(pid,data){try{const cache=await open();if(cache)await cache.put(key(pid),new Response(JSON.stringify(data),{headers:{"Content-Type":"application/json"}}));}catch{}}

@@ -289,6 +289,23 @@ function hasConcreteSource(x){
 }
 export function isResearchCandidate(i){return i?.version==="Forever"&&i.approved===false&&(i.guideSources?.length>0||i.sourceLead===true&&!i.raidHints);}
 export function isPublishedGear(i){return i?.approved===true||isResearchCandidate(i);}
+// All in-scope, identity-validated equipment stays available for catalog review.
+// This is deliberately broader than verified acquisition and never grants eligibility.
+export function isCatalogGear(i){return i?.version==="Forever"&&Number.isSafeInteger(i.id)&&EQUIP_SLOTS.includes(i.slot)&&Array.isArray(i.classes)&&i.classes.length>0&&i.stats&&Array.isArray(i.routes);}
+export function catalogLevelScope(i,{exception=false,questReward=false,questLevels=[]}={}){
+ const req=i.requiredLevel,ilvl=i.itemLevel;
+ if(Number.isFinite(req)&&req>60)return "above-level-cap";
+ if(exception||["Trinket","Relic"].includes(i.slot))return "exception";
+ if(req>=40||ilvl>=45)return "in-scope";
+ if(req==null&&questReward){
+  if(questLevels.some(level=>Number.isInteger(level)&&level>=40&&level<=60))return "quest-level";
+  // The upstream quest bucket does not give quest IDs, minimum levels or chains.
+  // A missing requirement is unknown, not level zero.
+  return "quest-level-unverified";
+ }
+ if(req==null&&ilvl==null)return "level-unverified";
+ return "below-level-floor";
+}
 function parseItem(x){
  if(!x||x.itemExpansion!=="Forever")return null;
  // Recipes contain the tooltip of their product: never treat the recipe itself as equipment.
@@ -296,13 +313,13 @@ function parseItem(x){
  if(/^Darkmantle\b/i.test(x.name)&&x.itemId>=22002&&x.itemId<=22009)return null;
  if(/^Soulforge\b/i.test(x.name)&&!currentSoulforgeItem(x.itemId,x.name))return null;
  const h=x.tooltipHtml,t=cleanTooltip(h),q=+(h.match(/<b class="q(\d)">/)||[])[1];
- if(!Number.isInteger(q)||q<(guidesById.has(x.itemId)?1:2)||q>5)return null;
+ if(!Number.isInteger(q)||q<1||q>5)return null;
  const m=h.match(/<table\s+width=["']100%["']>\s*<tr>\s*<td>([^<]+)<\/td>(?:\s*<th>[\s\S]*?<span class="q1">([^<]*)<\/span>[\s\S]*?<\/th>)?/i);
  if(!m)return null;
  let slot=m[1].trim(),sub=(m[2]||"").trim();if(slot==="Robe")slot="Chest";if(slot==="Thrown"){slot="Ranged";sub="Thrown";}if(slot==="Shield"){slot="Off Hand";sub="Shield";}if(slot==="Off Hand"&&/^Shields?$/i.test(sub))sub="Shield";if(["Libram","Totem","Idol"].includes(slot)){sub=slot;slot="Relic";}
  if(/^held in off.hand$/i.test(slot)){slot="Off Hand";sub="Held In Off-hand";}
  if(!EQUIP_SLOTS.includes(slot))return null;
- const requiredLevel=+(t.match(/Requires Level\s+(\d+)/i)||[])[1]||0,itemLevel=+(t.match(/Item Level\s+(\d+)/i)||[])[1]||0;
+ const requiredLevel=Number(t.match(/Requires Level\s+(\d+)/i)?.[1])||null,itemLevel=Number(t.match(/Item Level\s+(\d+)/i)?.[1])||null;
  if(requiredLevel>60)return null;
  const cls=h.match(/<div class="wowhead-tooltip-item-classes">([\s\S]*?)<\/div>/i);
  const classText=cls?cleanTooltip(cls[1]):(t.match(/Classes:\s*([^\n]+)/i)||[])[1]||"";
@@ -353,19 +370,28 @@ export function normalizeAll(raw,registry=null,audit=null){
  raw=checked.records;
  const reviewed=new Map(normalize(raw,APPROVALS).map(i=>[i.id,i]));
  const result=[];
+ if(audit){audit.scopeCounts={};audit.parseExcluded=0;audit.belowLevelFloor=0;}
  for(const x of raw){
-  const i=parseItem(x);if(!i)continue;
+  const i=parseItem(x);if(!i){if(audit)audit.parseExcluded++;continue;}
   const setId=setIdOf(x.tooltipHtml);
   if(setId){i.tooltipSetId=setId;i.setMembers=setRosters.get(setId);}
-  // All high-level equipment and lower-level trinkets/relics and selected relevant gear.
   i.guideSources=guidesById.get(i.id);
+  const questReward=x.sourceTypes?.includes("Quest")||(guideAcquisition[i.id]||[]).some(r=>r.type==="Quest");
+  const questLevels=(guideAcquisition[i.id]||[]).filter(r=>r.type==="Quest"&&r.questVerified===true).map(r=>Math.max(r.questMinLevel||0,r.prerequisiteMinLevel||0));
+  i.levelScope=catalogLevelScope(i,{exception:!!(i.priorityRank||reviewed.has(i.id)||i.guideSources?.length||heldItems.has(i.id)),questReward,questLevels});
+  if(audit)audit.scopeCounts[i.levelScope]=(audit.scopeCounts[i.levelScope]||0)+1;
+  if(i.levelScope==="below-level-floor"||i.levelScope==="above-level-cap"){if(audit)audit.belowLevelFloor++;continue;}
+  const levelPending=i.levelScope==="quest-level-unverified"||i.levelScope==="level-unverified";
   const hold=heldItems.get(i.id);
   if(hold){
    i.acquisitionNote=hold.reason;
    result.push(i);
    continue;
   }
-  if(i.itemLevel<45&&i.requiredLevel<40&&!["Trinket","Relic"].includes(i.slot)&&!i.priorityRank&&!reviewed.has(i.id)&&!i.guideSources)continue;
+  if(levelPending){
+   i.acquisitionNote=i.levelScope==="quest-level-unverified"?"Quest minimum level or prerequisite chain needs verification.":"Item level and required character level are unverified.";
+   result.push(i);continue;
+  }
   const explicit=reviewed.get(i.id);
   if(explicit){i.routes.push(...explicit.routes);i.faction=explicit.faction;i.tier05||=explicit.tier05;i.tier05Required||=explicit.tier05Required;i.uniqueGroup=i.uniqueGroup||explicit.uniqueGroup;i.stats={...explicit.stats,...i.stats};i.evidence=explicit.evidence;}
   const labels=x.sourceLabels||[],types=x.sourceTypes||[],phases=x.sourcePhases||[];
@@ -419,6 +445,7 @@ export function normalizeAll(raw,registry=null,audit=null){
   // only one faction's reputation, so keep the faction on each purchase route.
   if([19321,19587,19595].includes(i.id)&&["Alliance","Horde"].every(side=>i.routes.some(r=>r.type==="Reputation"&&r.faction===side)))i.faction="Both";
   i.approved=i.routes.length>0;
+  if(!i.approved&&!i.acquisitionNote)i.acquisitionNote="Acquisition source or its restrictions require verification.";
   result.push(i);
  }
  return [...new Map(result.map(i=>[i.id,raidGatedItem(i)])).values()];

@@ -59,5 +59,8 @@ export function buildOwnedCatalog({raw,registry,reviewed,direct},audit={}){
  const normalized=[...byId.values()];
  audit.pendingReview=fresh.filter(r=>!byId.get(r.itemId)?.approved).length;
  audit.directRecords=fresh.length;
+ audit.catalogCount=normalized.length;
+ audit.approvedCount=normalized.filter(i=>i.approved).length;
+ audit.pendingCount=normalized.length-audit.approvedCount;
  return normalized;
 }

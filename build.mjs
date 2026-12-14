@@ -3,7 +3,8 @@ import {copyFile,mkdir,readFile,writeFile,readdir} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
 import {publishEquipmentIcons,reviewedIconIndex} from "./scripts/publish-equipment-icons.mjs";
-import {readOwnedCache} from "./item cache/load.mjs";
+import {readOwnedCache,buildOwnedCatalog} from "./item cache/load.mjs";
+import {catalogAuditReport} from "./scripts/catalog-audit.mjs";
 const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const iconDir="item cache/icons";
@@ -13,6 +14,13 @@ await mkdir("dist/assets/item-icons",{recursive:true});
 for(const file of iconFiles)await copyFile(iconDir+"/"+file,"dist/assets/item-icons/"+file);
 const snapshot=mergeReviewedDiscoveries(JSON.parse(gunzipSync(await readFile("guide-snapshot.json.gz"))));
 const owned=await readOwnedCache();
+const audit={};
+const fullCatalog=buildOwnedCatalog(owned,audit);
+const report=catalogAuditReport(owned,fullCatalog,audit);
+console.log("Full catalog audit: "+JSON.stringify(report.summary));
+await mkdir("dist",{recursive:true});
+await writeFile("dist/catalog-audit.json",JSON.stringify(report));
+await copyFile("catalog-audit.html","dist/catalog-audit.html");
 const imported=await publishEquipmentIcons(iconDir,"dist/assets/item-icons",[...owned.raw,...owned.reviewed,...owned.direct.records,...snapshot],new Set(iconFiles));
 iconFiles.push(...imported);
 iconFiles.sort();
@@ -29,7 +37,7 @@ await mkdir("dist/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){
  await copyFile("assets/horde/"+asset,"dist/assets/horde/"+asset);
 }
-await writeFile("dist/guide-snapshot.json",JSON.stringify(snapshot));
+await writeFile("dist/guide-snapshot.json",JSON.stringify(fullCatalog));
 for(const name of names){
  const content=rewrite(sources[name]);
  await writeFile("dist/"+name,content);

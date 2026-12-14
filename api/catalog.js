@@ -1,4 +1,4 @@
-import {isPublishedGear} from "../catalog.mjs";
+import {isCatalogGear} from "../catalog.mjs";
 import {readOwnedCache,buildOwnedCatalog} from "../item cache/load.mjs";
 import {PROFILES,gearSlot} from "../engine.mjs";
 // Reuse normalized data across profiles in a warm function instance.
@@ -22,7 +22,7 @@ export default async function handler(req,res){
   const data=await normalizedCatalog(!!req.query?.refresh);
   const profile=PROFILES[req.query?.profile]||PROFILES["paladin-ret"];
   const normalized=data.normalized.filter(i=>i.classes.includes(profile.className)&&!!gearSlot(i,profile)&&(!i.armor||profile.armor.includes(i.armor)));
-  const items=normalized.filter(isPublishedGear);
+  const items=normalized.filter(isCatalogGear);
   if(!items.some(i=>i.approved))throw new Error("No eligible gear records returned");
   const latestUpstreamAt=items.map(i=>i.updatedAt).filter(Boolean).sort().at(-1)||null;
   // Do not give an already-aged in-memory catalog a fresh hour at the CDN.

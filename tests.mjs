@@ -1606,3 +1606,43 @@ test("EP offensive power lines show signed net gear gains and losses, not the ca
  const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
  assert.match(app,/powerChanges\(p,settings,s\.stats,after\.stats\)/);
 });
+
+test("Catalog scope preserves missing-level quests without approving unknown requirements and includes common gear",async()=>{
+ const {catalogLevelScope,isCatalogGear}=await import("./catalog.mjs");
+ assert.equal(catalogLevelScope({slot:"Head",itemLevel:45,requiredLevel:null}),"in-scope");
+ assert.equal(catalogLevelScope({slot:"Head",itemLevel:30,requiredLevel:null},{questReward:true,questLevels:[40]}),"quest-level");
+ assert.equal(catalogLevelScope({slot:"Head",itemLevel:30,requiredLevel:null},{questReward:true}),"quest-level-unverified");
+ assert.equal(catalogLevelScope({slot:"Trinket",itemLevel:10,requiredLevel:10}),"exception");
+ assert.equal(catalogLevelScope({slot:"Head",itemLevel:30,requiredLevel:25}),"below-level-floor");
+ const raw=(id,name,q,level,req,type="Quest",classes="")=>({itemId:id,name,itemUrl:"https://www.wowhead.com/forever/item="+id,itemExpansion:"Forever",sourceTypes:[type],sourceLabels:[type==="Quest"?"Quest Rewards":"Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q'+q+'">'+name+'</b><br>Item Level <!--ilvl-->'+level+'<br><table width="100%"><tr><td>Head</td><th><span class="q1">Cloth</span></th></tr></table><br>'+(req==null?"":"Requires Level <!--rlvl-->"+req+"<br>")+(classes?"Classes: "+classes+"<br>":"")+'+10 Intellect'});
+ const rows=normalizeAll([raw(990071,"Common Helm",1,50,45,"Dungeon"),raw(990072,"Mage Quest Helm",3,35,null,"Quest","Mage"),raw(990073,"High Quest Helm",3,48,null),raw(990074,"Low Helm",2,25,20,"Dungeon")]);
+ const by=id=>rows.find(i=>i.id===id);
+ assert.ok(by(990071).approved);
+ assert.equal(by(990072).requiredLevel,null);
+ assert.equal(by(990072).levelScope,"quest-level-unverified");
+ assert.deepEqual(by(990072).classes,["Mage"]);
+ assert.ok(isCatalogGear(by(990072)));
+ assert.equal(by(990072).approved,false);
+ assert.equal(by(990073).levelScope,"in-scope");
+ assert.equal(by(990073).approved,false);
+ assert.equal(by(990074),undefined);
+ assert.equal(eligibility(by(990073),p,f),false);
+});
+test("All-class catalog audit validates every normalized equipment record and accounts for raw IDs",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const {catalogAuditReport}=await import("./scripts/catalog-audit.mjs");
+ const owned=await readOwnedCache(),audit={},catalog=buildOwnedCatalog(owned,audit),report=catalogAuditReport(owned,catalog,audit);
+ const ids=new Set(report.items.map(i=>i.id));
+ assert.equal(ids.size,report.items.length);
+ assert.equal(report.summary.supported+report.summary.pending,report.items.length);
+ assert.equal(owned.raw.filter(r=>ids.has(r.itemId)).length+report.summary.upstreamOmitted,owned.raw.length);
+ for(const i of catalog){
+  assert.ok(Number.isSafeInteger(i.id)&&i.id>0&&i.name&&i.version==="Forever",String(i.id));
+  assert.ok(i.classes.length&&Object.values(i.stats).every(Number.isFinite),i.name);
+  assert.ok(Array.isArray(i.routes),i.name);
+  if(i.levelScope==="quest-level-unverified"||i.levelScope==="level-unverified")assert.equal(i.approved,false,i.name);
+  if(!i.approved)assert.equal(eligibility(i,p,f),false,i.name);
+ }
+ for(const name of ["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"])assert.ok(report.items.some(i=>i.classes.includes(name)),name);
+ assert.ok(report.summary.missingQuestLevel>0);
+});
