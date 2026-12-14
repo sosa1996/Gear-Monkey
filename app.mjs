@@ -768,6 +768,8 @@ async function refresh(manual=false){
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});
 $("more").addEventListener("click",()=>{visibleLimit+=100;render()});
 $("refresh").addEventListener("click",()=>refresh(true));
-render();refresh();setInterval(()=>refresh(),refreshInterval);
+// Check freshness once a minute; the hourly TTL prevents extra network requests.
+// This avoids skipping an entire hour when the initial fetch finishes after the timer starts.
+render();refresh();setInterval(()=>refresh(),60*1000);
 // Catch up after a sleeping or backgrounded browser tab becomes visible.
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});

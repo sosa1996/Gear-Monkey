@@ -26,7 +26,9 @@ export default async function handler(req,res){
   const items=normalized.filter(isPublishedGear);
   if(!items.some(i=>i.approved))throw new Error("No eligible gear records returned");
   const latestUpstreamAt=items.map(i=>i.updatedAt).filter(Boolean).sort().at(-1)||null;
-  res.setHeader("Cache-Control",req.query?.refresh?"no-store":"public, max-age=0, s-maxage=3600");
+  // Do not give an already-aged in-memory catalog a fresh hour at the CDN.
+  const remaining=Math.max(0,Math.floor((ttl-(Date.now()-data.loadedAt))/1000));
+  res.setHeader("Cache-Control",req.query?.refresh?"no-store":`public, max-age=0, s-maxage=${remaining}`);
   res.status(200).json({version:"Forever",checkedAt:new Date(data.loadedAt).toISOString(),latestUpstreamAt,rawCount:data.rawCount,eligibleSourceCount:items.filter(i=>i.approved).length,researchCount:items.filter(i=>!i.approved).length,withheldSourceCount:normalized.length-items.length,dataOrigin:"wowhead-forever-cache",audit:data.audit,items});
  }catch(err){console.error("Catalog refresh",err);res.setHeader("Cache-Control","no-store");res.status(503).json({error:"Forever data refresh unavailable. Try refreshing again."})}
 }
