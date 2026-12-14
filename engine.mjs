@@ -403,6 +403,7 @@ export function eligibility(item,p,f,now=Date.now()){
     if(r.rank>f.rank||r.rep>f.rep)return false;
     if(r.faction!=="Both"&&r.faction!==p.races[f.race].faction)return false;
     if(r.classNames&&!r.classNames.includes(p.className))return false;
+    if(r.raceNames&&!r.raceNames.includes(f.race))return false;
     if(!Array.isArray(r.raidDependencies))return false;
     if((r.type==="Raid"||r.raidDependencies.length)&&(!f.raidsEnabled||!r.raidDependencies.length))return false;
     if(r.raidDependencies.some(raid=>!Object.hasOwn(RAIDS,raid)||!f.raids.includes(raid)||now<Date.parse(RAIDS[raid])))return false;
