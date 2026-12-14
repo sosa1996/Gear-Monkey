@@ -4,6 +4,8 @@ import {verifyBulk} from "./bulk-verification-core.mjs";
 import {makeSourceSnapshot,attachSourceEvidence} from "./source-evidence.mjs";
 import {premierPvpSource} from "./bulk-verification-pvp.mjs";
 import {reputationVendorIndex} from "./bulk-verification-reputation.mjs";
+import {dungeonSetQuestSources} from "./bulk-verification-dungeon-sets.mjs";
+import {reviewedVendorSource} from "./bulk-verification-reviewed-vendors.mjs";
 import {questRouteReview} from "./quest-route-review.mjs";
 const item=(id,name,more={})=>({id,name,slot:"Head",quality:3,itemLevel:55,requiredLevel:50,stats:{str:10},approved:true,...more});
 function fixture(){
@@ -266,4 +268,26 @@ test("reputation vendors require an exact listing and carry the required standin
  assert.equal(verify({...gear,tooltip:"Requires Barkskin Tribe - Honored"}),null);
  db.vend[274417]=[25];
  assert.equal(reputationVendorIndex(db)(gear),null);
+});
+
+test("dungeon sets admit the exact reward with class and faction-specific quest gates",()=>{
+ const gear=item(226887,"Beastmaster's Cap",{classes:["Hunter"],slot:"Head",itemLevel:60,requiredLevel:null,tier05:true,faction:"Both"});
+ const db={item:{226887:[gear.name,3,0,60]},quest:{84196:["Saving the Best for Last",60,58],84204:["Saving the Best for Last",60,58]},qflag:{84196:"A",84204:"H"}};
+ const found=dungeonSetQuestSources(gear,db).map(({route:r})=>[r.faction,r.questId,r.questMinLevel,r.rep]);
+ assert.deepEqual(found,[["Alliance",84196,58,3],["Horde",84204,58,3]]);
+ assert.equal(dungeonSetQuestSources({...gear,faction:"Horde"},db).length,1);
+ assert.equal(dungeonSetQuestSources({...gear,classes:["Warrior"]},db).length,0);
+ assert.equal(dungeonSetQuestSources({...gear,id:22013},db).length,0);
+ db.qgone={84204:1};
+ assert.equal(dungeonSetQuestSources({...gear,faction:"Horde"},db).length,0);
+});
+test("reviewed vendors preserve currency costs and seasonal availability in the source",()=>{
+ const gear=item(272398,"Caretaker's Cord",{quality:4,itemLevel:60,requiredLevel:60,faction:"Both"});
+ const necklace=item(19303,"Darkmoon Necklace",{itemLevel:55,requiredLevel:50,faction:"Both"});
+ const db={item:{272398:[gear.name,4,60,60],19303:[necklace.name,3,50,55]},
+  npc:{227853:["Pix Xizzix"],14846:["Lhara"]},vend:{272398:[227853],19303:[14846]}};
+ assert.match(reviewedVendorSource(gear,db).route.label,/100 Tarnished Undermine Reals/);
+ assert.match(reviewedVendorSource(necklace,db).route.label,/Darkmoon Faire \(when active\)/);
+ db.vend[272398]=[14846];
+ assert.equal(reviewedVendorSource(gear,db),null);
 });

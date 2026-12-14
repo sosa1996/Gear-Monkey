@@ -2,6 +2,8 @@ import {questRouteReview,knownNonRaidZone,questLocationIndex} from "./quest-rout
 import {craftRestrictions} from "../guide-data.mjs";
 import {premierPvpSource} from "./bulk-verification-pvp.mjs";
 import {reputationVendorIndex} from "./bulk-verification-reputation.mjs";
+import {reviewedVendorSource} from "./bulk-verification-reviewed-vendors.mjs";
+import {dungeonSetQuestSources} from "./bulk-verification-dungeon-sets.mjs";
 // Compact derived acquisition evidence from a successful bulk scan.
 // Keep source observation separate from complete optimizer eligibility.
 const routeTypes={drop:"Drop",object:"Drop",container:"Drop",vendor:"Vendor",quest:"Quest",crafted:"Crafted",pvp:"PvP",reputation:"Reputation"};
@@ -119,11 +121,12 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   const craft=reviewable&&db?craftedRoute(i,row,db,listings):null;
   if(craft)sources.push({kind:"crafted",id:craft.spell,name:craft.label,url:craft.evidence,corroborated:true});
   const vendor=reviewable&&db&&supportedScope(i)&&!i.raidHints&&!i.tier05&&!i.tier05Required
-   ?premierPvpSource(i,db)||reputation(i)
+   ?premierPvpSource(i,db)||reputation(i)||reviewedVendorSource(i,db)
    :null;
   if(vendor)sources.push(vendor.lead);
   const drop=reviewable&&db?reviewedDrop(i,db):null;
   if(drop&&!sources.some(s=>s.kind==="drop"&&s.id===drop.id&&s.observed))sources.push(drop);
+  const tier=reviewable&&db&&supportedScope(i)?dungeonSetQuestSources(i,db):[];
   if(!sources.length&&!db)continue;
   const questReviews=reviewable&&db?sources.filter(s=>s.kind==="quest").map(s=>({id:s.id,...questRouteReview(db,questMap,s,{locations:questLocations,market:listings})})):[];
   const routes=questReviews.map(x=>x.route).filter(Boolean).filter(r=>{
@@ -138,6 +141,10 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   routes.push(...sources.map(s=>candidateRoute(i,row,s)).filter(Boolean));
   if(craft){const {spell,...route}=craft;routes.push(route);}
   if(vendor)routes.push(vendor.route);
+  for(const {lead,route} of tier){
+   if(!sources.some(s=>s.kind==="quest"&&s.id===lead.id))sources.push(lead);
+   if(!routes.some(r=>r.evidence===route.evidence))routes.push(route);
+  }
   const route=routes[0]||null;
   const status=sources.some(s=>s.observed)?"observed":sources.length?"corroborated":"lead";
   // Preserve named leads from the same ForeverDB feed for research. One per
