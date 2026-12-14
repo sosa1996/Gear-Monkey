@@ -42,7 +42,7 @@ if(!kb&&!forever){
  await atomic("last-attempt.json",{scannedAt,errors,success:false});
  throw Error("Both external feeds failed; no previous report was overwritten");
 }
-const report=verifyBulk({raw:owned.raw,catalog,reviewed:owned.reviewed,kb,db:forever?.db,reject:playerRecordReason});
+const report=verifyBulk({raw:owned.raw,catalog,reviewed:owned.reviewed,direct:owned.direct.records,kb,db:forever?.db,reject:playerRecordReason});
 const summary={...report.summary,scannedAt,localCommit:process.env.GITHUB_SHA||null,sourceVersions:{wowheadCache:owned.manifest.upstream,knowledgeBase:kb?.metadata||null,foreverDB:forever?.metadata||null},errors,completeSources:!!kb&&!!forever,lastCompleteWowheadScan:owned.direct.lastCompleteScan||null};
 await atomic("last-attempt.json",{scannedAt,errors,success:!!kb&&!!forever});
 if(!kb||!forever){
