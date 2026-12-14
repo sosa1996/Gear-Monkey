@@ -1421,3 +1421,33 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.ok(api.includes("public, max-age=0, s-maxage=${remaining}"));
  assert.ok(api.includes('req.query?.refresh?"no-store"'));
  });
+
+test("Owned cache contains the complete upstream mirror and reviewed additions",async()=>{
+ const {readOwnedCache,buildOwnedCatalog,mergeDirectRecords}=await import("./item cache/load.mjs");
+ const owned=await readOwnedCache();
+ assert.equal(owned.raw.length,13297);
+ assert.equal(new Set(owned.raw.map(i=>i.itemId)).size,13297);
+ assert.ok(owned.reviewed.length>=158);
+ const rawIds=new Set(owned.raw.map(i=>i.itemId));
+ assert.ok(owned.reviewed.filter(i=>!rawIds.has(i.id)).length>=143);
+ const audit={},catalog=buildOwnedCatalog(owned,audit);
+ assert.ok(catalog.some(i=>i.id===278555&&i.approved&&i.routes.some(r=>r.raidDependencies.length)));
+ const old=owned.raw.find(i=>i.itemId===12640);
+ assert.ok(old);
+ assert.deepEqual(mergeDirectRecords([old],[{...old,name:"Test Item"}]),[old]);
+ const direct={...old,itemId:999999,itemUrl:"https://www.wowhead.com/forever/item=999999",sourceKeys:["invented"],sourceLabels:["Fake raid"],sourceTypes:["Raid"],sourcePhases:[1]};
+ const result=mergeDirectRecords([old],[direct]).find(i=>i.itemId===999999);
+ assert.ok(result);assert.deepEqual(result.sourceLabels,[]);
+});
+
+test("Wowhead direct discovery parser never executes page JavaScript and validates tooltip identity",async()=>{
+ const {listviewIds,tooltipRecord}=await import("./scripts/update-item-cache.mjs");
+ const html='var listviewitems = [{id:42,name:"A [bracket]",sourcemore:[{id:123}]},{id:43,name:"B"}];';
+ assert.deepEqual(listviewIds(html).ids,[42,43]);
+ assert.throws(()=>listviewIds("Access denied"));
+ assert.throws(()=>listviewIds("var listviewitems = [{id:2}"));
+ const row=tooltipRecord(42,{name:"Valid Helm",icon:"inv_helmet_01",tooltip:'<b class="q4">Valid Helm</b>'});
+ assert.equal(row.itemUrl,"https://www.wowhead.com/forever/item=42");
+ assert.deepEqual(row.sourceKeys,[]);
+ assert.throws(()=>tooltipRecord(42,{name:"Valid Helm",tooltip:'<b class="q4">Wrong Helm</b>'}));
+});

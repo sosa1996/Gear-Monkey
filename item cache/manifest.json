@@ -1,0 +1,123 @@
+{
+  "version": "Forever",
+  "upstream": {
+    "repository": "Napalmsteak/WoW-Classic-Item-Caches",
+    "commit": "7796d3ddcadc246e2e2e5ed6bb166856eac772d7",
+    "updatedAt": "2026-11-28T12:30:16Z",
+    "originalCount": 13297,
+    "registryCount": 628,
+    "shards": [
+      {
+        "file": "upstream/forever-01.json",
+        "start": 0,
+        "count": 400,
+        "sha": "c4ef23968a6bf32b39610e88e1c78d8ccc5576ef"
+      },
+      {
+        "file": "upstream/forever-02.json",
+        "start": 400,
+        "count": 1000,
+        "sha": "1dcb447038eb0927ca06ba277c26b669d136f84e"
+      },
+      {
+        "file": "upstream/forever-03.json",
+        "start": 1400,
+        "count": 800,
+        "sha": "a24e39591328361b83bbe37cdc3167ec2fef092a"
+      },
+      {
+        "file": "upstream/forever-04.json",
+        "start": 2200,
+        "count": 800,
+        "sha": "40577614328c2c5a9dca9895ba7a086135751d71"
+      },
+      {
+        "file": "upstream/forever-05.json",
+        "start": 3000,
+        "count": 800,
+        "sha": "24efea3999885766596a9260c9f0169eff982568"
+      },
+      {
+        "file": "upstream/forever-06.json",
+        "start": 3800,
+        "count": 800,
+        "sha": "4ef11eb72f9f7896ffafe7b3757fbfd2a139153b"
+      },
+      {
+        "file": "upstream/forever-07.json",
+        "start": 4600,
+        "count": 800,
+        "sha": "5d226f0dd3ea15c3f60aa04e80e8cb87306710ff"
+      },
+      {
+        "file": "upstream/forever-08.json",
+        "start": 5400,
+        "count": 800,
+        "sha": "70be756e2da82aee85636f96e0a2960802dd057c"
+      },
+      {
+        "file": "upstream/forever-09.json",
+        "start": 6200,
+        "count": 800,
+        "sha": "6c8a423f3abb61e8973ded9e3cc7a3e24fceef9f"
+      },
+      {
+        "file": "upstream/forever-10.json",
+        "start": 7000,
+        "count": 800,
+        "sha": "742a6e20096eeb29f0ea6a8df6fd2d2972573a76"
+      },
+      {
+        "file": "upstream/forever-11.json",
+        "start": 7800,
+        "count": 800,
+        "sha": "ded4c55d969770b5d2b02b035b8359b24c96d2ec"
+      },
+      {
+        "file": "upstream/forever-12.json",
+        "start": 8600,
+        "count": 800,
+        "sha": "6eaf300ab32f605eed946c1a6db217f4010ad166"
+      },
+      {
+        "file": "upstream/forever-13.json",
+        "start": 9400,
+        "count": 800,
+        "sha": "a00786ec24696b34c61b01c0c2f47b80335664a4"
+      },
+      {
+        "file": "upstream/forever-14.json",
+        "start": 10200,
+        "count": 800,
+        "sha": "7f4ba7b1bb71d2b386d08295864273fdffb1d650"
+      },
+      {
+        "file": "upstream/forever-15.json",
+        "start": 11000,
+        "count": 800,
+        "sha": "364e64c8a1f35f1dd93fa9837418c0e31698a76e"
+      },
+      {
+        "file": "upstream/forever-16.json",
+        "start": 11800,
+        "count": 800,
+        "sha": "58017a9d42153fa6946138ece6453e7fb0f9a4a6"
+      },
+      {
+        "file": "upstream/forever-17.json",
+        "start": 12600,
+        "count": 697,
+        "sha": "622504090feb00254cbcdbc46d7f1f708773abbe"
+      }
+    ]
+  },
+  "reviewed": {
+    "file": "reviewed-discoveries.json",
+    "count": 158,
+    "reviewedAt": "2026-12-14"
+  },
+  "direct": {
+    "file": "wowhead-direct.json",
+    "lastCompleteScan": null
+  }
+}

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests.mjs",
-    "build": "node --test tests.mjs && node build.mjs"
+    "build": "node --test tests.mjs && node build.mjs",
+    "cache:update": "node scripts/update-item-cache.mjs"
   }
 }

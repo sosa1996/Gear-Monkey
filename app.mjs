@@ -712,7 +712,7 @@ function validLiveItems(data){
  return items;
 }
 function catalogLabel(data,checkedAt){
- return "Checked "+new Date(checkedAt).toLocaleString()+" · Wowhead data snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
+ return "Checked "+new Date(checkedAt).toLocaleString()+" · Item cache snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
 }
 async function refresh(manual=false){
  const pid=settings.profile,cached=profileCatalogs.get(pid);
@@ -751,7 +751,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=17&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema=18&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
