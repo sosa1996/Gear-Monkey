@@ -2182,3 +2182,18 @@ test("Autofill compares the extra 10 points at five against keeping the 5 points
   assert.equal(best.score,score(p,f,best.picks).score);
  }
 });
+
+test("Wildstalker gives the flat AP line all four-piece points in either tooltip order",()=>{
+ const p=PROFILES["hunter-bm"],f=defaults(p);
+ const flat="+24 Attack Power.",conditional="Increases Attack Power against Beasts by 36.";
+ for(const order of [[flat,conditional],[conditional,flat]]){
+  const slots=["Head","Shoulder","Chest","Feet"];
+  const tooltip="Wildstalker Armor (0/4) "+slots.map(slot=>"Armor of "+slot+" Glory").join("\n")+"\n"+order.map(text=>"(4) Set : "+text).join("\n");
+  const gear=slots.map((slot,id)=>({id,slot,name:"Armor of "+slot+" Glory",tooltip:slot+" Mail\n+10 Stamina\n"+tooltip,stats:{},tierOne:true,tooltipSetId:"2101"}));
+  const rated=score(p,f,gear);
+  const bonuses=equippedSetBonuses(gear,rated.effects)[0].bonuses;
+  assert.equal(bonuses.find(b=>b.text===flat).value.points,24);
+  assert.equal(bonuses.find(b=>b.text===conditional).value.points,0);
+  assert.equal(rated.score,47);
+ }
+});

@@ -98,6 +98,19 @@ export function formatItemStats(item,names,format=String,weaponOnly=false){
  return stats.join(" · ")||(weaponOnly?"":"Special effect");
 }
 
+// Some cached sets list a creature-specific bonus and a permanent stat
+// increase on separate lines at the same breakpoint, in either order.
+export function matchBonusValues(bonuses,effects){
+ const pending=effects.slice();
+ const conditional=b=>creatureBonus.test(b.effect)||/when fighting\b/i.test(b.effect);
+ return bonuses.map(bonus=>{
+  if(conditional(bonus)&&effects.some(e=>e.pieces===bonus.required)&&
+     bonuses.some(b=>b.required===bonus.required&&!conditional(b)))return {points:0};
+  const index=pending.findIndex(e=>e.pieces===bonus.required);
+  return index<0?null:pending.splice(index,1)[0];
+ });
+}
+
 export function equippedSetBonuses(items,effects=[]){
  const sets=new Map();
  for(const item of items){
@@ -107,12 +120,12 @@ export function equippedSetBonuses(items,effects=[]){
   const key=item.tooltipSetId||set.name;
   if(!sets.has(key))sets.set(key,{name:set.name,bonuses:new Map(),effects:effects.filter(e=>e.set===Number(key))});
   const group=sets.get(key);
-  for(const bonus of set.bonuses){
+  const values=matchBonusValues(set.bonuses,group.effects);
+  for(const [index,bonus] of set.bonuses.entries()){
    if(!bonus.active||group.bonuses.has(bonus.text))continue;
    const active={pieces:bonus.required,text:bonus.effect};
    if(item.tierOne&&[3,5].includes(bonus.required))active.abilityKey="tier"+key+"p"+bonus.required;
-   const index=group.effects.findIndex(e=>e.pieces===bonus.required);
-   if(index>=0)active.value=group.effects.splice(index,1)[0];
+   if(values[index])active.value=values[index];
    group.bonuses.set(bonus.text,active);
   }
  }
