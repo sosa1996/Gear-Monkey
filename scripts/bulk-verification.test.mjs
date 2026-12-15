@@ -355,3 +355,19 @@ test("a reviewed quest objective remains valid when its exact source has an unkn
  db.drop[id][0][0]=1;
  assert.equal(questRouteReview(db,new Map(),lead,{locations}).route,null);
 });
+
+test("Sul'thraze uses both exact Forever boss drops and its item creation spell",()=>{
+ const f=fixture(),id=9372;
+ f.catalog.push(item(id,"Sul'thraze the Lasher",{approved:false,slot:"Two-Hand",quality:4,requiredLevel:50,itemLevel:55,
+  levelScope:"in-scope",faction:"Both",routes:[],acquisitionNote:"Acquisition source or its restrictions require verification."}));
+ f.db.item[id]=["Sul'thraze the Lasher",4,50,55,2,8,17];
+ f.db.item[9379]=["Sang'thraze the Deflector"];
+ f.db.item[11086]=["Jang'thraze the Protector"];
+ f.db.smake={11654:id};
+ f.db.drop={9379:[[8127,6667]],11086:[[7267,1500]]};
+ const snapshot=()=>makeSourceSnapshot(f.catalog,verifyBulk(f),{db:f.db});
+ assert.deepEqual(snapshot().items[id].route.requiredItemIds,[9379,11086]);
+ assert.equal(snapshot().items[id].route.type,"Dungeon");
+ delete f.db.drop[11086];
+ assert.equal(snapshot().items[id],undefined);
+});

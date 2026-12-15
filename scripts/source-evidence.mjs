@@ -17,6 +17,41 @@ const cleanSource=s=>({kind:s.kind,id:Number(s.id),name:s.name||"",areas:s.areas
 // Item-specific observations published on ForeverDB's item and creature pages.
 // These sightings are separate from the public bulk feed's current coverage.
 const reviewedDrops=new Map([
+ [13096,[9819,"Blackhand Veteran","Blackrock Spire","https://foreverdb.net/item/13096-band-of-the-hierophant"]],
+ [13113,[1839,"Scarlet High Clerist","Western Plaguelands","https://foreverdb.net/item/13113-feathermoon-headdress"]],
+ [13118,[9696,"Bloodaxe Worg","Blackrock Spire","https://foreverdb.net/item/13118-serpentine-sash"]],
+ [13123,[10371,"Rage Talon Captain","Blackrock Spire","https://foreverdb.net/item/13123-dreamwalker-armor"]],
+ [13130,[255347,"Legashi Slayer","Azshara","https://foreverdb.net/item/13130-windrunner-legguards"]],
+ [13135,[10421,"Crimson Defender","Stratholme","https://foreverdb.net/item/13135-lordly-armguards"]],
+ [809,[7034,"Firegut Ogre Mage","Burning Steppes","https://foreverdb.net/item/809-bloodrazor"]],
+ [810,[9416,"Scarshield Worg","Blackrock Spire","https://foreverdb.net/item/810-hammer-of-the-northern-wind"]],
+ [833,[1821,"Carrion Lurker","Western Plaguelands","https://foreverdb.net/item/833-lifestone"]],
+ [944,[9819,"Blackhand Veteran","Blackrock Spire","https://foreverdb.net/item/944-elemental-mage-staff"]],
+ [1203,[8597,"Plaguehound","Eastern Plaguelands","https://foreverdb.net/item/1203-aegis-of-stormwind"]],
+ [1443,[9817,"Blackhand Dreadweaver","Blackrock Spire","https://foreverdb.net/item/1443-jeweled-amulet-of-cainwyn"]],
+ [1721,[7157,"Deadwood Avenger","Felwood","https://foreverdb.net/item/1721-viking-warhammer"]],
+ [1979,[5277,"Nightmare Scalebane","Sunken Temple","https://foreverdb.net/item/1979-wall-of-the-dead"]],
+ [2245,[9693,"Bloodaxe Evoker","Blackrock Spire","https://foreverdb.net/item/2245-helm-of-narv"]],
+ [2564,[13596,"Rotgrip","Maraudon","https://foreverdb.net/item/2564-elven-spirit-claws"]],
+ [3075,[9201,"Spirestone Ogre Magus","Blackrock Spire","https://foreverdb.net/item/3075-eye-of-flame"]],
+ [4696,[9096,"Rage Talon Dragonspawn","Blackrock Spire","https://foreverdb.net/item/4696-lapidis-tankard-of-tidesippe"]],
+ [5266,[6006,"Shadowsworn Adept","Blasted Lands","https://foreverdb.net/item/5266-eye-of-adaegus"]],
+ [6660,[8538,"Unseen Servant","Eastern Plaguelands","https://foreverdb.net/item/6660-julies-dagger"]],
+ [7734,[5363,"Northspring Roguefeather","Feralas","https://foreverdb.net/item/7734-six-demon-bag"]],
+ [13000,[10399,"Thuzadin Acolyte","Stratholme","https://foreverdb.net/item/13000-staff-of-hale-magefire"]],
+ [13002,[10417,"Venom Belcher","Stratholme","https://foreverdb.net/item/13002-lady-alizabeths-pendant"]],
+ [13007,[10495,"Diseased Ghoul","Scholomance","https://foreverdb.net/item/13007-mageflame-cloak"]],
+ [13013,[10375,"Spire Spiderling","Blackrock Spire","https://foreverdb.net/item/13013-elder-wizards-mantle"]],
+ [13022,[7443,"Shardtooth Mauler","Winterspring","https://foreverdb.net/item/13022-gryphonwing-long-bow"]],
+ [13027,[8601,"Noxious Plaguebat","Eastern Plaguelands","https://foreverdb.net/item/13027-bonesnapper"]],
+ [13028,[1843,"Foreman Jerris","Western Plaguelands","https://foreverdb.net/item/13028-bludstone-hammer"]],
+ [13040,[10408,"Rockwing Gargoyle","Stratholme","https://foreverdb.net/item/13040-heartseeking-crossbow"]],
+ [13044,[9268,"Smolderthorn Berserker","Blackrock Spire","https://foreverdb.net/item/13044-demonslayer"]],
+ [13056,[9259,"Firebrand Grunt","Blackrock Spire","https://foreverdb.net/item/13056-frenzied-striker"]],
+ [13059,[6201,"Legashi Rogue","Azshara","https://foreverdb.net/item/13059-stoneraven"]],
+ [13065,[8319,"Nightmare Whelp","The Temple of Atal'Hakkar","https://foreverdb.net/item/13065-wand-of-allistarj"]],
+ [13070,[8561,"Mossflayer Shadowhunter","Eastern Plaguelands","https://foreverdb.net/item/13070-sapphirons-scale-boots"]],
+ [13073,[1784,"Skeletal Sorcerer","Western Plaguelands","https://foreverdb.net/item/13073-mugthols-helm"]],
  [4080,[2925,"Silvermane Howler","The Hinterlands","https://foreverdb.net/npc/2925-silvermane-howler"]],
  [5079,[690,"Cold Eye Basilisk","Stranglethorn Vale","https://foreverdb.net/item/5079-cold-basilisk-eye"]],
  [14665,[7269,"Scarab","Zul'Farrak","https://foreverdb.net/npc/7269-scarab"]],
@@ -30,6 +65,19 @@ function reviewedDrop(item,db){
  const [id,name,area,url]=record;
  if(!same(db.npc?.[id]?.[0],name)||db.nevent?.[id])return null;
  return {kind:"drop",id,name,areas:[area],url,observed:true};
+}
+function combinedSulfhraze(item,db){
+ if(item.id!==9372||item.name!=="Sul'thraze the Lasher"||db.smake?.[11654]!==item.id||
+    db.nyi?.i9372||db.nyi?.i9379||db.nyi?.i11086||
+    db.item?.[9379]?.[0]!=="Sang'thraze the Deflector"||db.item?.[11086]?.[0]!=="Jang'thraze the Protector"||
+    !db.drop?.[9379]?.some(row=>row[0]===8127)||!db.drop?.[11086]?.some(row=>row[0]===7267))return null;
+ const evidence="https://www.wowhead.com/forever/spell=11654/call-of-sulthraze";
+ return {
+  lead:{kind:"drop",id:8127,name:"Antu'sul and Chief Ukorz Sandscalp",areas:["Zul'Farrak"],url:evidence,corroborated:true},
+  route:{type:"Dungeon",label:"Combine Sang'thraze (Antu'sul) and Jang'thraze (Chief Ukorz Sandscalp) – Zul'Farrak",
+   verified:true,evidence,confidence:"wowhead-forever-item-combination",faction:item.faction||"Both",rank:0,rep:0,
+   raidDependencies:[],tier05Boss:false,tier05QuestReward:false,boeWorldEpic:false,requiredItemIds:[9379,11086]}
+ };
 }
 const knownRaids=new Set(["The Barrow Deeps","Hyjal Summit","Onyxia's Lair"]);
 const supportedScope=i=>["in-scope","exception","quest-level"].includes(i.levelScope);
@@ -153,6 +201,9 @@ export function makeSourceSnapshot(catalog,report,{db=null,kb=null}={}){
   routes.push(...sources.map(s=>candidateRoute(i,row,s)).filter(Boolean));
   if(craft){const {spell,...route}=craft;routes.push(route);}
   if(vendor)routes.push(vendor.route);
+  const combination=reviewable&&db&&supportedScope(i)&&itemConstraints(i,row)&&!i.raidHints
+   ?combinedSulfhraze(i,db):null;
+  if(combination){sources.push(combination.lead);routes.push(combination.route);}
   for(const {lead,route} of tier){
    if(!sources.some(s=>s.kind==="quest"&&s.id===lead.id))sources.push(lead);
    if(!routes.some(r=>r.evidence===route.evidence))routes.push(route);
