@@ -255,7 +255,7 @@ export function attachSourceEvidence(catalog,snapshot){
   const labels=[...new Set(sources.map(s=>[s.name||routeTypes[s.kind]+" #"+s.id,...s.areas].filter(Boolean).join(" – ")))];
   const next={...i,sourceVerification:{status:row.status,sources},sourceLead:true,sourceLabels:[...new Set([...(i.sourceLabels||[]),...labels])],sourceTypes:[...new Set([...(i.sourceTypes||[]),...sources.map(s=>s.kind==="drop"&&s.areas.some(a=>knownRaids.has(a))?"Raid":s.kind==="drop"&&s.areas.some(a=>simpleDungeonNames.has(a))?"Dungeon":routeTypes[s.kind])])]};
   const routes=(row.routes||[row.route]).filter(r=>r?.verified===true&&Number.isInteger(r.rank)&&r.rank>=0&&r.rank<=14&&Number.isInteger(r.rep)&&r.rep>=0&&r.rep<=5&&["Both","Alliance","Horde"].includes(r.faction)&&Array.isArray(r.raidDependencies)&&r.raidDependencies.every(x=>knownRaids.has(x))&&((["Dungeon","Vendor","Drop","PvP","Reputation"].includes(r.type)||r.type==="Crafted"&&!Object.hasOwn(craftRestrictions,i.id))&&!r.raidDependencies.length||r.type==="Raid"&&r.raidDependencies.length>0||r.type==="Quest"&&r.questVerified===true&&Number.isInteger(r.questMinLevel)&&Number.isInteger(r.prerequisiteMinLevel)));
-  if(!i.approved&&row.status!=="lead"&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
+  if(!i.approved&&!i.tierOne&&row.status!=="lead"&&routes.length&&JSON.stringify(row.signature)===JSON.stringify(signature(i))){
    return {...next,approved:true,routes:[...i.routes,...routes],levelScope:i.levelScope==="quest-level-unverified"?"quest-level":i.levelScope,acquisitionNote:""};
   }
   if(row.questReview?.length&&!i.approved)next.acquisitionNote=row.questReview.map(x=>x.reason).filter((x,j,a)=>a.indexOf(x)===j).join("; ");
