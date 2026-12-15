@@ -365,7 +365,8 @@ function gearStatLine(i){
 function tooltipStatLines(text){
  return tooltipDisplayLines(text).flatMap((line,index)=>{
   const kind=tooltipStatKind(line);
-  const part=node("span",{text:tooltipSentenceBreaks(line),style:kind==="source"?"color:#fff":kind==="special"?equipStatColor:null});
+  const speed=line.match(/^(.+?\bdamage)\s+Speed\s+([\d.]+)$/i);
+  const part=speed?node("span",{class:"tip-slot"},[node("span",{text:speed[1]}),node("span",{text:"Speed "+speed[2]})]):node("span",{text:tooltipSentenceBreaks(line),style:kind==="source"?"color:#fff":kind==="special"?equipStatColor:null,class:line==="Full tooltip details not yet verified."?"tip-unverified":""});
   return index?["\n",part]:[part];
  });
 }
@@ -376,14 +377,14 @@ function showTip(e,i){
  t.replaceChildren(itemArtwork(i,true,true),node("div",{class:"tip-panel"},[
   node("b",{class:"q"+i.quality,text:i.name}),
   ...(tip.bind?[line(tip.bind)]:[]),
-  node("div",{class:"tip-slot"},[node("span",{text:tip.slot}),node("span",{text:tip.type})]),
   ...tip.header.map(text=>line(text)),
+  node("div",{class:"tip-slot"},[node("span",{text:tip.slot}),node("span",{text:tip.type})]),
   node("div",{},tooltipStatLines(tip.body.join("\n").trim())),
   ...(set?[line(set.name+" ("+set.count+"/"+set.total+")","tip-set"),
    ...set.pieces.map(piece=>line(piece.name,piece.equipped?"tip-worn":"tip-inactive")),
    ...set.bonuses.map(bonus=>line(formatTooltipStats(bonus.text),bonus.active?"tip-active":"tip-inactive")),
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
-  ...(tip.sources.length?[line(tip.sources.join("\n"),"extra")]:[])]));
+  ...(tip.sources.length?[line(tip.sources.join("\n"),"tip-source")]:[])]));
  t.style.display="block";
  positionTip(e);
 }
