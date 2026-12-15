@@ -1794,3 +1794,31 @@ test("Tier 1 crafted items use verified recipes and raid materials without permi
  assert.ok(ids.includes(280930)&&ids.includes(273908));
  assert.ok(ids.length>=162);
 });
+
+test("Tier 1 dropped and crafted variants retain separate stats, IDs and acquisition filters",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const catalog=buildOwnedCatalog(await readOwnedCache());
+ const tier=catalog.filter(i=>i.tierOne);
+ assert.equal(tier.length,180);
+ assert.equal(tier.filter(i=>i.tierOneVariant==="crafted"&&i.approved).length,72);
+ assert.equal(tier.filter(i=>i.tierOneVariant==="dropped"&&i.approved).length,72);
+ const profile=PROFILES["paladin-ret"],settings={...defaults(profile),raidsEnabled:true,raids:["Hyjal Summit"],craftedMode:"include"};
+ const now=Date.parse("2026-12-16T00:00:00Z");
+ const crafted=tier.find(i=>i.id===273910),dropped=tier.find(i=>i.id===280929);
+ assert.equal(crafted.name,dropped.name);
+ assert.equal(crafted.slot,dropped.slot);
+ assert.notDeepEqual(crafted.stats,dropped.stats);
+ assert.equal(crafted.uniqueGroup,"Artisan's Tier");
+ assert.notEqual(dropped.uniqueGroup,"Artisan's Tier");
+ for(const item of [crafted,dropped])assert.equal(eligibility(item,profile,settings,now),true);
+ assert.equal(eligibility(crafted,profile,{...settings,craftedMode:"avoidAll"},now),false);
+ assert.equal(eligibility(dropped,profile,{...settings,craftedMode:"avoidAll"},now),true);
+ const pending=tier.filter(i=>!i.approved);
+ assert.equal(pending.length,36);
+ for(const item of pending){
+  assert.equal(item.tierOneVariant,"dropped");
+  assert.ok(["Hands","Legs"].includes(item.slot));
+  assert.equal(eligibility(item,profile,settings,now),false);
+ }
+});
+

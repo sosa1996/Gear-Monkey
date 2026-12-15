@@ -380,7 +380,7 @@ function tierOneRoutes(i,x,recipes){
  const set=tierOneSetId(x.tooltipHtml);
  if(!set||i.classes.length!==1||i.quality!==4||i.requiredLevel!==60)return null;
  const crafted=/Unique-Equipped:\s*Artisan.s Tier\s*\(1\)/i.test(i.tooltip);
- i.tierOne=true;i.raidHints=true;
+ i.tierOne=true;i.tierOneVariant=crafted?"crafted":"dropped";i.raidHints=true;
  const knownStats=["str","agi","sta","int","spirit","ap","sp","healing","def","crit","hit"].some(k=>Number(i.stats[k])>0);
  if(crafted){
   i.uniqueGroup="Artisan's Tier";
@@ -551,3 +551,4 @@ export function mergeReviewedDiscoveries(rows){
  }
  return [...byId.values()];
 }
+

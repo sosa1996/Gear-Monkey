@@ -428,7 +428,9 @@ function itemLink(i,icon=false,eager=false){
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
- return i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
+ const sources=i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
+ const variant=i.tierOneVariant==="crafted"?"Crafted":i.tierOneVariant==="dropped"?"Dropped":"";
+ return variant?variant+" · "+sources:sources;
 }
 function attachMetricTooltip(card,id,lines){
  card.classList.add("metric-with-tooltip");
@@ -783,7 +785,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=19&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema=20&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
@@ -805,3 +807,4 @@ $("refresh").addEventListener("click",()=>refresh(true));
 render();refresh();setInterval(()=>refresh(),60*1000);
 // Catch up after a sleeping or backgrounded browser tab becomes visible.
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
+
