@@ -2,7 +2,8 @@ name: Bulk item verification
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 * * * *'
+    # Allow the item refresh its 20-minute window before reading the cache.
+    - cron: '43 */4 * * *'
   push:
     branches: [main]
     paths:

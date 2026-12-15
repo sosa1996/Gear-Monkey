@@ -1,4 +1,4 @@
-import {catalogCache,runAutofill} from "./performance.mjs";
+import {catalogCache,runAutofill,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
@@ -18,7 +18,6 @@ const preparedStarter=starterGear.flatMap(expandRandomAffixes).map(generalUseIte
 const fitsProfile=(i,p)=>randomGreenAllowed(i,p.className)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor));
 const seedForProfile=id=>preparedStarter.filter(i=>fitsProfile(i,PROFILES[id]));
 const profileCatalogs=new Map();
-const refreshInterval=60*60*1000;
 let snapshotPromise=null,refreshGeneration=0,activeRefresh=null;
 const diskCatalog=catalogCache();
 let autofilling=false;
@@ -784,15 +783,19 @@ async function refresh(manual=false){
  const current=()=>generation===refreshGeneration&&settings.profile===pid;
  activeRefresh={pid,generation,controller};refreshing=true;renderCatalogStatus();
  let haveLive=!!cached?.checkedAt;
- // Read disk and CDN snapshot concurrently; the newer live catalog always wins.
- const snapshotTask=cached?Promise.resolve():loadSnapshot().then(snapshot=>{
-  if(!current()||haveLive)return;
-  const included=snapshot.filter(i=>fitsProfile(i,PROFILES[pid]));
-  if(included.length){
-   const merged=[...new Map([...seedForProfile(pid),...included].map(i=>[i.id,i])).values()];
-   installCatalog(pid,merged,"Reviewed gear snapshot · "+REVIEWED_AT);
-  }
- }).catch(()=>{});
+ // Only download the all-class backup when the profile API is slow or fails.
+ let snapshotTimer,snapshotTask;
+ function fallback(){
+  if(cached||haveLive||!current())return;
+  return snapshotTask??=loadSnapshot().then(snapshot=>{
+   if(!current()||haveLive)return;
+   const included=snapshot.filter(i=>fitsProfile(i,PROFILES[pid]));
+   if(included.length){
+    const merged=[...new Map([...seedForProfile(pid),...included].map(i=>[i.id,i])).values()];
+    installCatalog(pid,merged,"Reviewed gear snapshot · "+REVIEWED_AT);
+   }
+  }).catch(()=>{});
+ }
  try{
   if(!haveLive){
    const disk=await diskCatalog.read(pid);
@@ -809,6 +812,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
+  if(!cached&&!haveLive)snapshotTimer=setTimeout(fallback,3000);
   const res=await fetch("/api/catalog?schema=22&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
@@ -817,17 +821,17 @@ async function refresh(manual=false){
   installCatalog(pid,next,catalogLabel(data,checkedAt),checkedAt);
   void diskCatalog.write(pid,data);
  }catch(err){
-  await snapshotTask;
+  await fallback();
   if(current())status="Refresh unavailable · retaining current catalog";
  }finally{
+  clearTimeout(snapshotTimer);
   if(current()){activeRefresh=null;refreshing=false;render();}
  }
 }
 $("research").addEventListener("change",()=>{research=$("research").checked;changed()});
 $("more").addEventListener("click",()=>{visibleLimit+=100;render()});
 $("refresh").addEventListener("click",()=>refresh(true));
-// Check freshness once a minute; the hourly TTL prevents extra network requests.
-// This avoids skipping an entire hour when the initial fetch finishes after the timer starts.
+// Check the local timestamp once a minute without refetching a fresh catalog.
 render();refresh();setInterval(()=>refresh(),60*1000);
 // Catch up after a sleeping or backgrounded browser tab becomes visible.
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});

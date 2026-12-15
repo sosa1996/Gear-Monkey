@@ -1478,17 +1478,54 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.ok(app.includes('textContent=sub?"Sub":"Ass"'));
  });
 
- test("Catalog refresh uses an hourly client interval and server cache lifetime",()=>{
+ test("The planner and Vercel share one four-hour catalog lifetime",async()=>{
+ const {catalogLifetime}=await import("./performance.mjs");
+ assert.equal(catalogLifetime,14_400_000);
  const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
  const api=readFileSync(new URL("./api/catalog.js",import.meta.url),"utf8");
- assert.ok(app.includes("const refreshInterval=60*60*1000;"));
+ assert.ok(app.includes("catalogLifetime as refreshInterval"));
  assert.ok(app.includes("setInterval(()=>refresh(),60*1000)"));
  assert.ok(app.includes("Date.now()-cached.checkedAt<refreshInterval"));
  assert.ok(app.includes('document.addEventListener("visibilitychange"'));
- assert.ok(api.includes("const ttl=60*60*1000;"));
- assert.ok(api.includes("ttl-(Date.now()-data.loadedAt)"));
- assert.ok(api.includes("public, max-age=0, s-maxage=${remaining}"));
- assert.ok(api.includes('req.query?.refresh?"no-store"'));
+ assert.ok(api.includes("catalogLifetime as ttl"));
+ });
+
+ test("Vercel rejects unknown profiles and limits CDN caching to the remaining catalog lifetime",async t=>{
+ const {default:handler}=await import("./api/catalog.js");
+ async function request(query,method="GET"){
+  const headers={};
+  let response;
+  await handler({method,query},{
+   setHeader(key,value){headers[key]=value;},
+   status(code){return {json(data){response={code,headers,checkedAt:data.checkedAt,count:data.items?.length};}};}
+  });
+  return response;
+ }
+ for(const profile of ["unknown",["paladin-ret","warrior-arms"]]){
+  const invalid=await request({profile});
+  assert.equal(invalid.code,400);
+  assert.equal(invalid.headers["Cache-Control"],"no-store");
+ }
+ const post=await request({},"POST");
+ assert.equal(post.code,405);
+ assert.equal(post.headers.Allow,"GET");
+ let now=Date.parse("2026-12-20T00:00:00Z");
+ t.mock.method(Date,"now",()=>now);
+ const first=await request({});
+ assert.equal(first.code,200);
+ assert.ok(first.count>0);
+ assert.equal(first.headers["Cache-Control"],"public, max-age=0, s-maxage=14400");
+ now+=3*60*60*1000;
+ const warm=await request({profile:"hunter-mm"});
+ assert.equal(warm.checkedAt,first.checkedAt);
+ assert.equal(warm.headers["Cache-Control"],"public, max-age=0, s-maxage=3600");
+ now+=60*60*1000;
+ const expired=await request({});
+ assert.equal(Date.parse(expired.checkedAt),now);
+ now+=1000;
+ const manual=await request({refresh:"1"});
+ assert.equal(manual.headers["Cache-Control"],"no-store");
+ assert.equal(Date.parse(manual.checkedAt),now);
  });
 
 test("Owned cache contains the complete upstream mirror and reviewed additions",async()=>{
