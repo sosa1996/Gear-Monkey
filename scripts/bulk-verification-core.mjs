@@ -38,9 +38,10 @@ const reviewedArmor=new Map([
  [210,[272760,272515]],
  [218,[273407,273392]],
  [669,[272787,272507]],
+ [2076,[274418]],
 ].flatMap(([armor,ids])=>ids.map(id=>[id,armor])));
 // The Forever tooltips give the displayed weapon DPS.
-const reviewedWeaponDps=new Map([[10826,27.58],[272681,31.55],[272857,31.55]]);
+const reviewedWeaponDps=new Map([[10826,27.58],[272681,31.55],[272857,31.55],[274420,36.88]]);
 // Zone references checked on the corresponding Forever creature pages.
 const reviewedCreatureAreas=new Map([
  [10382,["Mangled Cadaver","Stratholme"]],
@@ -54,12 +55,19 @@ const reviewedCreatureAreas=new Map([
  [11120,["Crimson Hammersmith","Stratholme"]],
  [261752,["Devilsaur","The Shaper's Terrace"]],
  [261771,["Diemetradon","The Shaper's Terrace"]],
+ [261784,["Spiked Stegodon","The Shaper's Terrace"]],
+ [262197,["Quickpetal Flayer","The Shaper's Terrace"]],
+ [272317,["Stone Guardian","The Shaper's Terrace"]],
  [257885,["Krol'dok Centurion","Krol'dok Stronghold"]],
  [257888,["Krol'dok Shaman","Krol'dok Stronghold"]],
  [262065,["Riding Wolf","Krol'dok Stronghold"]],
 ]);
 
 const classBits={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
+const allClasses=Object.values(classBits).reduce((mask,bit)=>mask|bit,0);
+// Relic slot eligibility follows the armor subtype even when the client
+// AllowableClass field is unrestricted.
+const relicClasses={7:classBits.Paladin,8:classBits.Druid,9:classBits.Shaman};
 const slotName=s=>({"main-hand":"main hand","off-hand":"off hand","one hand":"one-hand","two hand":"two-hand",robe:"chest",cloak:"back",shield:"off hand","held in off-hand":"off hand",thrown:"ranged",libram:"relic",totem:"relic",idol:"relic"}[text(s)]||text(s));
 function compare(list,field,a,b,source,tolerance=0){
  if(a==null||b==null)return;
@@ -70,6 +78,19 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
  const rawMap=pairs(raw,"itemId"),cat=pairs(catalog,"id"),review=pairs(reviewed,"id"),directMap=pairs(direct,"itemId");
  const kitems=kb?pairs(kb.items,"id"):new Map(),quests=kb?pairs(kb.quests,"id"):new Map(),ksrc=kb?group(kb.sources,"item_id"):new Map();
  if(kb&&(!kitems.size||!quests.size||!ksrc.size))throw Error("Empty KB feed");
+ const recordedLoot=new Map();
+ for(const [key,items] of Object.entries(db?.seen||{})){
+  const parsed=/^([coi])(\d+)$/.exec(key);
+  if(!parsed||!validId(parsed[2]))continue;
+  const [,prefix,sourceId]=parsed;
+  for(const [id,sample] of Object.entries(items)){
+   if(!validId(id)||!positiveObservation(sample))continue;
+   const itemId=Number(id);
+   const byKind=recordedLoot.get(itemId)||{};
+   (byKind[prefix]??=[]).push(Number(sourceId));
+   recordedLoot.set(itemId,byKind);
+  }
+ }
  const recordedRewards=new Map();
  if(db)for(const [qid,q] of Object.entries(db.qinfo||{})){
   if(!validId(qid))continue;
@@ -111,7 +132,13 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
      compare(conflicts,"requiredLevel",num(local.requiredLevel)??0,num(k.required_level),"knowledge-base");
      compare(conflicts,"quality",num(local.quality),num(k.quality),"knowledge-base");
      if(kequip)compare(conflicts,"slot",slotName(local.slot),slotName(k.slot),"knowledge-base");
-     const mask=num(k.class_mask);if(mask>0&&local.classes?.length){const actual=local.classes.reduce((n,x)=>n|(classBits[x]||0),0);compare(conflicts,"classMask",actual,mask&Object.values(classBits).reduce((a,b)=>a|b,0),"knowledge-base");}
+     const mask=num(k.class_mask);
+     if(mask>0&&local.classes?.length){
+      const actual=local.classes.reduce((n,x)=>n|(classBits[x]||0),0);
+      const dbMask=mask&allClasses;
+      const relicMask=local.slot==="Relic"&&d?.[4]===4&&d[6]===28&&relicClasses[d[5]];
+      compare(conflicts,"classMask",actual,dbMask===allClasses&&relicMask?relicMask:dbMask,"knowledge-base");
+     }
      if(!Number(k.dps_approx)&&num(k.dps)>0)compare(conflicts,"weaponDPS",num(local.stats?.dps),reviewedWeaponDps.get(id)??num(k.dps),"knowledge-base",0.15);
      for(const [field,external] of Object.entries(fields)){
       const expected=field==="armor"?reviewedArmor.get(id)??num(k[external]):num(k[external]);
@@ -175,8 +202,11 @@ export function verifyBulk({raw,catalog,reviewed=[],direct=[],kb,db,reject=()=>n
     leads.push({source:"forever-db",provenance:observed?"quest reward recorded in Forever; chain review required":foreverReward?"Forever-only quest and reward":"mixed; quest chain review required",kind:"quest",id:qid,name:q?.[0],minLevel:num(q?.[2]),observed,flags,prerequisites:x?.[2]??null,groupPrerequisites:x?.[3]??null,questSources,corroborated:(foreverQuest&&corroborated||foreverReward)&&!/[une]/.test(flags)&&!db.qgone?.[qid]&&!db.qreplaced?.[qid]&&!db.nyi?.["q"+qid],url:"https://www.wowhead.com/forever/quest="+qid});
    }
    for(const [table,kind] of [["drop","drop"],["odrop","object"],["idrop","container"]]){
-    for(const [sid,chance] of dropPairs(db[table]?.[id])){
-     const prefix=table==="drop"?"c":table==="odrop"?"o":"i",sample=db.seen?.[prefix+sid]?.[id],observed=positiveObservation(sample),entity=prefix==="c"?db.npc:prefix==="o"?db.obj:db.item;
+    const prefix=table==="drop"?"c":table==="odrop"?"o":"i";
+    const candidates=new Map(dropPairs(db[table]?.[id]).map(([sid,chance])=>[Number(sid),chance]));
+    for(const sid of recordedLoot.get(id)?.[prefix]||[])if(!candidates.has(sid))candidates.set(sid,0);
+    for(const [sid,chance] of candidates){
+     const sample=db.seen?.[prefix+sid]?.[id],observed=positiveObservation(sample),entity=prefix==="c"?db.npc:prefix==="o"?db.obj:db.item;
      const areas=worldAreas(prefix,sid,kind);
      const currentDrop=prefix!=="i"&&foreverOnly(db,"item",id)&&foreverOnly(db,prefix==="c"?"npc":"obj",sid)&&chance>0;
      leads.push({source:"forever-db",provenance:observed?"player observation; requirements not validated":currentDrop?"Forever-only loot source":"mixed; could be Classic",kind,id:sid,name:entity?.[sid]?.[0],areas,event:prefix==="c"&&!!db.nevent?.[sid],observed,corroborated:currentDrop,restricted:prefix==="o"&&!!(db.oskill?.[sid]||db.chestLock?.[sid]||db.glock?.[sid]),sample:observed?sample:undefined,chance,url:"https://www.wowhead.com/forever/"+(prefix==="c"?"npc":prefix==="o"?"object":"item")+"="+sid});

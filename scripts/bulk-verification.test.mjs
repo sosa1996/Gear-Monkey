@@ -135,13 +135,14 @@ test("observed world sources are not silently treated as dungeon or non-raid sou
  f.db.umap[5]=["Molten Core"];assert.equal(makeSourceSnapshot(f.catalog,verifyBulk(f)).items[2].route,null);
 });
 
-test("tradeable crafted gear needs an obtainable formula and materials as well as the recipe spell",()=>{
+test("crafting needs accessible inputs while an Auction House route needs a current verified product listing",()=>{
  const f=fixture(),i=f.catalog[1];
  Object.assign(i,{levelScope:"in-scope",requiredLevel:50,itemLevel:55,faction:"Both",classes:["Warrior"],routes:[],
   tooltip:"Quest Cap\nBinds when equipped",sourceTypes:["Crafted"],acquisitionNote:"Acquisition source or its restrictions require verification."});
  Object.assign(f.kb.items[1],{required_level:50,item_level:55});
  f.db.item[2]=["Quest Cap",3,50,55,4,1,1];
  f.kb.sources.push({item_id:2,kind:"crafted",source_id:100});
+ f.db.item[101]=["Crafting material"];
  f.db.rmade={2:[100]};f.db.recipe={100:{s:197,l:200,m:2,re:{101:4},i:[102]}};
  f.db.sla={100:[[197,1,210,240,0]]};
  f.db.meta.build="2026-12-14";
@@ -152,11 +153,16 @@ test("tradeable crafted gear needs an obtainable formula and materials as well a
  assert.equal(snapshot.items[2].route.type,"Crafted");
  assert.equal(snapshot.items[2].status,"corroborated");
  assert.equal(attachSourceEvidence(f.catalog,snapshot)[1].approved,true);
- f.db.ahprice.market[102]=["2026-11-20",1,1,1];
- assert.equal(make().items[2]?.route??null,null);
+ assert.match(snapshot.items[2].route.label,/Tailoring 200/);
+ const stale=["2026-11-20",1,1,1];
+ f.db.ahprice.market[102]=stale;
+ assert.match(make().items[2].route.label,/Auction House/);
  f.db.ahprice.market[102]=listed;
  delete f.db.ahprice.market[101];
+ assert.equal(make().items[2].route.confidence,"foreverdb-crafted-auction-listing");
+ f.db.ahprice.market[2]=stale;
  assert.equal(make().items[2]?.route??null,null);
+ f.db.ahprice.market[2]=listed;
  f.db.ahprice.market[101]=listed;
  f.db.slagone={100:1};
  assert.equal(make().items[2]?.route??null,null);
@@ -312,4 +318,23 @@ test("an explicit ForeverDB exclusion reaches the audit without approving equipm
  assert.equal(result.approved,false);
  assert.equal(result.sourceVerification.status,"unavailable");
  assert.match(result.acquisitionNote,/Marked unavailable/);
+});
+
+test("recorded loot is retained even when it is absent from the reverse drop table",()=>{
+ const f=fixture();
+ f.db.npc={99:["Known creature"]};
+ f.db.seen={c99:{2:[1,3]},c100:{2:[0,3]}};
+ const row=verifyBulk(f).rows.find(r=>r.id===2);
+ assert.ok(row.leads.some(s=>s.kind==="drop"&&s.id===99&&s.observed&&s.chance===0));
+ assert.ok(!row.leads.some(s=>s.kind==="drop"&&s.id===100));
+});
+test("a relic's subtype supplies its class when the comparison mask is unrestricted",()=>{
+ const f=fixture();
+ const i=f.catalog[1],k=f.kb.items[1],id=i.id;
+ Object.assign(i,{slot:"Relic",classes:["Druid"]});
+ Object.assign(k,{slot:"Idol",class_mask:32767});
+ f.db.item[id]=[i.name,3,0,20,4,8,28,0,32767];
+ assert.ok(!verifyBulk(f).rows.find(r=>r.id===id).conflicts.some(c=>c.field==="classMask"));
+ f.db.item[id][5]=9;
+ assert.ok(verifyBulk(f).rows.find(r=>r.id===id).conflicts.some(c=>c.field==="classMask"));
 });

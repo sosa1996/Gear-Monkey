@@ -98,13 +98,17 @@ function craftedRoute(i,row,db,listings){
      db.slagone?.[spell]||db.slaold?.[spell]||!db.sla?.[spell]?.some(entry=>entry[0]===recipe.s&&entry[4]!==3)||
      !row.leads.some(other=>other.source==="knowledge-base"&&other.kind==="crafted"&&Number(other.id)===spell))continue;
   const materials=Object.entries(recipe.re||{});
-  if(!materials.length||materials.some(([id,count])=>!Number.isInteger(count)||count<=0||db.nyi?.["i"+id]||!listings.has(Number(id))))continue;
+  if(!materials.length||materials.some(([id,count])=>!Number.isInteger(count)||count<=0||!db.item?.[id]?.[0]||db.nyi?.["i"+id]))continue;
   // A current listed scroll or an explicitly reviewed Forever trainer proves
   // the recipe can be learned independently of legacy source tables.
   const trainer=verifiedTrainerSpells.has(spell);
-  if(!trainer&&!recipe.i?.some(id=>listings.has(id)&&!db.nyi?.["i"+id]))continue;
-  return {type:"Crafted",label:profession+" "+(trainer?"trainer":recipe.l)+" – "+i.name,verified:true,rank:0,rep:0,faction:i.faction||"Both",
-   raidDependencies:[],evidence:lead.url,confidence:trainer?"wowhead-forever-trainer":"foreverdb-market-corroborated",tier05Boss:false,tier05QuestReward:false,boeWorldEpic:false,
+  const craftable=materials.every(([id])=>listings.has(Number(id)))&&
+   (trainer||recipe.i?.some(id=>listings.has(id)&&!db.nyi?.["i"+id]));
+  return {type:"Crafted",label:craftable?profession+" "+(trainer?"trainer":recipe.l)+" – "+i.name:profession+" gear – Auction House (recent listing)",
+   verified:true,rank:0,rep:0,faction:i.faction||"Both",raidDependencies:[],
+   evidence:craftable?lead.url:"https://foreverdb.net/item/"+i.id,
+   confidence:craftable?(trainer?"wowhead-forever-trainer":"foreverdb-market-corroborated"):"foreverdb-crafted-auction-listing",
+   tier05Boss:false,tier05QuestReward:false,boeWorldEpic:false,
    spell};
  }
  return null;
