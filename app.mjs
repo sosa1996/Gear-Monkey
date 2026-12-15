@@ -344,6 +344,9 @@ function renderWeightControls(){
  $("weight-feedback").textContent=custom?"Custom weights active.":preset?"Preset weights active.":"Default weights active.";
 }
 function raidControls(){
+ const crafts=$("includeRaidCrafts");
+ crafts.checked=settings.includeRaidCrafts;
+ crafts.disabled=!settings.raidsEnabled||settings.craftedMode==="avoidAll";
  $("raids").replaceChildren(...Object.entries(RAIDS).map(([raid,date])=>{
   const unlocked=Date.now()>=Date.parse(date),input=node("input",{type:"checkbox"});input.checked=settings.raids.includes(raid);input.disabled=!settings.raidsEnabled;
   input.addEventListener("change",()=>{settings.raids=input.checked?[...new Set([...settings.raids,raid])]:settings.raids.filter(r=>r!==raid);changed()});
@@ -601,6 +604,10 @@ function hiddenItemHint(item,p){
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
  if(item.tierOneToken?.manualOnly&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to plan with "+item.tierOneToken.name+".";
  if(item.tierOne&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
+ if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
+  if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";
+  if(!settings.includeRaidCrafts)return "Turn on Include crafted raid items under Raids.";
+ }
  if(item.tierOneToken&&!item.tierOneToken.manualOnly&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
  if(!item.approved&&!item.tierOneToken)return "Its acquisition is unverified. Check Research items.";
  if(settings.avoidBoeWorldEpics&&item.routes.every(r=>r.boeWorldEpic))return "Turn off Avoid BoE world epics to include this item.";
@@ -665,7 +672,7 @@ bindGearSlots($("gear"),index=>{
 });
 $("maelstrom").addEventListener("input",()=>{settings.maelstromRank=Number($("maelstrom").value);changed();});
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?Number($("extraHit").max):k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
-for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","includeRaidCrafts","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>{const v=$("slot").value;const j=v.startsWith("slot-")?Number(v.slice(5)):null;setSlotFilter({slot:j===null?v:profile().slots[j],activeIndex:j});});
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=searchText($("query").value.trim());clearTimeout(searchTimer);searchTimer=setTimeout(changed,120)});

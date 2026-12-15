@@ -452,6 +452,27 @@ test("crafted filters distinguish quality, include recipe-sourced items and rest
  assert.equal(savedSourceFilters(epics).craftedMode,"avoidEpic");
  assert.equal(resetGearFilters(all).craftedMode,"include");
 });
+test("raid crafts can be filtered separately from raid drops and ordinary crafts",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const catalog=buildOwnedCatalog(await readOwnedCache());
+ const byId=id=>catalog.find(i=>i.id===id);
+ const on={...defaults(p),raidsEnabled:true,raids:["Hyjal Summit"]},off={...on,includeRaidCrafts:false};
+ const shoulder=byId(273910),legs=byId(279265),drop=byId(280929);
+ for(const craft of [shoulder,legs]){
+  assert.ok(eligibility(craft,p,on,future));
+  assert.ok(!eligibility(craft,p,off,future));
+  assert.ok(!eligibility(craft,p,{...on,craftedMode:"avoidEpic"},future));
+  assert.ok(!eligibility(craft,p,{...on,raids:["Onyxia's Lair"]},future));
+  assert.ok(lockedItemAllowed(craft,p,off,future));
+ }
+ assert.ok(eligibility(item(12640),p,off,future));
+ assert.ok(eligibility(drop,p,off,future));
+ assert.ok(eligibility({...drop,routes:[...shoulder.routes,...drop.routes]},p,off,future));
+ assert.ok(!optimize([shoulder,legs],p,off,future).picks.some(Boolean));
+ assert.equal(savedSourceFilters({}).includeRaidCrafts,true);
+ assert.equal(savedSourceFilters(off).includeRaidCrafts,false);
+ assert.equal(resetGearFilters(off).includeRaidCrafts,true);
+});
 test("rare dungeon epic cutoff applies only to documented dungeon drops",()=>{
  const w=PROFILES["warrior-fury"],filter={...defaults(w),avoidRareDungeonEpics:true};
  const iron=FURY_SEED.find(i=>i.id===11684);

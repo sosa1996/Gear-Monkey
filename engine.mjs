@@ -320,7 +320,7 @@ export function savedSourceFilters(saved){
  // Older builds expressed "avoid all crafted" by unchecking the Crafted source.
  const craftedMode=["include","avoidEpic","avoidAll"].includes(saved.craftedMode)?saved.craftedMode:
   types.includes("Crafted")?"include":"avoidAll";
- return {types:types.includes("Crafted")?types:[...types,"Crafted"],craftedMode,avoidRareDungeonEpics:saved.avoidRareDungeonEpics===true};
+ return {types:types.includes("Crafted")?types:[...types,"Crafted"],craftedMode,includeRaidCrafts:saved.includeRaidCrafts!==false,avoidRareDungeonEpics:saved.avoidRareDungeonEpics===true};
 }
 function excludedCraftedItem(item,f){
  if(f.craftedMode!=="avoidAll"&&(f.craftedMode!=="avoidEpic"||item.quality!==4))return false;
@@ -347,7 +347,7 @@ export function allowsWeaponMode(i,p,f){
 }
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),
-    raidsEnabled:false,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
+    raidsEnabled:false,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile===PROFILES["rogue-daggers"]?{rogueMode:"ass"}:{}),...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
 export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
@@ -371,6 +371,7 @@ const questReward=item=>item.tier05===true||/^Beads of Ogre (?:Might|Mojo)$/i.te
 const boeEpic=item=>item.quality===4&&/\bBinds when equipped\b/i.test(item.tooltip||"");
 const worldLabel=/\bworld drops?\b|\brare elites?\b/i;
 function excludedAcquisitionRoute(item,r,f){
+  if(f.includeRaidCrafts===false&&r.type==="Crafted"&&r.raidDependencies?.length)return true;
   if(f.avoidRareDungeonEpics&&rareDungeonEpic(item,r,item.routes))return true;
   const quest=r.tier05QuestReward??(questReward(item)||((r.type==="Quest"||r.type==="Vendor")&&t05QuestName.test(r.label||"")));
   const boss=r.tier05Boss??((r.type==="Dungeon"||r.type==="Drop")&&(item.tier05Required===true||t05BossName.test(r.label||"")));
@@ -624,7 +625,7 @@ export function score(p,f,items){
 // reward is treated as one copy unless a separate repeatable route is known.
 // Acquisition filters constrain new gear, not already-owned locked equipment.
 function ownedFilters(p,f){
- return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
+ return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
 }
 // A player can model a token they already have. Only fully sourced
 // items pass eligibility() and enter the automatic selection pool.
