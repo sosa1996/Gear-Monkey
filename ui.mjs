@@ -108,7 +108,10 @@ export function equippedSetBonuses(items){
   if(!sets.has(key))sets.set(key,{name:set.name,bonuses:new Map()});
   const group=sets.get(key);
   for(const bonus of set.bonuses){
-   if(bonus.active)group.bonuses.set(bonus.text,{pieces:bonus.required,text:bonus.effect});
+   if(!bonus.active)continue;
+   const active={pieces:bonus.required,text:bonus.effect};
+   if(item.tierOne&&[3,5].includes(bonus.required))active.abilityKey="tier"+key+"p"+bonus.required;
+   group.bonuses.set(bonus.text,active);
   }
  }
  return [...sets.values()].filter(set=>set.bonuses.size).map(set=>({

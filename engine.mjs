@@ -296,20 +296,27 @@ export function defaultStatWeights(p,preset){
  return {...p.weights,sta:p.weights.sta??0,spirit:p.weights.spirit??0,hit:p.hitWeight,overcapHit:p.overcapHitWeight??0,exp:p.expertiseWeight,weaponSkill:p.weaponSkillWeight??0};
 }
 function validWeight(v){return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=MAX_STAT_WEIGHT;}
-export function sanitizeWeightOverrides(p,raw,preset){
+function statOverrides(p,raw,preset){
  const result={},defaults=defaultStatWeights(p,preset);
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return result;
  for(const [k,v] of Object.entries(raw))if(Object.hasOwn(defaults,k)&&validWeight(v)&&v!==defaults[k])result[k]=v;
  return result;
 }
+export function sanitizeWeightOverrides(p,raw,preset){
+ const result=statOverrides(p,raw,preset);
+ for(const [key,ability] of Object.entries(tierOneAbilityWeights(p))){
+  if(validWeight(raw?.[key])&&raw[key]!==ability.ep)result[key]=raw[key];
+ }
+ return result;
+}
 export function effectiveStatWeights(p,f){
  p=rogueModeProfile(p,f);
- return {...defaultStatWeights(p,f?.tankPreset),...sanitizeWeightOverrides(p,f?.customWeights,f?.tankPreset)};
+ return {...defaultStatWeights(p,f?.tankPreset),...statOverrides(p,f?.customWeights,f?.tankPreset)};
 }
 function profileWithWeights(p,f){
  if(p.resolvedWeights)return p;
  p=rogueModeProfile(p,f);
- const overrides=sanitizeWeightOverrides(p,f?.customWeights,f?.tankPreset);
+ const overrides=statOverrides(p,f?.customWeights,f?.tankPreset);
  if(!p.tankPresets&&!Object.keys(overrides).length)return p;
  if(p.role==="healer")return {...p,resolvedWeights:true,weights:effectiveStatWeights(p,f)};
  const {hit,overcapHit,exp,overcapExp,def,overcapDefense,weaponSkill,...weights}=effectiveStatWeights(p,f);
@@ -534,6 +541,59 @@ const weaponSetBonuses=[
 function hasSetMembers(items,rule){
  return rule.members.every(id=>items.some(item=>item?.id===id));
 }
+// Ability names come from the Forever tooltips. Each pair is a suggested
+// 3/5-piece EP preference, not simulated DPS. Use modest utility values,
+// larger values for rotational abilities and zero for off-spec talents.
+// The same per-build editor can override any of these, including zeroes.
+const tierOneAbilities={
+ Mage:[
+  [2098,"Counterspell","Arcane Power, Combustion and Fingers of Frost",[2,16]]
+ ],
+ Rogue:[
+  [2099,"Kidney Shot","Eviscerate and Death Mark",[3,18]]
+ ],
+ Warlock:[
+  [2100,"Banish","Life Tap",[2,10]]
+ ],
+ Hunter:[
+  [2101,"Traps","Aimed Shot, Multi-Shot and Strider Kick",[3,20],{Marksmanship:[3,26],Survival:[6,22]}]
+ ],
+ Warrior:[
+  [2102,"Intimidating Shout","Bloodrage",[3,16],{Protection:[3,10]}],
+  [2103,"Challenging Shout","Last Stand",[2,0],{Protection:[10,24]}]
+ ],
+ Priest:[
+  [2104,"Fear Ward","Penance and Prayer of Mending",[4,14]],
+  [2105,"Shackle Undead","Shadow Word: Death",[2,14]]
+ ],
+ Paladin:[
+  [2106,"Hammer of Justice","Judgement",[4,18],{Holy:[2,2],Protection:[2,6],Shockadin:[4,14]}],
+  [2107,"Blessing of Protection","Holy Shock",[3,0],{Holy:[4,12],Shockadin:[4,26]}],
+  [2108,"Turn Undead","Forbearance",[1,3],{Protection:[2,10]}]
+ ],
+ Shaman:[
+  [2109,"Fire and Water totems","Riptide",[3,0],{Restoration:[4,12]}],
+  [2110,"Air and Earth totems","Stormstrike",[3,0],{Enhancement:[6,20]}],
+  [2111,"Earthbind Totem","Lightning Mastery",[2,0],{Elemental:[2,12]}]
+ ],
+ Druid:[
+  [2112,"Rebirth","Swiftmend",[4,12]],
+  [2113,"Challenging Roar","Barkskin",[8,18]],
+  [2114,"Nature's Grasp","Insect Swarm",[2,12]],
+  [2115,"Hibernate","Shifting Power",[2,18]]
+ ]
+};
+export function tierOneAbilityWeights(p,overrides={}){
+ const abilities={};
+ for(const [id,three,five,base,bySpec] of tierOneAbilities[p.className]||[]){
+  const values=bySpec?.[p.name]??base;
+  for(const [pieces,name,value] of [[3,three,values[0]],[5,five,values[1]]]){
+   const key="tier"+id+"p"+pieces;
+   abilities[key]={name:pieces+" piece · "+name,ep:validWeight(overrides?.[key])?overrides[key]:value};
+  }
+ }
+ return abilities;
+}
 // Permanent bonuses from Forever Tier 1 tooltips. Each specialization has
 // its own set ID shared by drops and crafts. Exclude creature-specific effects.
 const tierOneBonuses=new Map();
@@ -555,8 +615,13 @@ function setRules(p,f,items){
   if(!tierSlots.has(id))tierSlots.set(id,new Set());
   tierSlots.get(id).add(item.slot);
  }
+ const abilities=tierSlots.size?tierOneAbilityWeights(p,f?.customWeights):{};
  for(const [id,slots] of tierSlots){
   for(const rule of tierOneBonuses.get(id))if(slots.size>=rule.pieces)rules.push(rule);
+  for(const pieces of [3,5]){
+   const ep=abilities["tier"+id+"p"+pieces]?.ep;
+   if(ep&&slots.size>=pieces)rules.push({id,pieces,stats:{},abilityEP:ep});
+  }
  }
  for(const rule of weaponSetBonuses){
   if(p.role==="healer"||rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.className==="Shaman"))continue;
@@ -581,13 +646,14 @@ function setProcValue(p,rule){
 }
 function activeSetEffects(p,rules,states){
  const stats={};
- let procValue=0;
+ let procValue=0,abilityEP=0;
  for(const [j,rule] of rules.entries()){
   if(setProgress(rule,states[j])<1)continue;
   for(const [k,v] of Object.entries(rule.stats))stats[k]=(stats[k]||0)+v;
   procValue+=setProcValue(p,rule);
+  abilityEP+=rule.abilityEP||0;
  }
- return {stats,procValue};
+ return {stats,procValue,abilityEP};
 }
 export function weaponSetChange(before,after){
  if(!after)return "";
@@ -635,13 +701,13 @@ export function score(p,f,items){
  const equipped=items.filter(Boolean),weapon=equipped.find(i=>["Two-Hand","Main Hand","One-Hand"].includes(i.slot))?.weapon||null,s={};
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
  const rules=setRules(p,f,equipped);
- const {stats:bonus,procValue}=activeSetEffects(p,rules,rules.map(rule=>setState(rule,equipped)));
+ const {stats:bonus,procValue,abilityEP}=activeSetEffects(p,rules,rules.map(rule=>setState(rule,equipped)));
  for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
  const fury=p.dualWield?furyHitDetails(p,f,s,items):null;
  const passive=items.reduce((sum,i,index)=>sum+(i?base(p,i,weapon,p.slots[index],f):0),0)+base(p,{stats:bonus},weapon,null,f);
  const skills=fury?furySkillValue(p,fury.mainSkill,fury.offSkill):0;
  const hasOffhand=fury?.offhandEquipped??(!!weapon&&isOffWeapon(items[p.slots.indexOf("Off Hand")]?.weapon));
- return {stats:s,score:passive+procValue+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,hasOffhand)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
+ return {stats:s,abilityEP,score:passive+procValue+abilityEP+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,hasOffhand)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
 }
 // Compress same-slot options by capped hit/expertise and cross-slot uniqueness before
 // dynamic programming. For the same state only the best additive score can win.
@@ -793,7 +859,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
 
  let bounded=false;
  // The estimated value of each completed set is constant while trimming search states.
- const setValues=bonuses.map(b=>setProcValue(p,b)+base(p,{stats:b.stats})+
+ const setValues=bonuses.map(b=>(b.abilityEP||0)+setProcValue(p,b)+base(p,{stats:b.stats})+
   n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+
   n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
  const partialValue=(st,hasOffhand)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)+hitValue(p,f,st.h/100,st.m,st.o,hasOffhand)+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
@@ -857,12 +923,12 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
    states=trimStates(next,hasOffhand);
   }
   for(const st of states.values()){
-   const {stats:bonusStats,procValue}=activeSetEffects(p,bonuses,st.sets);
+   const {stats:bonusStats,procValue,abilityEP}=activeSetEffects(p,bonuses,st.sets);
    const totalHit=st.h/100+n(bonusStats,"hit"),totalExp=st.e/100+n(bonusStats,"exp");
    const mainSkill=st.m+furyWeaponSkill(bonusStats,p.dualWield&&weapon);
    const offSkill=st.o+furyWeaponSkill(bonusStats,p.dualWield&&offWeapon);
    const skills=p.dualWield?furySkillValue(p,mainSkill,offSkill):0;
-   const value=st.b+skills+procValue+base(p,{stats:bonusStats},weapon,null,f)+hitValue(p,f,totalHit,mainSkill,offSkill,hasOffhand)+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
+   const value=st.b+skills+procValue+abilityEP+base(p,{stats:bonusStats},weapon,null,f)+hitValue(p,f,totalHit,mainSkill,offSkill,hasOffhand)+expertiseValue(p,f,totalExp)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(D,st.d+n(bonusStats,"def"));
    const cappedDefense=Math.min(D,st.d+n(bonusStats,"def"));
    const defenseOrder=prioritizeDefense&&overall?cappedDefense-overall.cappedDefense:0;
    if(defenseOrder>0||defenseOrder===0&&prefer({...st,b:value},overall&&{...overall,b:overall.score})){
@@ -920,5 +986,5 @@ export function referenceDamage(p,settings,items){
    +Math.min(n(s,"exp"),expCap(p,f))*5.155+n(weapon?.stats||{},"dps")*1.34578+setProcs;
  }
  const procDps=setProcs+items.reduce((sum,item,j)=>sum+(item?rogueProcDps(p,item,p.slots[j],f):0),0);
- return (rated.score-procDps*14)*damagePerAp[f.profile]+procDps;
+ return (rated.score-rated.abilityEP-procDps*14)*damagePerAp[f.profile]+procDps;
 }

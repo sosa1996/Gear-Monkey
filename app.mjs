@@ -3,7 +3,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {rogueModeProfile,healingPower,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {tierOneAbilityWeights,rogueModeProfile,healingPower,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
@@ -327,9 +327,9 @@ function renderWeightControls(){
   node("span",{text:weightName(k)}),node("b",{text:fmt(v),class:v!==defaults[k]?"custom-weight":""})
  ]));
  $("weight-mode").textContent=(preset?" · "+preset[0].toUpperCase()+preset.slice(1):"")+(custom?" · Custom":"");
- $("weight-fields").replaceChildren(...entries.map(([k,v])=>{
-  const name=weightName(k),id="weight-"+k;
-  const input=node("input",{type:"number",id,"data-weight-key":k,value:v,min:0,max:MAX_STAT_WEIGHT,step:"any",required:"","aria-label":name+" weight",title:"Default: "+defaults[k]});
+ function weightField(k,v,name,baseline){
+  const id="weight-"+k;
+  const input=node("input",{type:"number",id,"data-weight-key":k,value:v,min:0,max:MAX_STAT_WEIGHT,step:"any",required:"","aria-label":name+" weight",title:"Default: "+baseline});
   const adjust=direction=>{input.value=String(stepWeight(input.valueAsNumber,direction,MAX_STAT_WEIGHT));};
   input.addEventListener("keydown",event=>{
    if(event.key==="ArrowUp"||event.key==="ArrowDown"){event.preventDefault();adjust(event.key==="ArrowUp"?1:-1);}
@@ -339,7 +339,11 @@ function renderWeightControls(){
    node("label",{for:id,text:name}),
    node("div",{class:"weight-stepper"},[input,node("div",{class:"weight-arrows"},[arrow(1),arrow(-1)])])
   ]);
- }));
+ }
+ $("weight-fields").replaceChildren(...entries.map(([k,v])=>weightField(k,v,weightName(k),defaults[k])));
+ const abilities=tierOneAbilityWeights(p,settings.customWeights);
+ $("ability-fields").replaceChildren(...Object.entries(tierOneAbilityWeights(p)).map(([key,ability])=>
+  weightField(key,abilities[key].ep,ability.name+" (EP)",ability.ep)));
  $("weight-reset").disabled=!custom;
  $("weight-feedback").textContent=custom?"Custom weights active.":preset?"Preset weights active.":"Default weights active.";
 }
@@ -525,11 +529,14 @@ function render(){
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
   return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }).filter(Boolean));
- const activeSets=equippedSetBonuses(picks);
+ const activeSets=equippedSetBonuses(picks),abilities=tierOneAbilityWeights(p,settings.customWeights);
  $("gear-set-bonuses").hidden=activeSets.length===0;
  $("gear-set-bonuses-list").replaceChildren(...activeSets.map(set=>node("div",{class:"gear-set-bonus"},[
   node("strong",{text:set.name}),
-  node("ul",{},set.bonuses.map(bonus=>node("li",{text:bonus.pieces+"-piece · "+bonus.text,style:equipStatColor})))
+  node("ul",{},set.bonuses.map(bonus=>{
+   const ability=abilities[bonus.abilityKey];
+   return node("li",{text:bonus.pieces+"-piece · "+bonus.text+(ability?" · "+fmt(ability.ep)+" EP (estimated)":""),style:equipStatColor});
+  }))
  ])));
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
  const now=Date.now(),rankingKey=JSON.stringify([settings,picks.map(i=>i?.id||0),locks,unresolvedLocks(),Math.floor(now/60000)]);
@@ -680,7 +687,7 @@ $("bonus-defense").addEventListener("change",()=>{settings.bonusDefense=clamp($(
 $("weight-form").addEventListener("submit",event=>{
  event.preventDefault();
  if(!$("weight-form").reportValidity())return;
- const values=Object.fromEntries([...$("weight-fields").querySelectorAll("[data-weight-key]")].map(input=>[input.dataset.weightKey,input.valueAsNumber]));
+ const values=Object.fromEntries([...$("weight-form").querySelectorAll("[data-weight-key]")].map(input=>[input.dataset.weightKey,input.valueAsNumber]));
  settings.customWeights=sanitizeWeightOverrides(profile(),values,settings.tankPreset);
  renderWeightControls();changed();
  $("weight-feedback").textContent="Weights applied.";

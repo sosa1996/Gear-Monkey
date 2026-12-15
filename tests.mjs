@@ -3,6 +3,7 @@ import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
+import {tierOneAbilityWeights} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
@@ -1929,6 +1930,55 @@ test("Autofill compares Tier 1 set gains with individual upgrades, including cra
   const before=stats(...plain),after=stats(...four);
   for(const [key,value] of Object.entries(expected)){
    assert.ok(Math.abs((after[key]||0)-(before[key]||0)-value)<1e-6,id+" "+key);
+  }
+ }
+});
+
+test("Tier 1 ability weights change Autofill at three and five pieces for every profile",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const tier=buildOwnedCatalog(await readOwnedCache()).filter(i=>i.tierOne);
+ const now=Date.parse("2026-12-16");
+ const sets={"paladin-ret":2106,"paladin-shock":2107,"paladin-holy":2107,"paladin-prot":2108,
+  "warrior-arms":2102,"warrior-fury":2102,"warrior-prot":2103,"rogue-swords":2099,"rogue-daggers":2099,
+  "hunter-bm":2101,"hunter-mm":2101,"hunter-surv":2101,"shaman-ele":2111,"shaman-enh":2110,"shaman-resto":2109};
+ for(const id of new Set(tier.map(i=>i.tooltipSetId))){
+  const items=tier.filter(i=>i.tooltipSetId===id&&i.tierOneVariant==="dropped");
+  const fields=tierOneAbilityWeights({className:items[0].classes[0]});
+  const bonuses=equippedSetBonuses(items).flatMap(set=>set.bonuses).filter(b=>b.abilityKey);
+  assert.deepEqual(bonuses.map(b=>b.pieces),[3,5],id);
+  assert.ok(bonuses.every(b=>fields[b.abilityKey]),id);
+ }
+ for(const pid of [...Object.keys(PROFILES),"rogue-sub"]){
+  const profile=pid==="rogue-sub"?"rogue-daggers":pid,p=PROFILES[profile],id=String(sets[profile]);
+  const f={...defaults(p),raidsEnabled:true,...(pid==="rogue-sub"?{rogueMode:"sub"}:{})};
+  const rows=tier.filter(i=>i.tooltipSetId===id);
+  const gear=["Shoulder","Hands","Legs","Chest","Head","Feet"].map(slot=>
+   rows.find(i=>i.slot===slot&&i.tierOneVariant===(slot==="Shoulder"?"crafted":"dropped")));
+  const abilities=tierOneAbilityWeights(p);
+  const three=abilities["tier"+id+"p3"].ep,five=abilities["tier"+id+"p5"].ep;
+  assert.ok(three>0&&five>0,pid);
+  if(pid==="paladin-ret"){
+   const withoutUtility=gear.slice(0,3).map((item,j)=>j===2?{...item,tierOne:false}:item);
+   assert.ok(Math.abs(referenceDamage(p,f,gear.slice(0,3))-referenceDamage(p,f,withoutUtility))<1e-6);
+   assert.equal(abilities.tier2107p5.ep,0);
+   assert.deepEqual(sanitizeWeightOverrides(p,{tier2107p5:20,tier2106p3:-1,tier2099p5:5}),{tier2107p5:20});
+  }
+  for(const [count,ep] of [[2,0],[3,three],[4,three],[5,three+five],[6,three+five]]){
+   const rated=score(p,f,gear.slice(0,count));
+   assert.equal(rated.abilityEP,ep,pid+" "+count);
+  }
+  for(const count of [3,5]){
+   const key="tier"+id+"p"+count,last=gear[count-1];
+   const customWeights=sanitizeWeightOverrides(p,{[key]:0});
+   assert.deepEqual(customWeights,{[key]:0});
+   const upgrade={...last,id:990000+count,tierOne:false,tooltip:"",tooltipSetId:null,
+    stats:{...last.stats,crit:(last.stats.crit||0)+.01},approved:true,routes:gear[3].routes,tierOneToken:null};
+   const pool=[...gear.slice(0,count),upgrade];
+   for(const settings of [f,{...f,customWeights}]){
+    const result=optimize(pool,p,settings,now);
+    assert.equal(result.picks[p.slots.indexOf(last.slot)]?.id,settings===f?last.id:upgrade.id,pid+" "+count);
+    assert.ok(Math.abs(result.score-score(p,settings,result.picks).score)<1e-6,pid);
+   }
   }
  }
 });
