@@ -1680,3 +1680,40 @@ test("All item tooltip sources color special stats green without coloring basic 
  assert.match(app,/kind==="special"\?equipStatColor/);
  assert.match(app,/equipStatColor="color:#00ff00"/);
 });
+
+
+test("Reviewed summary tooltips use native ordering and never fake unknown effects",async()=>{
+ const {nativeTooltipText,tooltipDisplayLines,tooltipStatKind}=await import("./ui.mjs");
+ const item={name:"Astral Bindings",slot:"Wrist",armor:"Leather",requiredLevel:60,tooltip:"Astral Bindings\nItem Level 65\nWrist · Leather\n18 Stamina\n20 Attack Power\n0.9% Expertise\n6 Defense\n86 Armor"};
+ const tip=itemTooltip(item,[]);
+ assert.equal(tip.slot,"Wrist");assert.equal(tip.type,"Leather");
+ assert.deepEqual(tip.body,["86 Armor","18 Stamina","Requires Level 60","Equip: 20 Attack Power.","Equip: Reduces chance to be Dodged or Parried by 0.9%.","Equip: Increased Defense 6.","Full tooltip details not yet verified."]);
+ assert.equal(tooltipStatKind(tip.body[3]),"special");
+ const weapon={name:"Example Sword",slot:"One-Hand",weapon:"Sword",requiredLevel:60,tooltip:"Example Sword\nItem Level 65\nOne-Hand · Sword\n11 Strength\n176 Healing\n58 Spell Damage\n31.3 DPS\nSpeed 2.30\n10 fireRes\n5 pen\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored)."};
+ const text=nativeTooltipText(weapon);
+ assert.match(text,/Speed 2\.30\n\(31\.3 damage per second\)/);
+ assert.match(text,/10 Fire Resistance/);
+ assert.match(text,/Equip: Your spells pierce 5 Magical Resistance\./);
+ assert.match(text,/Equip: Increases healing done by up to 176\./);
+ assert.doesNotMatch(text,/Additional effects|Binds when|Durability/);
+ const native={...item,tooltip:"Astral Bindings\nItem Level 65\nBinds when picked up Wrist Leather\n86 Armor\nEquip: 20 Attack Power."};
+ assert.equal(nativeTooltipText(native),native.tooltip);
+});
+
+
+test("Reviewed gear tooltips keep special stats in a separate block below normal attributes",async()=>{
+ const {tooltipBodyGroups,tooltipStatKind,isCompactTooltip}=await import("./ui.mjs");
+ assert.deepEqual(tooltipBodyGroups("12 Stamina\nRestores 4 mana per 5 sec.\n18 Intellect\nRequires Level 60\nEquip: 20 Attack Power.\nDropped by: Boss - Dungeon"),[["12 Stamina","18 Intellect","Requires Level 60"],["Restores 4 mana per 5 sec.","Equip: 20 Attack Power."],["Dropped by: Boss - Dungeon"]]);
+ const records=JSON.parse(readFileSync(new URL("./item cache/reviewed-discoveries.json",import.meta.url),"utf8"));
+ let count=0;
+ for(const item of records){
+  if(!isCompactTooltip(item))continue;
+  count++;
+  const tip=itemTooltip(item,[]);
+  const [base,effects]=tooltipBodyGroups(tip.body.join("\n"));
+  assert.ok(base.every(l=>tooltipStatKind(l)!=="special"),item.name);
+  assert.ok(effects.every(l=>/^Equip:/.test(l)),item.name);
+  assert.ok(!base.some(l=>/\b(?:Healing|Spell Damage|pen|Attack Power|Critical Strike|Expertise|Defense|Hit|Dodge|Parry)\s*$/i.test(l)),item.name);
+ }
+ assert.ok(count>=100);
+});
