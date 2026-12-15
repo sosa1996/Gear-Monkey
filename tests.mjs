@@ -1699,3 +1699,21 @@ test("Reviewed summary tooltips use native ordering and never fake unknown effec
  const native={...item,tooltip:"Astral Bindings\nItem Level 65\nBinds when picked up Wrist Leather\n86 Armor\nEquip: 20 Attack Power."};
  assert.equal(nativeTooltipText(native),native.tooltip);
 });
+
+
+test("Reviewed gear tooltips keep special stats in a separate block below normal attributes",async()=>{
+ const {tooltipBodyGroups,tooltipStatKind,isCompactTooltip}=await import("./ui.mjs");
+ assert.deepEqual(tooltipBodyGroups("12 Stamina\nRestores 4 mana per 5 sec.\n18 Intellect\nRequires Level 60\nEquip: 20 Attack Power.\nDropped by: Boss - Dungeon"),[["12 Stamina","18 Intellect","Requires Level 60"],["Restores 4 mana per 5 sec.","Equip: 20 Attack Power."],["Dropped by: Boss - Dungeon"]]);
+ const records=JSON.parse(readFileSync(new URL("./item cache/reviewed-discoveries.json",import.meta.url),"utf8"));
+ let count=0;
+ for(const item of records){
+  if(!isCompactTooltip(item))continue;
+  count++;
+  const tip=itemTooltip(item,[]);
+  const [base,effects]=tooltipBodyGroups(tip.body.join("\n"));
+  assert.ok(base.every(l=>tooltipStatKind(l)!=="special"),item.name);
+  assert.ok(effects.every(l=>/^Equip:/.test(l)),item.name);
+  assert.ok(!base.some(l=>/\b(?:Healing|Spell Damage|pen|Attack Power|Critical Strike|Expertise|Defense|Hit|Dodge|Parry)\s*$/i.test(l)),item.name);
+ }
+ assert.ok(count>=100);
+});
