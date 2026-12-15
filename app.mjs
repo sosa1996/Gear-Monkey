@@ -617,7 +617,9 @@ function hiddenItemHint(item,p){
  if(item.tierOne&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
  if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
   if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";
-  if(!settings.includeRaidCrafts)return "Turn on Include crafted raid items under Raids.";
+  if(item.tierOneVariant==="crafted"&&!settings.includeRaidCrafts)return "Turn on Include crafted Tier 1 raid items under Raids.";
+  const raids=[...new Set(item.routes.flatMap(r=>r.raidDependencies))];
+  if(!settings.raidsEnabled||!raids.some(raid=>settings.raids.includes(raid)))return "Enable "+raids.join(" or ")+" for the required crafting materials.";
  }
  if(item.tierOneToken&&!item.tierOneToken.raidTBD&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
  if(!item.approved&&!item.tierOneToken)return "Its acquisition is unverified. Check Research items.";

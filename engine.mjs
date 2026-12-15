@@ -331,6 +331,9 @@ export function savedSourceFilters(saved){
  return {types:types.includes("Crafted")?types:[...types,"Crafted"],craftedMode,includeRaidCrafts:saved.includeRaidCrafts!==false,avoidRareDungeonEpics:saved.avoidRareDungeonEpics===true};
 }
 function excludedCraftedItem(item,f){
+ // Only the crafted set variant is controlled by the Tier 1 checkbox.
+ // Other recipes may require the same raid materials.
+ if(f.includeRaidCrafts===false&&item.tierOneVariant==="crafted")return true;
  if(f.craftedMode!=="avoidAll"&&(f.craftedMode!=="avoidEpic"||item.quality!==4))return false;
  return item.sourceTypes?.includes("Crafted")||item.routes?.some(r=>r.type==="Crafted")||/^Crafted$/m.test(item.tooltip||"");
 }
@@ -379,7 +382,6 @@ const questReward=item=>item.tier05===true||/^Beads of Ogre (?:Might|Mojo)$/i.te
 const boeEpic=item=>item.quality===4&&/\bBinds when equipped\b/i.test(item.tooltip||"");
 const worldLabel=/\bworld drops?\b|\brare elites?\b/i;
 function excludedAcquisitionRoute(item,r,f){
-  if(f.includeRaidCrafts===false&&r.type==="Crafted"&&r.raidDependencies?.length)return true;
   if(f.avoidRareDungeonEpics&&rareDungeonEpic(item,r,item.routes))return true;
   const quest=r.tier05QuestReward??(questReward(item)||((r.type==="Quest"||r.type==="Vendor")&&t05QuestName.test(r.label||"")));
   const boss=r.tier05Boss??((r.type==="Dungeon"||r.type==="Drop")&&(item.tier05Required===true||t05BossName.test(r.label||"")));

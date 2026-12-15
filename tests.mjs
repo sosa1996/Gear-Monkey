@@ -494,7 +494,7 @@ test("crafted filters distinguish quality, include recipe-sourced items and rest
  assert.equal(savedSourceFilters(epics).craftedMode,"avoidEpic");
  assert.equal(resetGearFilters(all).craftedMode,"include");
 });
-test("raid crafts can be filtered separately from raid drops and ordinary crafts",async()=>{
+test("the raid crafting checkbox only hides crafted Tier 1 pieces in browsing and Autofill",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const catalog=buildOwnedCatalog(await readOwnedCache());
  const byId=id=>catalog.find(i=>i.id===id);
@@ -502,15 +502,28 @@ test("raid crafts can be filtered separately from raid drops and ordinary crafts
  const shoulder=byId(273910),legs=byId(279265),drop=byId(280929);
  for(const craft of [shoulder,legs]){
   assert.ok(eligibility(craft,p,on,future));
-  assert.ok(!eligibility(craft,p,off,future));
+  assert.equal(eligibility(craft,p,off,future),craft===legs);
+  assert.equal(canBrowse(craft,p,off),craft===legs);
+  assert.equal(planEquip(craft,p,off,[],null,future).status,craft===legs?"equip":"unavailable");
   assert.ok(!eligibility(craft,p,{...on,craftedMode:"avoidEpic"},future));
+  assert.ok(!eligibility(craft,p,{...off,craftedMode:"avoidAll"},future));
   assert.ok(!eligibility(craft,p,{...on,raids:["Onyxia's Lair"]},future));
   assert.ok(lockedItemAllowed(craft,p,off,future));
  }
  assert.ok(eligibility(item(12640),p,off,future));
  assert.ok(eligibility(drop,p,off,future));
  assert.ok(eligibility({...drop,routes:[...shoulder.routes,...drop.routes]},p,off,future));
- assert.ok(!optimize([shoulder,legs],p,off,future).picks.some(Boolean));
+ assert.deepEqual(optimize([shoulder,legs],p,off,future).picks.filter(Boolean).map(i=>i.id),[legs.id]);
+ const raidCrafts=catalog.filter(i=>i.routes.some(r=>r.type==="Crafted"&&r.raidDependencies.length));
+ assert.ok(raidCrafts.some(i=>!i.tierOne));
+ for(const profile of Object.values(PROFILES)){
+  const enabled={...defaults(profile),raidsEnabled:true};
+  const disabled={...enabled,includeRaidCrafts:false};
+  for(const craft of raidCrafts.filter(i=>eligibility(i,profile,enabled,future))){
+   assert.equal(eligibility(craft,profile,disabled,future),!craft.tierOne,craft.name);
+   assert.equal(canBrowse(craft,profile,disabled),!craft.tierOne,craft.name);
+  }
+ }
  assert.equal(savedSourceFilters({}).includeRaidCrafts,true);
  assert.equal(savedSourceFilters(off).includeRaidCrafts,false);
  assert.equal(resetGearFilters(off).includeRaidCrafts,true);
