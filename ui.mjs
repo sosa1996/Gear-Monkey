@@ -98,19 +98,21 @@ export function formatItemStats(item,names,format=String,weaponOnly=false){
  return stats.join(" · ")||(weaponOnly?"":"Special effect");
 }
 
-export function equippedSetBonuses(items){
+export function equippedSetBonuses(items,effects=[]){
  const sets=new Map();
  for(const item of items){
   if(!item?.tooltip)continue;
   const set=itemTooltip(item,items).set;
   if(!set)continue;
   const key=item.tooltipSetId||set.name;
-  if(!sets.has(key))sets.set(key,{name:set.name,bonuses:new Map()});
+  if(!sets.has(key))sets.set(key,{name:set.name,bonuses:new Map(),effects:effects.filter(e=>e.set===Number(key))});
   const group=sets.get(key);
   for(const bonus of set.bonuses){
-   if(!bonus.active)continue;
+   if(!bonus.active||group.bonuses.has(bonus.text))continue;
    const active={pieces:bonus.required,text:bonus.effect};
    if(item.tierOne&&[3,5].includes(bonus.required))active.abilityKey="tier"+key+"p"+bonus.required;
+   const index=group.effects.findIndex(e=>e.pieces===bonus.required);
+   if(index>=0)active.value=group.effects.splice(index,1)[0];
    group.bonuses.set(bonus.text,active);
   }
  }

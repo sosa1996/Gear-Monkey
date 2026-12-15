@@ -3,7 +3,7 @@ import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
-import {tierOneAbilityWeights} from "./engine.mjs";
+import {previewSetEffects,tierOneAbilityWeights} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
@@ -2062,12 +2062,12 @@ test("Tier 1 defaults match every paired WoWSims result including alternate buil
  const report=readFileSync(new URL("./tier-one-wowsims.csv",import.meta.url),"utf8").trim().split(/\r?\n/).slice(1);
  const seen=new Set();
  for(const row of report){
-  const [id,set,pieces,,,,iterations,,off,on,change,margin,unit,raw,ep]=row.split(",");
+  const [id,set,pieces,,,,iterations,,off,on,change,margin,unit,raw,ep,version]=row.split(",");
   const key="tier"+set+"p"+pieces;
-  assert.equal(iterations,"10000");
+  assert.equal(iterations,version==="1.0.64"?"12000":"10000");
   assert.ok(Math.abs(on-off-change)<1e-6);
   if(+change)assert.ok(Math.abs(change/unit-raw)<1e-4);
-  assert.equal(+ep,+change>+margin&&+unit>0?Math.round(raw*10)/10:0);
+  assert.equal(+ep,version==="1.0.64"?Number(Number(raw).toFixed(2)):+change>+margin&&+unit>0?Math.round(raw*10)/10:0);
   const p=PROFILES[id==="rogue-sub"?"rogue-daggers":id==="warrior-fury_2h"?"warrior-fury":id];
   const f={...defaults(p),rogueMode:id==="rogue-sub"?"sub":"ass",twoHandMode:id==="warrior-fury_2h"};
   assert.equal(tierOneAbilityWeights(p,{},f)[key].ep,+ep,id+" "+key);
@@ -2098,7 +2098,7 @@ test("Tier 1 ability weights change Autofill at three and five pieces for every 
    rows.find(i=>i.slot===slot&&i.tierOneVariant===(slot==="Shoulder"?"crafted":"dropped")));
   const abilities=tierOneAbilityWeights(p,{},f);
   const three=abilities["tier"+id+"p3"].ep,five=abilities["tier"+id+"p5"].ep;
-  assert.ok(three>=0&&five>=0,pid);
+  assert.ok(three>=0&&(pid==="hunter-mm"?five===-60.49:five>=0),pid);
   if(pid==="paladin-ret"){
    const withoutUtility=gear.slice(0,3).map((item,j)=>j===2?{...item,tierOne:false}:item);
    assert.ok(Math.abs(referenceDamage(p,f,gear.slice(0,3))-referenceDamage(p,f,withoutUtility))<1e-6);
@@ -2119,10 +2119,66 @@ test("Tier 1 ability weights change Autofill at three and five pieces for every 
    const pool=[...gear.slice(0,count),upgrade];
    for(const settings of [f,{...f,customWeights}]){
     const result=optimize(pool,p,settings,now);
-    assert.equal(result.picks[p.slots.indexOf(last.slot)]?.id,tierOneAbilityWeights(p,settings.customWeights,settings)[key].ep?last.id:upgrade.id,pid+" "+count);
+    assert.equal(result.picks[p.slots.indexOf(last.slot)]?.id,tierOneAbilityWeights(p,settings.customWeights,settings)[key].ep>0?last.id:upgrade.id,pid+" "+count);
     assert.ok(Math.abs(result.score-score(p,settings,result.picks).score)<1e-6,pid);
    }
   }
  }
 });
 
+
+test("crit, AP, haste and hit set bonuses equal a single copy of the same item stats",()=>{
+ const bm=PROFILES["hunter-bm"];
+ const f={...defaults(bm),hitMode:"world",customWeights:{crit:37,ap:2,haste:7,hit:20}};
+ const cap=hitCap(bm,f);
+ for(const [set,count,stats,points,hit,legacy] of [
+  ["2101",2,{haste:1},7,0],["2101",4,{haste:1,ap:24},55,0],
+  ["123",5,{ap:10,crit:1.5},75.5,0],
+  ["143",2,{hit:2},40,0,"devilsaur"],["143",2,{hit:2},10,cap-.5,"devilsaur"],
+  ["143",2,{hit:2},0,cap,"devilsaur"]
+ ]){
+  const pieces=["Head","Shoulder","Chest","Hands","Legs"].slice(0,count).map((slot,j)=>({
+   id:990210+j,slot,name:"Test "+slot,version:"Forever",classes:["Hunter"],quality:4,approved:true,
+   faction:"Both",routes:[{type:"Dungeon",label:"Test",faction:"Both",rank:0,rep:0,verified:true,raidDependencies:[]}],stats:j?{agi:1}:{agi:1,hit},setKey:legacy,
+   tierOne:set==="2101",tooltipSetId:set
+  }));
+  const gear=bm.slots.map(slot=>pieces.find(i=>i.slot===slot)||null);
+  const plain=gear.map(i=>i&&{...i,tierOne:false,tooltipSetId:null,setKey:null});
+  const equivalent=plain.map(i=>i?.slot==="Shoulder"?{...i,stats:{...i.stats,...stats}}:i);
+  const rated=score(bm,f,gear);
+  assert.ok(Math.abs(rated.score-score(bm,f,plain).score-points)<1e-6,set);
+  assert.ok(Math.abs(rated.score-score(bm,f,equivalent).score)<1e-6,set);
+  assert.ok(Math.abs(rated.effects.reduce((n,e)=>n+e.points,0)-points)<1e-6,set);
+  const best=optimize(pieces,bm,f,future);
+  assert.equal(best.picks.filter(Boolean).length,count,set);
+  assert.ok(Math.abs(best.score-rated.score)<1e-6,set);
+ }
+});
+test("Wildstalker counts permanent bonuses once, independent of the final rotation",()=>{
+ const gear=["Head","Shoulder","Chest","Hands","Legs"].map(slot=>({slot,tierOne:true,tooltipSetId:"2101",stats:{}}));
+ for(const [id,shotOrder,ep] of [["hunter-bm","arcane",76.68],["hunter-mm","arcane",-60.49],["hunter-mm","aimed",77.39],["hunter-mm","multi",71.09]]){
+  const p=PROFILES[id],f={...defaults(p),shotOrder},expected=[p.weights.haste,0,24,ep];
+  const rated=score(p,f,gear);
+  assert.deepEqual(rated.effects.map(e=>e.points),expected);
+  assert.deepEqual(previewSetEffects(p,f,gear.slice(0,2),gear[0]).map(e=>e.points),expected);
+  assert.ok(Math.abs(rated.score-expected.reduce((a,b)=>a+b))<1e-6);
+  assert.equal(score(p,f,[...gear.slice(0,3),gear[0]]).stats.ap,undefined);
+ }
+});
+
+test("Autofill compares the extra 10 points at five against keeping the 5 points at three",()=>{
+ const p=PROFILES["hunter-bm"],f={...defaults(p),customWeights:{tier2101p3:5,tier2101p5:10,haste:0,ap:0}};
+ const set=["Head","Shoulder","Chest","Hands","Legs"].map((slot,i)=>({
+  id:991000+i,slot,name:"Test "+slot,version:"Forever",classes:["Hunter"],quality:4,approved:true,
+  faction:"Both",routes:[{type:"Dungeon",label:"Test",faction:"Both",rank:0,rep:0,verified:true,raidDependencies:[]}],
+  stats:{rap:1},tierOne:true,tooltipSetId:"2101"
+ }));
+ assert.equal(score(p,f,set.slice(0,3)).abilityEP,5);
+ assert.equal(score(p,f,set).abilityEP,15);
+ for(const [advantage,count] of [[6,3],[4,5]]){
+  const off=set.slice(3).map(i=>({...i,id:i.id+100,tierOne:false,tooltipSetId:null,stats:{rap:1+advantage}}));
+  const best=optimize([...set,...off],p,f,future);
+  assert.equal(best.picks.filter(i=>i?.tierOne).length,count);
+  assert.equal(best.score,score(p,f,best.picks).score);
+ }
+});
