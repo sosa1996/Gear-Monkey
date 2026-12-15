@@ -259,6 +259,7 @@ export function characterChoices(settings,profiles=PROFILES){
  const classes=new Map();
  for(const v of Object.values(profiles))if(!classes.has(v.className))classes.set(v.className,{value:v.className,label:v.className,icon:v.classIcon||"classicon_"+v.className.toLowerCase().replace(/\s+/g,"")});
  const spec=Object.entries(profiles).filter(([,v])=>v.className===className).map(([id,v])=>({value:id,label:v.name,icon:v.specIcon||"inv_misc_questionmark",secondaryIcon:v.specIconSecondary}));
+ if(className==="Paladin")spec.sort((a,b)=>Number(a.value==="paladin-shock")-Number(b.value==="paladin-shock"));
  const races=Object.entries(p.races).map(([name,v])=>({value:name,label:name,icon:v.icon||"inv_misc_questionmark",description:v.faction}));
  const factions=[...new Set(races.map(v=>v.description))].map(v=>({value:v,label:v,icon:factionIcons[v]||"inv_misc_questionmark"}));
  return {class:{selected:className,choices:[...classes.values()]},spec:{selected:settings.profile,choices:spec},race:{selected:race,choices:races},faction:{selected:faction,choices:factions}};
@@ -357,7 +358,7 @@ export function defaults(profile=PROFILES["paladin-ret"]){
     raidsEnabled:false,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile===PROFILES["rogue-daggers"]?{rogueMode:"ass"}:{}),...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
-export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(p,settings.customWeights,settings.tankPreset)};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(rogueModeProfile(p,settings),settings.customWeights,settings.tankPreset)};}
 export function meleeHitTarget(p,f,mainSkill=0){
  if(p.role==="healer")return 0;
  if(p.spellCaster)return hitModeCap(f,p);
@@ -397,13 +398,18 @@ function excludedAcquisitionItem(item,f){
   const world=boeEpic(item)&&types.includes("Drop")&&(labels.some(s=>worldLabel.test(s))||types.every(t=>t==="Drop"||t==="Other"));
   return !!(f.avoidT05&&questReward(item)||f.avoidT05Bosses&&item.tier05Required||f.avoidBoeWorldEpics&&world);
 }
+function hasRequiredStat(stats,key){
+ if(!key)return true;
+ if(key==="weaponSkill")return Object.keys(stats||{}).some(k=>k.startsWith("skill:")&&stats[k]>0);
+ return stats?.[key]>0;
+}
 export function eligibility(item,p,f,now=Date.now()){
   if(isAQ40Signet(item))item=raidGatedItem(item);
   if(!item||!randomGreenAllowed(item,p.className)||item.version!=="Forever"||item.approved!==true||!Number.isSafeInteger(item.id)||!item.name||!item.stats||!gearSlot(item,p)||!allowsWeaponMode(item,p,f))return false;
   if(!Array.isArray(item.classes)||!item.classes.includes(p.className))return false;
   if(item.faction!=="Both"&&item.faction!==p.races[f.race].faction)return false;
   if(item.armor&&!f.armor.includes(item.armor))return false;
-  if(item.quality<f.quality||f.requiredStat&&!(item.stats[f.requiredStat]>0))return false;
+  if(item.quality<f.quality||!hasRequiredStat(item.stats,f.requiredStat))return false;
   if(excludedCraftedItem(item,f)||!Array.isArray(item.routes)||!item.routes.length)return false;
   return item.routes.some(r=>{
     if(excludedAcquisitionRoute(item,r,f))return false;
@@ -479,7 +485,7 @@ export function expertiseValue(p,f,value){
  const soft=p.overcapExpWeight===undefined?capped:Math.min(p.expertiseBehind,capped);
  return soft*p.expertiseWeight+(capped-soft)*(p.overcapExpWeight||0);
 }
-export function canBrowse(item,p,f){return !!item&&randomGreenAllowed(item,p.className)&&allowsWeaponMode(item,p,f)&&item.version==="Forever"&&item.classes?.includes(p.className)&&!!gearSlot(item,p)&&(!item.armor||f.armor.includes(item.armor))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&(!f.requiredStat||item.stats?.[f.requiredStat]>0)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
+export function canBrowse(item,p,f){return !!item&&randomGreenAllowed(item,p.className)&&allowsWeaponMode(item,p,f)&&item.version==="Forever"&&item.classes?.includes(p.className)&&!!gearSlot(item,p)&&(!item.armor||f.armor.includes(item.armor))&&item.quality>=f.quality&&!excludedAcquisitionItem(item,f)&&hasRequiredStat(item.stats,f.requiredStat)&&(!item.faction||item.faction==="Both"||item.faction===p.races[f.race].faction);}
 
 
 export function rankingPreferenceEnabled(items,p,f,now=Date.now()){
@@ -702,12 +708,14 @@ export function score(p,f,items){
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
  const rules=setRules(p,f,equipped);
  const {stats:bonus,procValue,abilityEP}=activeSetEffects(p,rules,rules.map(rule=>setState(rule,equipped)));
+ // Spell power also heals. Resolve overlaps per item before adding the set effect.
+ const healing=p.role==="healer"?equipped.reduce((sum,i)=>sum+healingPower(i.stats),healingPower(bonus)):0;
  for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
  const fury=p.dualWield?furyHitDetails(p,f,s,items):null;
  const passive=items.reduce((sum,i,index)=>sum+(i?base(p,i,weapon,p.slots[index],f):0),0)+base(p,{stats:bonus},weapon,null,f);
  const skills=fury?furySkillValue(p,fury.mainSkill,fury.offSkill):0;
  const hasOffhand=fury?.offhandEquipped??(!!weapon&&isOffWeapon(items[p.slots.indexOf("Off Hand")]?.weapon));
- return {stats:s,abilityEP,score:passive+procValue+abilityEP+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,hasOffhand)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
+ return {stats:s,healing,abilityEP,score:passive+procValue+abilityEP+skills+hitValue(p,f,n(s,"hit"),fury?.mainSkill,fury?.offSkill,hasOffhand)+expertiseValue(p,f,n(s,"exp"))+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),n(s,"def"))};
 }
 // Compress same-slot options by capped hit/expertise and cross-slot uniqueness before
 // dynamic programming. For the same state only the best additive score can win.

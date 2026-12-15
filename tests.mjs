@@ -1,7 +1,7 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
+import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {tierOneAbilityWeights} from "./engine.mjs";
 import assert from "node:assert/strict";
@@ -249,6 +249,47 @@ test("a specialization retains multiple independent sets and shared snapshots ro
  reload.put(copy,{...shared,picks:[]});
  assert.deepEqual(reload.get(first).picks,[12640]);
  assert.equal(readSharedBuild("#%"),null);
+ for(const broken of [{...raid,locks:"invalid"},{...raid,picks:[{}]}]){
+  assert.equal(readSharedBuild(new URL(buildLink("https://example.org/",broken)).hash),null);
+ }
+});
+test("edits to a partially loaded build preserve unrelated pending IDs",()=>{
+ const a={id:10},b={id:20},c={id:30},ids=[10,20,40];
+ assert.deepEqual(pendingAfterEdit(ids,[a,b,null],[b,a,null]),[20,10,40]);
+ assert.deepEqual(pendingAfterEdit(ids,[a,b,null],[null,b,null]),[null,20,40]);
+ assert.deepEqual(pendingAfterEdit(ids,[a,b,null],[a,c,null]),[10,30,40]);
+ assert.equal(pendingAfterEdit(ids,[a,b,null],[a,b,c]),null);
+ assert.equal(pendingAfterEdit(null,[a],[null]),null);
+});
+test("failed storage writes keep a snapshot of the latest edit until storage recovers",()=>{
+ const records=new Map();
+ let full=false;
+ const library=setLibrary({getItem:key=>records.get(key),setItem(key,value){
+  if(full)throw Error("quota");
+  records.set(key,value);
+ }});
+ const build={settings:{profile:"paladin-ret"},picks:[10]};
+ const id=library.create(build,"First");
+ full=true;
+ library.put(id,build);
+ build.picks[0]=20;
+ library.put(id,build);
+ build.picks[0]=30;
+ assert.equal(library.hasUnsaved(),true);
+ assert.deepEqual(library.get(id).picks,[20]);
+ full=false;
+ library.put(id,build);
+ assert.equal(library.hasUnsaved(),false);
+ assert.deepEqual(library.get(id).picks,[30]);
+});
+test("weapon skill filters match the per-weapon stats in the catalog",()=>{
+ const settings={...f,requiredStat:"weaponSkill"};
+ const gear={...item(12640),stats:{"skill:Sword":3}};
+ for(const check of [canBrowse,eligibility]){
+  assert.equal(check(gear,p,settings,future),true);
+  assert.equal(check({...gear,stats:{str:3}},p,settings,future),false);
+ }
+ assert.equal(optimize([gear],p,settings,future).picks[0]?.id,gear.id);
 });
 test("Auto-fill scores hit without requiring the cap, and respects locks and exclusions",()=>{
  const settings={...f,talent:0,extraHit:0,race:"Human"};
@@ -1369,6 +1410,9 @@ test("new healer specs score healing and mana without hit or double counting spe
   assert.equal(score(p,f,gear).score,50);
   gear[0]={...base,stats:{sp:50}};
   assert.equal(score(p,f,gear).score,50);
+  const set=["Shoulder","Chest","Hands","Legs"].map(slot=>({slot,tierOne:true,tooltipSetId:id==="paladin-holy"?"2107":"2109",stats:{}}));
+  assert.equal(score(p,f,[base,gear[0],...set.slice(0,3)]).healing,100);
+  assert.equal(score(p,f,[base,gear[0],...set]).healing,126);
   assert.equal(hitModeCap(f,p),0);
   assert.equal(referenceDamage(p,f,gear),0);
  }
@@ -1387,6 +1431,8 @@ test("Daggers mode changes poison-hit scoring and survives filter reset",()=>{
  assert.equal(f.rogueMode,"ass");
  assert.ok(hitValue(p,f,14)>hitValue(p,{...f,rogueMode:"sub"},14));
  assert.equal(resetGearFilters({...f,rogueMode:"sub"}).rogueMode,"sub");
+ const customWeights={crit:32,haste:32,overcapHit:30};
+ assert.deepEqual(resetGearFilters({...f,rogueMode:"sub",customWeights}).customWeights,customWeights);
 });
 
 test("Holy damage does not incorrectly count as healing for a healer",()=>{const p=PROFILES["paladin-holy"],f=defaults(p);assert.equal(score(p,f,[{...item(12640),stats:{holyPower:20}}]).score,0);});
@@ -1402,6 +1448,7 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  const p=PROFILES["paladin-shock"],f=defaults(p),ret=PROFILES["paladin-ret"];
  assert.equal(p.role,"dps");assert.equal(f.profile,"paladin-shock");
  assert.equal(characterChoices(f).spec.choices.find(x=>x.value===f.profile).label,"Shockadin");
+ assert.deepEqual(characterChoices(f).spec.choices.map(s=>s.label),["Retribution","Protection","Holy","Shockadin"]);
  assert.equal(f.twoHandMode,true);
  assert.equal(bonusSpellHit(p,f),8);assert.equal(bonusHit(p,f),0);
  assert.equal(hitCap(p,f),8);assert.equal(spellGearCap(p,f),9);

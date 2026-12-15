@@ -2,7 +2,10 @@ export function readSharedBuild(hash) {
   if (!hash || hash.length > 250000) return null;
   try {
     const build = JSON.parse(decodeURIComponent(hash.slice(1)));
-    return build?.settings && Array.isArray(build.picks) ? build : null;
+    if(!build?.settings||typeof build.settings.profile!=="string"||!Array.isArray(build.picks))return null;
+    if(!build.picks.every(id=>id==null||Number.isSafeInteger(id)))return null;
+    if(build.locks!=null&&!Array.isArray(build.locks))return null;
+    return build;
   } catch {
     return null;
   }
@@ -15,17 +18,39 @@ export function buildLink(location, build) {
   return url.href;
 }
 
+// While a saved set loads, keep missing IDs in untouched slots. An edit may
+// change multiple positions (for example a ring swap or a two-hander).
+export function pendingAfterEdit(ids,before,after){
+  if(!ids)return null;
+  const next=after.map((item,j)=>item?.id??(before[j]?null:ids[j]??null));
+  return next.some((id,j)=>id&&!after[j])?next:null;
+}
+
 // One record per set lets two tabs edit different sets independently.
 export function setLibrary(storage) {
   const prefix = "gm-set-v2:";
-  const memory = new Map();
+  const memory = new Map(),unsaved = new Set();
   function read(key) {
-    try { return JSON.parse(storage?.getItem(key) ?? "null") ?? memory.get(key); }
-    catch { return memory.get(key); }
+    if (!unsaved.has(key)) {
+      try {
+        const saved=storage?.getItem(key);
+        if(saved!=null)return JSON.parse(saved);
+      } catch {}
+    }
+    return memory.has(key)?JSON.parse(memory.get(key)):undefined;
   }
   function write(key, data) {
-    memory.set(key, data);
-    try { storage?.setItem(key, JSON.stringify(data)); } catch {}
+    const snapshot=JSON.stringify(data);
+    memory.set(key,snapshot);
+    try {
+      if(storage){
+        storage.setItem(key,snapshot);
+        unsaved.delete(key);
+        return;
+      }
+    } catch {}
+    // A full or unavailable store may still return an older value.
+    unsaved.add(key);
   }
   function list(profile) {
     const ids = read(prefix + "list:" + profile);
@@ -40,6 +65,7 @@ export function setLibrary(storage) {
   }
   return {
     list, create,
+    hasUnsaved: () => unsaved.size>0,
     get: id => read(prefix + id),
     put: (id, build) => write(prefix + id, build),
     last: profile => read(prefix + "active:" + profile),
