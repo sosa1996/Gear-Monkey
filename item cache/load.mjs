@@ -53,6 +53,18 @@ export function buildOwnedCatalog({raw,registry,reviewed,direct,sourceEvidence},
   if(!old?.approved||old.name!==item.name||old.slot!==item.slot||old.weapon!==item.weapon||old.armor!==item.armor)continue;
   byId.set(item.id,raidGatedItem({...old,stats:item.stats,tooltip:item.tooltip,quality:item.quality,icon:realItemIcon(item.icon)?item.icon:old.icon,itemLevel:item.itemLevel,requiredLevel:item.requiredLevel,speed:item.speed,classes:item.classes,uniqueGroup:item.uniqueGroup||old.uniqueGroup,updatedAt:item.updatedAt}));
  }
+ // Prefer the actual cached Wowhead tooltip over a compact reviewed summary
+ // when the identity, equipment type and all scored stats agree.
+ for(const item of parsed){
+  const old=byId.get(item.id);
+  if(!old||old.name!==item.name||old.slot!==item.slot||old.weapon!==item.weapon||old.armor!==item.armor)continue;
+  const rows=String(old.tooltip||"").split("\n");
+  if(!/^Item Level \d+$/.test(rows[1]||"")||!(rows[2]?.includes(" · ")||rows[2]===old.slot))continue;
+  if(!Object.keys(old.stats||{}).every(k=>Math.abs((old.stats[k]||0)-(item.stats?.[k]||0))<0.001))continue;
+  if(!Object.keys(item.stats||{}).every(k=>Math.abs((old.stats?.[k]||0)-(item.stats[k]||0))<0.001))continue;
+  if(!/\b(?:Binds when|Soulbound|Equip:|Use:|Durability|Chance on hit:)\b/i.test(item.tooltip||""))continue;
+  byId.set(item.id,{...old,tooltip:item.tooltip,tooltipSetId:item.tooltipSetId||old.tooltipSetId,setMembers:item.setMembers||old.setMembers});
+ }
  // Icon metadata can be used independently of acquisition approval and stat parsing.
  for(const row of merged){
   const item=byId.get(row.itemId);
