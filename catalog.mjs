@@ -376,6 +376,23 @@ const tierOneTokens={
  Chest:["Hyjal Summit","The Wild King","Heart of Flesh, Heart of Stone"],
  Feet:["Hyjal Summit","Tracker Stillwind","The Path of Frost"]
 };
+// The turn-in quests identify the pieces independently of where the tokens drop.
+const tierOneTurnIns={
+ Chest:{piece:"Chestguard",Warden:279024,Sentinel:279025,Harbinger:279026,quest:tierOneTokens.Chest[2],zone:"Shaper's Terrace"},
+ Hands:{piece:"Gloves",Warden:279034,Sentinel:279035,Harbinger:279036,quest:"Blood Pact",zone:"Dire Maul West"},
+ Legs:{piece:"Leggings",Warden:279037,Sentinel:279038,Harbinger:279039,quest:"A Kingly Tribute",zone:"Dire Maul North"}
+};
+const tokenClasses={Warden:["Hunter","Mage","Druid"],Sentinel:["Paladin","Rogue","Priest"],Harbinger:["Warrior","Shaman","Warlock"]};
+function tierOneTurnIn(i){
+ const turnIn=tierOneTurnIns[i.slot];
+ if(!turnIn||!i.setMembers?.some(m=>m.ids[0]===i.id))return null;
+ const group=Object.keys(tokenClasses).find(g=>tokenClasses[g].includes(i.classes[0]));
+ if(!group)return null;
+ const id=turnIn[group];
+ return {id,name:"Corrupted "+turnIn.piece+" of the "+group,quest:turnIn.quest,zone:turnIn.zone,
+  evidence:"https://www.wowhead.com/forever/item="+id,questEvidence:"https://wowforeverraid.com/tier-tokens",
+  manualOnly:!tierOneTokens[i.slot]};
+}
 function tierOneRoutes(i,x,recipes){
  const set=tierOneSetId(x.tooltipHtml);
  if(!set||i.classes.length!==1||i.quality!==4||i.requiredLevel!==60)return null;
@@ -392,8 +409,17 @@ function tierOneRoutes(i,x,recipes){
   // not a restriction on the buyer. Either raid supplies the essence.
   return ["The Barrow Deeps","Hyjal Summit"].map(raid=>makeRoute(i,"Crafted",profession+" · Malleable Essence of Nature · "+raid,{raidDependencies:[raid],evidence:tierOneCraftGuide,recipeEvidence:recipe.itemUrl,confidence:"guide"}));
  }
+ if(!knownStats||!/Binds when picked up/i.test(i.tooltip))return [];
+ const turnIn=tierOneTurnIn(i);
+ if(turnIn){
+  i.tierOneToken=turnIn;
+  i.sourceTypes=["Raid"];
+  i.sourceLabels=[turnIn.name+" · "+turnIn.quest+" · "+turnIn.zone];
+  i.evidence.push(turnIn.evidence,turnIn.questEvidence);
+  if(turnIn.manualOnly)i.acquisitionNote="Requires "+turnIn.name+". The token's drop location is unknown.";
+ }
  const token=tierOneTokens[i.slot];
- if(!knownStats||!token||!/Binds when picked up/i.test(i.tooltip))return [];
+ if(!token)return [];
  const [raid,boss,quest]=token;
  return [makeRoute(i,"Raid",raid+" · "+boss,{raidDependencies:[raid],boss,tokenQuest:quest,classNames:i.classes,confidence:"guide",evidence:tierOneGuide})];
 }
@@ -486,7 +512,7 @@ export function normalizeAll(raw,registry=null,audit=null){
   if(tierRoutes!==null){
    // Ignore generic/legacy source labels for these new sets.
    i.routes=tierRoutes;
-   if(!tierRoutes.length)i.acquisitionNote="Tier 1 acquisition or current stats require verification.";
+   if(!tierRoutes.length&&!i.acquisitionNote)i.acquisitionNote="Tier 1 acquisition or current stats require verification.";
   }
   // Generic dungeon labels may conceal a summon boss; keep them flagged unless
   // explicit boss information establishes a separate, ordinary acquisition route.

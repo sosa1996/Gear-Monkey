@@ -1822,3 +1822,51 @@ test("Tier 1 dropped and crafted variants retain separate stats, IDs and acquisi
  }
 });
 
+test("Tier 1 chest tokens have a raid source, gloves and leggings support manual planning only",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const {canPlanItem}=await import("./engine.mjs");
+ const catalog=buildOwnedCatalog(await readOwnedCache());
+ const rows=catalog.filter(i=>i.tierOneToken);
+ const now=Date.parse("2026-12-16T00:00:00Z");
+ const groups={Warden:["Druid","Mage","Hunter"],Sentinel:["Paladin","Rogue","Priest"],Harbinger:["Shaman","Warrior","Warlock"]};
+ const slots={Chest:["Heart of Flesh, Heart of Stone",279024],Hands:["Blood Pact",279034],Legs:["A Kingly Tribute",279037]};
+ assert.equal(rows.length,54);
+ for(const [slot,[quest,id]] of Object.entries(slots)){
+  const pieces=rows.filter(i=>i.slot===slot);
+  assert.equal(new Set(pieces.map(i=>i.tooltipSetId)).size,18);
+  for(const i of pieces){
+   const t=i.tierOneToken,group=Object.keys(groups).find(g=>groups[g].includes(i.classes[0]));
+   assert.equal(i.tierOneVariant,"dropped");
+   assert.equal(t.id,id+Object.keys(groups).indexOf(group));
+   assert.ok(t.name.endsWith("of the "+group));
+   assert.equal(t.quest,quest);
+   const lines=itemTooltip(i,[]).sources;
+   assert.ok(lines.includes(t.name)&&lines.some(s=>s.includes(quest)));
+   if(slot==="Chest"){
+    assert.equal(i.routes[0].boss,"The Wild King");
+    assert.deepEqual(i.routes[0].raidDependencies,["Hyjal Summit"]);
+   }else{
+    assert.equal(i.routes.length,0);
+    assert.ok(lines.includes("Token drop location unknown"));
+   }
+   for(const p of Object.values(PROFILES).filter(p=>p.className===i.classes[0])){
+    const filters={...defaults(p),raidsEnabled:true,craftedMode:"avoidAll"};
+    assert.equal(canPlanItem(i,p,filters,now),true,i.name);
+    assert.equal(canPlanItem(i,p,{...filters,raidsEnabled:false},now),false);
+    assert.equal(canPlanItem(i,p,{...filters,raids:[]},now),false);
+    assert.equal(eligibility(i,p,filters,now),slot==="Chest");
+   }
+  }
+ }
+ const p=PROFILES["paladin-ret"],f={...defaults(p),raidsEnabled:true};
+ const gloves=rows.find(i=>i.id===280925),legs=rows.find(i=>i.id===280927);
+ const plan=planEquip(gloves,p,f,[],null,now);
+ assert.equal(plan.status,"equip");
+ assert.equal(planEquip(legs,p,f,plan.picks,null,now).status,"equip");
+ assert.equal(canPlanItem(gloves,p,{...f,armor:["Cloth"]},now),false);
+ assert.equal(canPlanItem(gloves,p,{...f,requiredStat:"agi"},now),false);
+ assert.equal(canPlanItem({...gloves,tierOneToken:undefined},p,f,now),false);
+ assert.equal(optimize([gloves,legs],p,f,now).picks.filter(Boolean).length,0);
+ assert.equal(optimize([gloves,legs],p,f,now,plan.picks).picks[plan.index].id,gloves.id);
+});
+

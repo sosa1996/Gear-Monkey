@@ -626,8 +626,16 @@ export function score(p,f,items){
 function ownedFilters(p,f){
  return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
 }
+// A player can model a token they already have. Only fully sourced
+// items pass eligibility() and enter the automatic selection pool.
+export function canPlanItem(item,p,f,now=Date.now()){
+ if(!item?.tierOneToken?.manualOnly)return eligibility(item,p,f,now);
+ return item.tierOneVariant==="dropped"&&item.approved===false&&item.routes.length===0&&
+  item.sourceVerification?.status!=="unavailable"&&f.raidsEnabled&&
+  f.raids.some(raid=>Object.hasOwn(RAIDS,raid)&&now>=Date.parse(RAIDS[raid]))&&canBrowse(item,p,f);
+}
 export function lockedItemAllowed(item,p,f,now=Date.now()){
- return eligibility(item,p,ownedFilters(p,f),now);
+ return canPlanItem(item,p,ownedFilters(p,f),now);
 }
 export function equipmentGroup(item,p,f,now=Date.now()){
  if(!item)return null;
@@ -664,7 +672,7 @@ export function toggleSlotSelection(p,activeIndex,index){
 }
 export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedIndices=[],baseline=null){
  const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
- if(!eligibility(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
+ if(!canPlanItem(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
  const locks=new Set(lockedIndices),current=p.slots.map((_,j)=>items[j]||null);
  const indices=p.slots.map((slot,j)=>slotFits(item,slot,p)?j:-1).filter(j=>j>=0);
  if(!indices.length)return fail("No compatible equipment slot.");
