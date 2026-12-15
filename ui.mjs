@@ -289,9 +289,58 @@ function tooltipSourceLines(item,lines){
  return {lines:body,sources:groupSourceLabels(remaining)};
 }
 
+// Reviewed guide summaries are not native tooltips. Render known fields in
+// game order without inventing bind type, durability, weapon damage or procs.
+export function isCompactTooltip(item){
+ const rows=String(item.tooltip||"").split(/\r?\n/);
+ return rows[0]===item.name&&/^Item Level \d+$/.test(rows[1]||"")&&
+  (rows[2]?.includes(" · ")||rows[2]===item.slot)&&
+  rows.slice(3).some(l=>/^\d+(?:\.\d+)?%?\s+(?:Healing|Spell Damage|DPS|Hit|Critical Strike|Expertise|Defense|Attack Power|Armor|Stamina|Strength|Agility|Intellect|Spirit)\b/.test(l));
+}
+export function nativeTooltipText(item){
+ if(!isCompactTooltip(item))return item.tooltip||"";
+ const rows=item.tooltip.split(/\r?\n/),header=rows[2].replace(/\s+·\s+/g," ");
+ const armor=[],attributes=[],damage=[],effects=[],other=[];
+ let healing=null,spell=null;
+ const resist={arcaneRes:"Arcane Resistance",fireRes:"Fire Resistance",frostRes:"Frost Resistance",natureRes:"Nature Resistance",shadowRes:"Shadow Resistance"};
+ const school={arcanePower:"Arcane",firePower:"Fire",frostPower:"Frost",naturePower:"Nature",shadowPower:"Shadow",holyPower:"Holy"};
+ for(const line of rows.slice(3)){
+  if(/^Equip: Additional effects or conditional bonuses/i.test(line))continue;
+  const m=line.match(/^([+-]?\d+(?:\.\d+)?)(%?)\s+(.+)$/);
+  if(!m){if(/^Speed\s/.test(line))damage.push(line);else if(line)other.push(line);continue;}
+  const [,v,p,k]=m,n=v+p;
+  if(k==="Armor"||k==="Block Value"){armor.push(v+" "+(k==="Block Value"?"Block":k));continue;}
+  if(k==="DPS"){damage.push("("+v+" damage per second)");continue;}
+  if(/^(Strength|Agility|Stamina|Intellect|Spirit)$/.test(k)||resist[k]){attributes.push(v+" "+(resist[k]||k));continue;}
+  if(k==="Healing"){healing=v;continue;}
+  if(k==="Spell Damage"){spell=v;continue;}
+  const effect={
+   "Attack Power":v+" Attack Power.",
+   "Hit":"Improves your chance to hit by "+n+".",
+   "Critical Strike":"Improves your chance to get a critical strike by "+n+".",
+   "Expertise":"Reduces chance to be Dodged or Parried by "+n+".",
+   "Defense":"Increased Defense "+v+".",
+   "Dodge":"Increases your chance to dodge by "+n+".",
+   "Parry":"Increases your chance to parry by "+n+".",
+   "pen":"Your spells pierce "+v+" Magical Resistance.",
+   "Mana per 5 sec":"Restores "+v+" mana per 5 sec.",
+   "Health per 5 sec":"Restores "+v+" health per 5 sec."
+  }[k]||(school[k]?"Increases "+school[k]+" spell damage by "+v+".":null);
+  if(effect)effects.push("Equip: "+effect);else other.push(line);
+ }
+ if(healing!==null&&spell!==null&&healing===spell)effects.push("Equip: Increases damage and healing done by magical spells and effects by up to "+spell+".");
+ else {
+  if(healing!==null)effects.push("Equip: Increases healing done by up to "+healing+".");
+  if(spell!==null)effects.push("Equip: Increases spell damage by up to "+spell+".");
+ }
+ const speed=damage.filter(l=>/^Speed /.test(l)),dps=damage.filter(l=>!/^Speed /.test(l));
+ const requires=Number(item.requiredLevel)>0?["Requires Level "+item.requiredLevel]:[];
+ return [rows[0],rows[1],header,...speed,...dps,...armor,...attributes,...requires,...effects,...other,"Full tooltip details not yet verified."].join("\n");
+}
+
 const setHeader=/^(.+?)\s+\(\d+\/(\d+)\)(?:[ \t]+(.*))?$/;
 export function itemTooltip(item,equipped){
- const {lines,sources}=tooltipSourceLines(item,(item.tooltip||"").split(/\r?\n/).map(line=>line.trim()));
+ const {lines,sources}=tooltipSourceLines(item,nativeTooltipText(item).split(/\r?\n/).map(line=>line.trim()));
  if(lines[0]===item.name)lines.shift();
  const body=[],header=[];
  const binding=/\b(?:Binds when (?:picked up|equipped|used)|Soulbound|Binds to account)\b/i;
