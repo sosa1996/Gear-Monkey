@@ -1687,7 +1687,7 @@ test("Reviewed summary tooltips use native ordering and never fake unknown effec
  const item={name:"Astral Bindings",slot:"Wrist",armor:"Leather",requiredLevel:60,tooltip:"Astral Bindings\nItem Level 65\nWrist · Leather\n18 Stamina\n20 Attack Power\n0.9% Expertise\n6 Defense\n86 Armor"};
  const tip=itemTooltip(item,[]);
  assert.equal(tip.slot,"Wrist");assert.equal(tip.type,"Leather");
- assert.deepEqual(tip.body,["86 Armor","18 Stamina","Requires Level 60","Equip: Increases attack power by 20.","Equip: Reduces chance to be Dodged or Parried by 0.9%.","Equip: Increased Defense 6.","Full tooltip details not yet verified."]);
+ assert.deepEqual(tip.body,["86 Armor","18 Stamina","Requires Level 60","Equip: Increases attack power by 20.","Equip: Reduces chance to be Dodged or Parried by 0.9%.","Equip: Increased Defense 6."]);
  assert.equal(tooltipStatKind(tip.body[3]),"special");
  const weapon={name:"Example Sword",slot:"One-Hand",weapon:"Sword",requiredLevel:60,tooltip:"Example Sword\nItem Level 65\nOne-Hand · Sword\n11 Strength\n176 Healing\n58 Spell Damage\n31.3 DPS\nSpeed 2.30\n10 fireRes\n5 pen\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored)."};
  const text=nativeTooltipText(weapon);
@@ -1749,4 +1749,14 @@ test("Special stats use full Equip descriptions rather than abbreviated stat lab
  const [base,effects]=tooltipBodyGroups("+20 Stamina\n0.9% Critical Strike\nRequires Level 60\nEquip: +20 Attack Power.");
  assert.deepEqual(base,["+20 Stamina","Requires Level 60"]);
  assert.deepEqual(effects,["Equip: Improves your chance to get a critical strike by 0.9%.","Equip: Increases attack power by 20."]);
+});
+
+
+test("Developer verification notes never appear in native item tooltip rows",async()=>{
+ const {nativeTooltipText,tooltipDisplayLines,tooltipBodyGroups}=await import("./ui.mjs");
+ const item={name:"Example Ring",slot:"Finger",requiredLevel:60,tooltip:"Example Ring\nItem Level 65\nFinger\n10 Stamina\n0.9% Critical Strike\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored).\nFull tooltip details not yet verified."};
+ const tip=itemTooltip(item,[]);
+ assert.doesNotMatch(nativeTooltipText(item),/not yet verified|Additional effects|not scored/i);
+ assert.deepEqual(tooltipBodyGroups(tip.body.join("\n")),[["10 Stamina","Requires Level 60"],["Equip: Improves your chance to get a critical strike by 0.9%."],[]]);
+ assert.deepEqual(tooltipDisplayLines("20 Armor\nFull tooltip details not yet verified.\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored).\nEquip: Increases attack power by 20."),["20 Armor","Equip: Increases attack power by 20."]);
 });

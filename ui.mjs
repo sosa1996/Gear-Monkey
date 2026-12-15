@@ -135,9 +135,10 @@ export function tooltipStatKind(text){
 }
 // Imported tooltips occasionally put requirements directly after a stat.
 // Split these before coloring so class restrictions and source text stay white.
+const isTooltipDevNote=line=>/^\s*(?:Full tooltip details not yet verified\.?|(?:Equip:\s*)?Additional effects or conditional bonuses\b)/i.test(line);
 export function tooltipDisplayLines(text){
  return String(text??"").split(/\r?\n/).flatMap(line=>{
-  if(/^\s*(?:Item Level\b|Sell Price\s*:|Vendor (?:Price|Value)\s*:)/i.test(line))return [];
+  if(isTooltipDevNote(line)||/^\s*(?:Item Level\b|Sell Price\s*:|Vendor (?:Price|Value)\s*:)/i.test(line))return [];
   if(/^\s*(?:Dropped by|Sold by|Drop Chance|Source|Quest Reward|Reward from)\s*:/i.test(line))return [line];
   return line.split(/\s+(?=(?:Equip|Use|Chance on hit|Classes|Races|Dropped by|Sold by|Drop Chance)\s*:|Requires (?:Level|[A-Z])\b)/g);
  });
@@ -198,7 +199,7 @@ export function tooltipBodyGroups(text){
   const line=raw.trim();
   if(!line)continue;
   const kind=tooltipStatKind(line);
-  if(kind==="source"||/^(?:["“]|Full tooltip details not yet verified\.)/.test(line)){
+  if(kind==="source"||/^["“]/.test(line)){
    footer.push(line);section=footer;
   }else if(kind==="special"){
    effects.push(nativeEquipDescription(line));section=effects;
@@ -372,7 +373,7 @@ export function nativeTooltipText(item){
  const resist={arcaneRes:"Arcane Resistance",fireRes:"Fire Resistance",frostRes:"Frost Resistance",natureRes:"Nature Resistance",shadowRes:"Shadow Resistance"};
  const school={arcanePower:"Arcane",firePower:"Fire",frostPower:"Frost",naturePower:"Nature",shadowPower:"Shadow",holyPower:"Holy"};
  for(const line of rows.slice(3)){
-  if(/^Equip: Additional effects or conditional bonuses/i.test(line))continue;
+  if(isTooltipDevNote(line))continue;
   const m=line.match(/^([+-]?\d+(?:\.\d+)?)(%?)\s+(.+)$/);
   if(!m){if(/^Speed\s/.test(line))damage.push(line);else if(line)other.push(line);continue;}
   const [,v,p,k]=m,n=v+p;
@@ -403,7 +404,7 @@ export function nativeTooltipText(item){
  const speed=damage.filter(l=>/^Speed /.test(l)),dps=damage.filter(l=>!/^Speed /.test(l));
  const classes=Array.isArray(item.classes)&&item.classes.length>0&&item.classes.length<9?["Classes: "+item.classes.join(", ")]:[];
  const requires=Number(item.requiredLevel)>0?["Requires Level "+item.requiredLevel]:[];
- return [rows[0],rows[1],header,...speed,...dps,...armor,...attributes,...classes,...requires,...effects,...other,"Full tooltip details not yet verified."].join("\n");
+ return [rows[0],rows[1],header,...speed,...dps,...armor,...attributes,...classes,...requires,...effects,...other].join("\n");
 }
 
 const setHeader=/^(.+?)\s+\(\d+\/(\d+)\)(?:[ \t]+(.*))?$/;
