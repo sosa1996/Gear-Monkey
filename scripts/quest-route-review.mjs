@@ -25,6 +25,28 @@ const reviewedQuestObjects=new Map([
 // These specific collection objectives and their locations are described
 // on the linked Wowhead Forever quest pages. Preserve the full chain checks.
 const reviewedQuestObjectives=new Map([
+ ["97490:278091",[269213,"drop","Winterspring"]],
+ ["92011:250775",[571603,"object","Mount Hyjal"]],
+ ["92011:269244",[572028,"object","Mount Hyjal"]],
+ ["92011:269246",[572022,"object","Mount Hyjal"]],
+ ["93407:263227",[617435,"object","Mount Hyjal"]],
+ ["93444:274162",[264867,"drop","Mount Hyjal"]],
+ ["93444:274151",[249493,"drop","Mount Hyjal"]],
+ ["92533:273828",[264570,"drop","Mount Hyjal"]],
+ ["92533:273832",[249551,"drop","Mount Hyjal"]],
+ ["92317:272973",[249226,"drop","Mount Hyjal"]],
+ ["92335:253239",[650227,"object","Mount Hyjal"]],
+ ["92500:272974",[650219,"object","Mount Hyjal"]],
+ ["95380:273008",[243509,"drop","Mount Hyjal"]],
+ ["95317:274396",[260422,"drop","Mount Hyjal"]],
+ ["96262:273304",[651048,"object","Mount Hyjal"]],
+ ["95378:273290",[260818,"drop","Mount Hyjal"]],
+ ["95378:273291",[260444,"drop","Mount Hyjal"]],
+ ["95378:273292",[260443,"drop","Mount Hyjal"]],
+ ["95319:268990",[652442,"object","Mount Hyjal"]],
+ ["95319:274412",[637622,"object","Mount Hyjal"]],
+ ["97404:278097",[269275,"drop","Winterspring"]],
+ ["97404:278098",[269276,"drop","Winterspring"]],
  ["4503:11830",[9163,"drop","Un'Goro Crater"]],
  ["4503:11831",[9166,"drop","Un'Goro Crater"]],
  ["5242:13207",[9517,"drop","Felwood"]],
@@ -270,7 +292,9 @@ export function questRouteReview(db,kb,lead,{locations=db?questLocationIndex(db)
    // The quest-provided Egg of Hakkar becomes a Filled Egg once the
    // Avatar's Essence is collected. The essence still needs its own proof.
    const filledEgg=qid===3528&&id===10662&&arr(x[20]).includes(10663)&&db.item?.[10662]?.[0]==="Filled Egg of Hakkar";
-   const proof=filledEgg?{id,method:"quest-provided-item",sourceId:3528,raids:[]}:objectiveProof(db,locations,market,done,qid,id);
+   const filledWaterskin=qid===93830&&id===263030&&db.item?.[id]?.[0]==="Filled Hyjal Waterskin";
+   const proof=filledEgg||filledWaterskin?{id,method:"quest-provided-item",sourceId:qid,raids:[],
+    evidence:"https://www.wowhead.com/forever/quest="+qid}:objectiveProof(db,locations,market,done,qid,id);
    if(!proof)return arr(x[20]).includes(id)?"Required quest source items need review":"Quest item objective dependencies require review";
    for(const raid of proof.raids)raids.add(raid);
    tier05Boss||=!!proof.summon;
