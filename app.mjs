@@ -377,7 +377,7 @@ function tooltipStatLines(text){
    const names=line.replace(/^Classes:\s*/i,"").split(/,\s*/);
    return node("div",{class:"tip-row"},["Classes: ",...names.flatMap((name,index)=>[...(index?[", "]:[]),nativeTipNode("span",name,"",tooltipClassColors[name]?"color:"+tooltipClassColors[name]:null)])]);
   }
-  return nativeTipNode("div",line,"tip-row"+(line==="Full tooltip details not yet verified."?" tip-unverified":""),kind==="special"?equipStatColor:kind==="source"?"color:#fff":null);
+  return nativeTipNode("div",line,"tip-row",kind==="special"?equipStatColor:kind==="source"?"color:#fff":null);
  });
 }
 function showTip(e,i){
