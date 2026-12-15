@@ -476,7 +476,8 @@ export function canBrowse(item,p,f){return !!item&&randomGreenAllowed(item,p.cla
 
 
 export function rankingPreferenceEnabled(items,p,f,now=Date.now()){
- return p.className==="Paladin"&&p.name==="Retribution"&&!items.some(i=>i.routes?.some(r=>r.raidDependencies?.length&&eligibility({...i,routes:[r]},p,f,now)));
+ return p.className==="Paladin"&&p.name==="Retribution"&&!items.some(i=>
+  i.tierOneToken?.raidTBD?canPlanItem(i,p,f,now):i.routes?.some(r=>r.raidDependencies?.length&&eligibility({...i,routes:[r]},p,f,now)));
 }
 const WEAPON_SLOTS=["Two-Hand","One-Hand","Main Hand","Off Hand","Ranged"];
 export function rawStatsOnly(i,f={}){
@@ -533,8 +534,30 @@ const weaponSetBonuses=[
 function hasSetMembers(items,rule){
  return rule.members.every(id=>items.some(item=>item?.id===id));
 }
+// Permanent bonuses from Forever Tier 1 tooltips. Each specialization has
+// its own set ID shared by drops and crafts. Exclude creature-specific effects.
+const tierOneBonuses=new Map();
+for(const [ids,two,four] of [
+ [["2098","2100","2105","2111","2114"],{hit:1},{sp:14}],
+ [["2099"],{hit:1},{ap:24}],
+ [["2101","2102","2106","2110","2115"],{haste:1},{ap:24}],
+ [["2103","2108","2113"],{def:7},{exp:1.2}],
+ [["2104","2107","2109","2112"],{spirit:10},{healing:26,sp:9}]
+]){
+ for(const id of ids)tierOneBonuses.set(id,[{id,pieces:2,stats:two},{id,pieces:4,stats:four}]);
+}
 function setRules(p,f,items){
  const rules=[...(p.setBonuses||[])];
+ const tierSlots=new Map();
+ for(const item of items){
+  if(!item.tierOne||!tierOneBonuses.has(item.tooltipSetId))continue;
+  const id=item.tooltipSetId;
+  if(!tierSlots.has(id))tierSlots.set(id,new Set());
+  tierSlots.get(id).add(item.slot);
+ }
+ for(const [id,slots] of tierSlots){
+  for(const rule of tierOneBonuses.get(id))if(slots.size>=rule.pieces)rules.push(rule);
+ }
  for(const rule of weaponSetBonuses){
   if(p.role==="healer"||rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.className==="Shaman"))continue;
   if(hasSetMembers(items,rule))rules.push(rule);
@@ -542,6 +565,7 @@ function setRules(p,f,items){
  return rules;
 }
 function setState(rule,items){
+ if(rule.id)return Math.min(rule.pieces,items.filter(i=>i.tierOne&&i.tooltipSetId===rule.id).length);
  if(!rule.members)return Math.min(rule.pieces,items.filter(i=>i.setKey===rule.key).length);
  return items.reduce((mask,i)=>{
   const index=rule.members.indexOf(i.id);
@@ -627,11 +651,12 @@ export function score(p,f,items){
 function ownedFilters(p,f){
  return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
 }
-// A player can model a token they already have. Only fully sourced
-// items pass eligibility() and enter the automatic selection pool.
+// Manual picks and Autofill can use known glove and leg token rewards
+// with any open raid selected, without claiming a verified drop location.
 export function canPlanItem(item,p,f,now=Date.now()){
- if(!item?.tierOneToken?.manualOnly)return eligibility(item,p,f,now);
- return item.tierOneVariant==="dropped"&&item.approved===false&&item.routes.length===0&&
+ if(!item?.tierOneToken?.raidTBD)return eligibility(item,p,f,now);
+ return item.tierOne&&item.tierOneVariant==="dropped"&&["Hands","Legs"].includes(item.slot)&&
+  item.approved===false&&item.routes?.length===0&&
   item.sourceVerification?.status!=="unavailable"&&f.raidsEnabled&&
   f.raids.some(raid=>Object.hasOwn(RAIDS,raid)&&now>=Date.parse(RAIDS[raid]))&&canBrowse(item,p,f);
 }
@@ -650,7 +675,7 @@ export function normalizeEquipped(items,p,f,now=Date.now(),lockedIndices=[],keep
  const groups=new Set(),locks=new Set(lockedIndices),result=p.slots.map(()=>null);
  const indices=p.slots.map((_,j)=>j).sort((a,b)=>Number(locks.has(b))-Number(locks.has(a)));
  for(const j of indices){
-  const i=items[j],allowed=keepOwned||locks.has(j)?lockedItemAllowed:eligibility;
+  const i=items[j],allowed=keepOwned||locks.has(j)?lockedItemAllowed:canPlanItem;
   if(!i||!slotFits(i,p.slots[j],p)||!allowed(i,p,f,now))continue;
   if(handConflict(i,p.slots[j],p,result)>=0)continue;
   const g=equipmentGroup(i,p,f,now);
@@ -723,7 +748,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  if(fixed.some((i,j)=>i!==normalized[j]))throw Error("A locked item no longer meets equipment restrictions.");
  const lockedGroups=new Set(fixed.filter(Boolean).map(i=>equipmentGroup(i,p,f,now)).filter(Boolean));
  const excluded=new Set(excludedIds);
- const pool=items.filter(i=>!excluded.has(i?.id)&&eligibility(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
+ const pool=items.filter(i=>!excluded.has(i?.id)&&canPlanItem(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
  const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100);
  const prioritizeDefense=defenseCapMode(p,f);
  const E=Math.round(expCap(p,f)*100),D=p.defenseWeight!==undefined||prioritizeDefense?defenseGearTarget(p,f):0;
@@ -767,9 +792,13 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  const stateLimit=pool.length>80?(p.dualWield?320:p.role==="tank"||p.twoHandWeapons?640:Infinity):Infinity;
 
  let bounded=false;
+ // The estimated value of each completed set is constant while trimming search states.
+ const setValues=bonuses.map(b=>setProcValue(p,b)+base(p,{stats:b.stats})+
+  n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+
+  n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
  const partialValue=(st,hasOffhand)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)+hitValue(p,f,st.h/100,st.m,st.o,hasOffhand)+expertiseValue(p,f,st.e/100)+((p.defenseWeight||0)-(p.defenseAfterWeight||0))*st.d+bonuses.reduce((v,b,j)=>{
   const progress=setProgress(b,st.sets[j]);
-  return v+progress*(setProcValue(p,b)+base(p,{stats:b.stats})+n(b.stats,"hit")*p.hitWeight+n(b.stats,"exp")*p.expertiseWeight+n(b.stats,"def")*((p.defenseWeight||0)-(p.defenseAfterWeight||0)));
+  return v+progress*setValues[j];
  },0);
  function trimStates(next,hasOffhand){
   if(next.size<=stateLimit)return next;

@@ -391,7 +391,7 @@ function tierOneTurnIn(i){
  const id=turnIn[group];
  return {id,name:"Corrupted "+turnIn.piece+" of the "+group,quest:turnIn.quest,zone:turnIn.zone,
   evidence:"https://www.wowhead.com/forever/item="+id,questEvidence:"https://wowforeverraid.com/tier-tokens",
-  manualOnly:!tierOneTokens[i.slot]};
+  raidTBD:!tierOneTokens[i.slot]};
 }
 function tierOneRoutes(i,x,recipes){
  const set=tierOneSetId(x.tooltipHtml);
@@ -416,7 +416,7 @@ function tierOneRoutes(i,x,recipes){
   i.sourceTypes=["Raid"];
   i.sourceLabels=[turnIn.name+" · "+turnIn.quest+" · "+turnIn.zone];
   i.evidence.push(turnIn.evidence,turnIn.questEvidence);
-  if(turnIn.manualOnly)i.acquisitionNote="Requires "+turnIn.name+". The token's drop location is unknown.";
+  if(turnIn.raidTBD)i.acquisitionNote="Requires "+turnIn.name+". The token's drop location is unknown.";
  }
  const token=tierOneTokens[i.slot];
  if(!token)return [];

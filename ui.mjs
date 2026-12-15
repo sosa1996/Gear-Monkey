@@ -356,9 +356,9 @@ function tooltipSourceLines(item,lines){
  const remaining=sources.filter(entry=>!used.has(entry)).map(entry=>dropRoute(entry)?bossSourceLabel(entry.label):entry.label);
  const token=item.tierOneToken;
  if(token){
-  const tokenSources=token.manualOnly?[]:groupSourceLabels(remaining);
+  const tokenSources=token.raidTBD?[]:groupSourceLabels(remaining);
   tokenSources.push(token.name,token.quest+" · "+token.zone,"Loren Ravenlock · Mount Hyjal");
-  if(token.manualOnly)tokenSources.push("Token drop location unknown");
+  if(token.raidTBD)tokenSources.push("Token drop location unknown");
   return {lines:body,sources:tokenSources};
  }
  return {lines:body,sources:groupSourceLabels(remaining)};

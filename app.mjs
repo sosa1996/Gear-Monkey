@@ -550,11 +550,10 @@ function render(){
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  const rankingSlot=slot||((p.trinketGuide&&matches.every(i=>i.slot==="Trinket"))?"Trinket":"");
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,rankingSlot,sort));
- $("count").textContent=matches.length+" matches · "+pool.filter(i=>i.approved).length+" eligible · "+catalog.length+" catalog gear";
+ $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
  $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason,picks:planned})=>{
   const worn=picks.some(x=>x?.id===i.id),locked=locks.some(j=>picks[j]?.id===i.id)||action==="blocked"&&/locked/.test(reason);
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
-  const tokenPlan=i.tierOneToken?.manualOnly;
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
   const unavailable=i.sourceVerification?.status==="unavailable";
@@ -579,7 +578,7 @@ function render(){
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-ep":scoreHint,tabindex:scoreHint?0:null,"aria-label":scoreHint,text:locked?"Locked":worn?"Worn":blocked?(research?(unavailable?"Unavailable":"Source unverified"):"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted"}),b,...(research||tokenPlan?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-ep":scoreHint,tabindex:scoreHint?0:null,"aria-label":scoreHint,text:locked?"Locked":worn?"Worn":blocked?(research?(unavailable?"Unavailable":"Source unverified"):"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  if(!evaluated.length&&search){
   const exact=catalog.find(i=>searchText(i.name)===search&&i.classes.includes(p.className)&&gearSlot(i,p));
@@ -602,13 +601,13 @@ function hiddenItemHint(item,p){
  if(!allowsWeaponMode(item,p,settings))return "Turn off two hander mode to see this item.";
  if(slot&&!slotFits(item,slot,p))return "Select All slots or "+gearSlot(item,p)+" to see this item.";
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
- if(item.tierOneToken?.manualOnly&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to see this Tier 1 item.";
+ if(item.tierOneToken?.raidTBD&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to see this Tier 1 item.";
  if(item.tierOne&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
  if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
   if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";
   if(!settings.includeRaidCrafts)return "Turn on Include crafted raid items under Raids.";
  }
- if(item.tierOneToken&&!item.tierOneToken.manualOnly&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
+ if(item.tierOneToken&&!item.tierOneToken.raidTBD&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
  if(!item.approved&&!item.tierOneToken)return "Its acquisition is unverified. Check Research items.";
  if(settings.avoidBoeWorldEpics&&item.routes.every(r=>r.boeWorldEpic))return "Turn off Avoid BoE world epics to include this item.";
  if(item.routes.length&&item.routes.every(r=>!settings.types.includes(r.type)&&r.type!=="Raid"))return "Enable the "+[...new Set(item.routes.map(r=>r.type))].join(" or ")+" source filter.";
@@ -797,7 +796,7 @@ async function refresh(manual=false){
    }
   }
   if(!current())return;
-  const res=await fetch("/api/catalog?schema=21&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema=22&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();

@@ -1843,7 +1843,7 @@ test("Tier 1 dropped and crafted variants retain separate stats, IDs and acquisi
  }
 });
 
-test("Tier 1 chest tokens have a raid source, gloves and leggings support manual planning only",async()=>{
+test("Tier 1 chest tokens have a raid source and TBD gloves and leggings support Autofill",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const {canPlanItem}=await import("./engine.mjs");
  const catalog=buildOwnedCatalog(await readOwnedCache());
@@ -1887,7 +1887,49 @@ test("Tier 1 chest tokens have a raid source, gloves and leggings support manual
  assert.equal(canPlanItem(gloves,p,{...f,armor:["Cloth"]},now),false);
  assert.equal(canPlanItem(gloves,p,{...f,requiredStat:"agi"},now),false);
  assert.equal(canPlanItem({...gloves,tierOneToken:undefined},p,f,now),false);
- assert.equal(optimize([gloves,legs],p,f,now).picks.filter(Boolean).length,0);
+ const onlyDrops={...f,includeRaidCrafts:false,raids:["Onyxia's Lair"]};
+ const fill=(filters,excluded=[])=>optimize([gloves,legs],p,filters,now,[],excluded).picks.filter(Boolean).map(i=>i.id);
+ assert.deepEqual(fill(onlyDrops),[gloves.id,legs.id]);
+ assert.deepEqual(fill(onlyDrops,[gloves.id]),[legs.id]);
+ assert.deepEqual(fill({...f,raidsEnabled:false}),[]);
+ assert.deepEqual(fill({...f,raids:[]}),[]);
+ assert.deepEqual(fill({...f,armor:["Cloth"]}),[]);
+ assert.equal(canPlanItem(gloves,p,f,Date.parse("2026-12-01")),false);
+ assert.equal(rankingPreferenceEnabled([gloves,legs],p,f,now),false);
  assert.equal(optimize([gloves,legs],p,f,now,plan.picks).picks[plan.index].id,gloves.id);
+});
+
+test("Autofill compares Tier 1 set gains with individual upgrades, including crafted and locked pieces",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const tier=buildOwnedCatalog(await readOwnedCache()).filter(i=>i.tierOne);
+ const p=PROFILES["paladin-ret"],f={...defaults(p),raidsEnabled:true},now=Date.parse("2026-12-16");
+ const [gloves,legs,chest,shoulders,helm]=[280925,280927,280928,273910,280930].map(id=>tier.find(i=>i.id===id));
+ const other=tier.find(i=>i.tooltipSetId==="2107"&&i.slot==="Legs"&&i.tierOneVariant==="dropped");
+ const stats=(...items)=>score(p,f,items).stats;
+ assert.equal(stats(gloves,other).haste||0,0);
+ assert.equal(stats(gloves,legs).haste,1);
+ assert.equal(stats(gloves,legs,chest).ap||0,0);
+ assert.equal(stats(gloves,legs,chest,shoulders,helm).ap,24);
+ const alternative={...chest,id:999901,slot:"Legs",name:"Off-set leggings",tierOne:false,tooltipSetId:null,tooltip:"",tierOneToken:null,stats:{...legs.stats,ap:15}};
+ const bestLegs=(items,fixed=[])=>{
+  const result=optimize([...items,legs,alternative],p,f,now,fixed);
+  assert.ok(Math.abs(result.score-score(p,f,result.picks).score)<1e-6);
+  return result.picks[p.slots.indexOf("Legs")].id;
+ };
+ assert.equal(bestLegs([]),alternative.id);
+ assert.equal(bestLegs([gloves]),legs.id);
+ assert.equal(bestLegs([gloves,chest]),alternative.id);
+ assert.equal(bestLegs([chest,shoulders],planEquip(gloves,p,f,[],null,now).picks),legs.id);
+ for(const [id,expected] of [
+  ["2099",{hit:1,ap:24}],["2106",{haste:1,ap:24}],["2107",{spirit:10,healing:26,sp:9}],
+  ["2108",{def:7,exp:1.2}],["2111",{hit:1,sp:14}]
+ ]){
+  const four=tier.filter(i=>i.tooltipSetId===id&&i.tierOneVariant==="dropped").slice(0,4);
+  const plain=four.map(i=>({...i,tierOne:false}));
+  const before=stats(...plain),after=stats(...four);
+  for(const [key,value] of Object.entries(expected)){
+   assert.ok(Math.abs((after[key]||0)-(before[key]||0)-value)<1e-6,id+" "+key);
+  }
+ }
 });
 
