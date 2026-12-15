@@ -431,10 +431,10 @@ function itemLink(i,icon=false,eager=false){
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i){
- const sources=i.routes.filter(r=>{const copy={...i,routes:[r]};return eligible(copy)}).map(r=>r.label).join(" / ");
- const variant=i.tierOneVariant==="crafted"?"Crafted":i.tierOneVariant==="dropped"?"Dropped":"";
- if(i.tierOneToken)return ["Dropped",sources,...i.sourceLabels].filter(Boolean).join(" · ");
- return variant?variant+" · "+sources:sources;
+ if(i.tierOneVariant==="dropped")return i.routes.find(r=>r.type==="Raid")?.raidDependencies?.[0]||"TBD";
+ const sources=i.routes.filter(r=>eligible({...i,routes:[r]})).map(r=>r.label);
+ if(i.tierOneVariant==="crafted")return ["Crafted",sources[0]?.split(" · ")[0]].filter(Boolean).join(" · ");
+ return sources.join(" / ");
 }
 function attachMetricTooltip(card,id,lines){
  card.classList.add("metric-with-tooltip");
@@ -538,7 +538,7 @@ function render(){
  }
  const pool=rankingCache.pool;
  const candidates=research?catalog.filter(i=>!i.approved&&isCatalogGear(i)&&canBrowse(i,p,settings)&&(!i.sourceTypes?.length||i.guideSources?.length||i.sourceTypes.some(t=>settings.types.includes(t)||t==="Raid"&&settings.raidsEnabled||t==="WorldBoss"&&settings.types.includes("Drop")))):pool;
- const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||searchText(i.name+" "+sourceText(i)+" "+(i.sourceLabels||[]).join(" ")+" "+details(i)).includes(search)));
+ const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||searchText([i.name,sourceText(i),...(i.sourceLabels||[]),...(i.tierOne?[i.tierOneVariant,...i.routes.map(r=>r.label)]:[]),details(i)].join(" ")).includes(search)));
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
  function candidate(i){
   const key=i.id+":"+(targetIndex??"any");
@@ -555,11 +555,11 @@ function render(){
   const worn=picks.some(x=>x?.id===i.id),locked=locks.some(j=>picks[j]?.id===i.id)||action==="blocked"&&/locked/.test(reason);
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const tokenPlan=i.tierOneToken?.manualOnly;
-  const labels={equip:tokenPlan?"Plan with token":"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
-  const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):tokenPlan&&action==="equip"?"Requires "+i.tierOneToken.name+". Lock this piece to keep it during Autofill.":reason;
+  const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
+  const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
   const unavailable=i.sourceVerification?.status==="unavailable";
   const b=node("button",{text:research?(unavailable?"Unavailable":i.sourceVerification?.status==="observed"?"Source observed":i.sourceVerification?.status==="corroborated"?"Source corroborated":"Unverified source"):locked&&(blocked||equipped)?"Locked":equipped?"Worn":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=null;picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
-  const source=node("div",{class:"source",text:tokenPlan&&!unavailable?sourceText(i)+" · Token drop location unknown":unavailable?i.acquisitionNote:(research?(i.sourceVerification?.status==="observed"?"Source observed in Forever · ":i.sourceVerification?.status==="corroborated"?"Source corroborated · ":i.sourceVerification?.status==="lead"?"ForeverDB source lead · ":"Unverified acquisition · ")+((i.sourceLabels||[]).join(" / ")||"Source pending"):sourceText(i))+" "});
+  const source=node("div",{class:"source",text:unavailable?i.acquisitionNote:research&&!i.tierOne?(i.sourceVerification?.status==="observed"?"Source observed in Forever · ":i.sourceVerification?.status==="corroborated"?"Source corroborated · ":i.sourceVerification?.status==="lead"?"ForeverDB source lead · ":"Unverified acquisition · ")+((i.sourceLabels||[]).join(" / ")||"Source pending"):sourceText(i)});
   const excluded=autoFillExclusions.has(i.id);
   const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
   let scoreHint=null;
@@ -602,7 +602,7 @@ function hiddenItemHint(item,p){
  if(!allowsWeaponMode(item,p,settings))return "Turn off two hander mode to see this item.";
  if(slot&&!slotFits(item,slot,p))return "Select All slots or "+gearSlot(item,p)+" to see this item.";
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
- if(item.tierOneToken?.manualOnly&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to plan with "+item.tierOneToken.name+".";
+ if(item.tierOneToken?.manualOnly&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to see this Tier 1 item.";
  if(item.tierOne&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
  if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
   if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";
