@@ -2980,9 +2980,9 @@
     }
   ],
   "pendingIds": [],
-  "lastAttemptAt": "2026-12-14T08:52:18.312Z",
+  "lastAttemptAt": "2026-12-15T11:53:18.208Z",
   "lastError": "Wowhead access limited: HTTP 403",
-  "blockedUntil": "2026-12-15T08:52:18.312Z",
+  "blockedUntil": "2026-12-16T11:53:18.381Z",
   "checked": {
     "273884": "2026-12-15T06:41:29.018Z",
     "273885": "2026-12-15T06:41:29.016Z",
