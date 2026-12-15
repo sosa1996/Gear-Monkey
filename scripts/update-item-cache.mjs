@@ -78,6 +78,7 @@ export function tierOneRefreshIds(raw){
   if(!tierOneSetId(row.tooltipHtml)||row.sourceTypes?.includes("Recipe"))continue;
   ids.add(row.itemId);
   for(const match of row.tooltipHtml.matchAll(/<!--si([\d:]+)-->/g))for(const id of match[1].split(":").map(Number))if(validId(id))ids.add(id);
+  for(const match of row.tooltipHtml.matchAll(/Item #(\d+)/g))if(validId(Number(match[1])))ids.add(Number(match[1]));
  }
  return [...ids];
 }
@@ -89,7 +90,7 @@ async function main(){
  const byId=new Map(state.records.map(r=>[r.itemId,r])),checked={...state.checked},pending=new Set((state.pendingIds||[]).filter(validId));
  try{
  const rawIds=new Set(owned.raw.map(x=>x.itemId)),reviewIds=new Set(owned.reviewed.map(x=>x.id));
- const tierIds=tierOneRefreshIds(owned.raw).sort((a,b)=>Number(b>=280000)-Number(a>=280000));
+ const tierIds=tierOneRefreshIds(owned.raw).sort((a,b)=>Number(b>=280000)-Number(a>=280000)||Date.parse(checked[a]||"1970-01-01")-Date.parse(checked[b]||"1970-01-01"));
  let attempted=0;
  for(const id of tierIds.filter(id=>!checked[id]||Date.now()-Date.parse(checked[id])>=DAY).slice(0,max)){
   attempted++;
@@ -98,7 +99,7 @@ async function main(){
    const row=tooltipRecord(id,tip,now),old=byId.get(id);
    if(old&&realItemIcon(old.iconName)&&!realItemIcon(row.iconName))row.iconName=old.iconName;
    // Do not replace a fully populated item with an armor-only placeholder.
-   if(!/<!--stat\d+-->|<span class="q2">Equip:/i.test(row.tooltipHtml)){pending.add(id);continue;}
+   if(!/<!--stat\d+-->|<span class="q2">Equip:/i.test(row.tooltipHtml)){checked[id]=now;pending.add(id);continue;}
    byId.set(id,row);checked[id]=now;pending.delete(id);
   }catch(err){if(/access limited/i.test(err.message))throw err;pending.add(id);}
  }
@@ -116,6 +117,7 @@ async function main(){
    const tip=JSON.parse(await get("https://nether.wowhead.com/tooltip/item/"+id+"?dataEnv=16"));
    const row=tooltipRecord(id,tip,now),old=byId.get(id);
    if(old&&realItemIcon(old.iconName)&&!realItemIcon(row.iconName))row.iconName=old.iconName;
+   if(tierIds.includes(id)&&!/<!--stat\d+-->|<span class="q2">Equip:/i.test(row.tooltipHtml)){checked[id]=now;pending.add(id);continue;}
    if(!old||old.name!==row.name||old.tooltipHtml!==row.tooltipHtml||old.iconName!==row.iconName)byId.set(id,row);
    checked[id]=now;pending.delete(id);
   }catch(err){
