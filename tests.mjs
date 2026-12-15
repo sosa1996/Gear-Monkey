@@ -1666,3 +1666,17 @@ test("Random enchantment greens are excluded unless a class BiS guide lists thei
  const raw={itemId:9937,name:"Abjurer's Bands",itemUrl:"https://www.wowhead.com/forever/item=9937",itemExpansion:"Forever",sourceTypes:["Dungeon"],sourceLabels:["Scholomance"],sourcePhases:[1],tooltipHtml:'<b class="q2">Abjurer\'s Bands</b><br>Item Level 48<br><table width="100%"><tr><td>Wrist</td><th><span class="q1">Cloth</span></th></tr></table><br>Requires Level 43<br>&lt;Random enchantment&gt;'};
  assert.equal(normalizeAll([raw]).some(i=>i.id===9937),false);
 });
+
+test("All item tooltip sources color special stats green without coloring basic stats, restrictions or acquisition sources",async()=>{
+ const {tooltipStatKind,tooltipDisplayLines}=await import("./ui.mjs");
+ for(const line of ["Equip: Increased Defense 4.","Restores +4 mana per 5 sec.","Restores +9 health per 5 sec.","+9 Ranged Attack Power","1.5% Critical Strike Chance","12 Holy Spell Damage","3 Spell Hit","10 Healing Power","5 Sword Skill","Defense: 4","Increases damage and healing done by magical spells and effects by up to 15.","Improves your chance to hit by 1.0%.","Reduces chance to be Dodged or Parried by 1.0%.","Use: Increases Spirit by 72 for 15 sec.","Chance on hit: Stuns target for 1 sec."])assert.equal(tooltipStatKind(line),"special",line);
+ for(const line of ["1930 Armor","35 Block","+7 Agility","-5 Stamina","15 Nature Resistance","Speed 3.60","(56.53 damage per second)","Requires Level 60","Requires Fishing (1)","Classes: Paladin","Durability 100 / 100","Unique-Equipped","\"Increases healing.\""])assert.equal(tooltipStatKind(line),"normal",line);
+ for(const line of ["Dropped by: Scarlet High Clerist - Scholomance","Sold by: Merchant","Drop Chance: 22.73%","Source: Deadliest Catch"])assert.equal(tooltipStatKind(line),"source",line);
+ const lines=tooltipDisplayLines("Restores +4 mana per 5 sec. Classes: Mage\n1930 Armor Equip: Increased Defense +4.\nDropped by: Boss - Dungeon");
+ assert.deepEqual(lines,["Restores 4 mana per 5 sec.","Classes: Mage","1930 Armor","Equip: Increased Defense 4.","Dropped by: Boss - Dungeon"]);
+ assert.deepEqual(lines.map(tooltipStatKind),["special","normal","normal","special","source"]);
+ const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
+ assert.match(app,/tooltipDisplayLines\(text\)/);
+ assert.match(app,/kind==="special"\?equipStatColor/);
+ assert.match(app,/equipStatColor="color:#00ff00"/);
+});
