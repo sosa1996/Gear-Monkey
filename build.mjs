@@ -33,6 +33,7 @@ const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex")
 const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
 await mkdir("dist",{recursive:true});
 await copyFile("favicon.ico","dist/favicon.ico");
+await copyFile("tier-one-wowsims.csv","dist/tier-one-wowsims.csv");
 await mkdir("dist/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){
  await copyFile("assets/horde/"+asset,"dist/assets/horde/"+asset);

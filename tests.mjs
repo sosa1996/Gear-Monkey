@@ -2058,6 +2058,24 @@ test("Autofill compares Tier 1 set gains with individual upgrades, including cra
  }
 });
 
+test("Tier 1 defaults match every paired WoWSims result including alternate builds",()=>{
+ const report=readFileSync(new URL("./tier-one-wowsims.csv",import.meta.url),"utf8").trim().split(/\r?\n/).slice(1);
+ const seen=new Set();
+ for(const row of report){
+  const [id,set,pieces,,,,iterations,,off,on,change,margin,unit,raw,ep]=row.split(",");
+  const key="tier"+set+"p"+pieces;
+  assert.equal(iterations,"10000");
+  assert.ok(Math.abs(on-off-change)<1e-6);
+  if(+change)assert.ok(Math.abs(change/unit-raw)<1e-4);
+  assert.equal(+ep,+change>+margin&&+unit>0?Math.round(raw*10)/10:0);
+  const p=PROFILES[id==="rogue-sub"?"rogue-daggers":id==="warrior-fury_2h"?"warrior-fury":id];
+  const f={...defaults(p),rogueMode:id==="rogue-sub"?"sub":"ass",twoHandMode:id==="warrior-fury_2h"};
+  assert.equal(tierOneAbilityWeights(p,{},f)[key].ep,+ep,id+" "+key);
+  seen.add(id+" "+key);
+ }
+ assert.equal(seen.size,70);
+});
+
 test("Tier 1 ability weights change Autofill at three and five pieces for every profile",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const tier=buildOwnedCatalog(await readOwnedCache()).filter(i=>i.tierOne);
@@ -2078,9 +2096,9 @@ test("Tier 1 ability weights change Autofill at three and five pieces for every 
   const rows=tier.filter(i=>i.tooltipSetId===id);
   const gear=["Shoulder","Hands","Legs","Chest","Head","Feet"].map(slot=>
    rows.find(i=>i.slot===slot&&i.tierOneVariant===(slot==="Shoulder"?"crafted":"dropped")));
-  const abilities=tierOneAbilityWeights(p);
+  const abilities=tierOneAbilityWeights(p,{},f);
   const three=abilities["tier"+id+"p3"].ep,five=abilities["tier"+id+"p5"].ep;
-  assert.ok(three>0&&five>0,pid);
+  assert.ok(three>=0&&five>=0,pid);
   if(pid==="paladin-ret"){
    const withoutUtility=gear.slice(0,3).map((item,j)=>j===2?{...item,tierOne:false}:item);
    assert.ok(Math.abs(referenceDamage(p,f,gear.slice(0,3))-referenceDamage(p,f,withoutUtility))<1e-6);
@@ -2093,14 +2111,15 @@ test("Tier 1 ability weights change Autofill at three and five pieces for every 
   }
   for(const count of [3,5]){
    const key="tier"+id+"p"+count,last=gear[count-1];
-   const customWeights=sanitizeWeightOverrides(p,{[key]:0});
-   assert.deepEqual(customWeights,{[key]:0});
+   const override=abilities[key].ep?0:10;
+   const customWeights=sanitizeWeightOverrides(p,{[key]:override},f.tankPreset,f);
+   assert.deepEqual(customWeights,{[key]:override});
    const upgrade={...last,id:990000+count,tierOne:false,tooltip:"",tooltipSetId:null,
     stats:{...last.stats,crit:(last.stats.crit||0)+.01},approved:true,routes:gear[3].routes,tierOneToken:null};
    const pool=[...gear.slice(0,count),upgrade];
    for(const settings of [f,{...f,customWeights}]){
     const result=optimize(pool,p,settings,now);
-    assert.equal(result.picks[p.slots.indexOf(last.slot)]?.id,settings===f?last.id:upgrade.id,pid+" "+count);
+    assert.equal(result.picks[p.slots.indexOf(last.slot)]?.id,tierOneAbilityWeights(p,settings.customWeights,settings)[key].ep?last.id:upgrade.id,pid+" "+count);
     assert.ok(Math.abs(result.score-score(p,settings,result.picks).score)<1e-6,pid);
    }
   }

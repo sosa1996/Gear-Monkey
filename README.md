@@ -8,6 +8,16 @@ Acquisition filters are independent: Avoid Tier 0.5 quest rewards (including Fal
 
 Manual equipment changes support moving or swapping items between matching slots and duplicate copies of repeatable non-unique gear. Unique-equipped groups and quest-only rewards remain limited to one copy. Auto-fill follows the same restrictions. Items with named but incomplete sources remain research-only, with a reason shown for blocked equipment. Unknown-only and generic-only acquisition records are withheld.
 
+### Tier 1 special effects
+
+The [calibration report](tier-one-wowsims.csv) records 70 comparisons across all 15 scoring profiles plus Subtlety and two-handed Fury. Autofill and the weight editor share these defaults. Each bonus applies once across crafted and dropped pieces. The 2- and 4-piece passive stats are scored separately.
+
+Each comparison used [WoWSims Forever v1.0.63](https://github.com/wowsims/forever/releases/tag/v1.0.63) with 10,000 iterations per condition, seed 12063, labeled random streams and a single level 63 raid target for 180 ± 5 seconds. Healers had nine friendly targets in addition to the player. The runs used fixed reference builds and rotations. Restoration used the Chain Heal rotation with Elemental base gear and the Holy testing encounter settings. Tanks were scored on threat per second, healers on HPS and other builds on DPS. Survivability, crowd control and movement utility may require manual weights.
+
+Each pair changed only set membership using stat-identical control pieces, going from 2 to 3 or 4 to 5 pieces. Change is the difference of the means. The approximate 95% half-width is 1.96 times the standard error of paired differences. For a nonzero change, an extra run with 100 reference stat points on the lower piece count gives the gain per point. Dividing the change by that gain gives the signed EP in RawEP.
+
+DefaultEP rounds positive gains above the half-width to one decimal place. Unmodeled effects, unchanged output, inconclusive results and losses with the preset rotation default to zero. An earlier cooldown can change a fixed rotation in ways a player could avoid. The report retains those losses. The editor accepts custom nonnegative EP for each effect. Gear changes do not rerun WoWSims.
+
 ### Catalog validation
 
 The December 9 guide audit covers Fury Warrior, Retribution Paladin and Protection Paladin. The 27 guide pages are listed by URL in `guide-data.mjs`, including both factions where the publisher provides separate lists. The review includes alternatives from Wowhead, Zockify, ForeverBiS, LootGuard, 60.tools, WoW Forever Progress and WoW Forever Builds. It matches current Forever equipment IDs and checks their tooltips, source registry, acquisition records and crafting reagents. Live auction listings corroborate some bind-on-equip purchases. A published ranking alone does not establish acquisition.

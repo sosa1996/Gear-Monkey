@@ -303,9 +303,9 @@ function statOverrides(p,raw,preset){
  for(const [k,v] of Object.entries(raw))if(Object.hasOwn(defaults,k)&&validWeight(v)&&v!==defaults[k])result[k]=v;
  return result;
 }
-export function sanitizeWeightOverrides(p,raw,preset){
+export function sanitizeWeightOverrides(p,raw,preset,settings={}){
  const result=statOverrides(p,raw,preset);
- for(const [key,ability] of Object.entries(tierOneAbilityWeights(p))){
+ for(const [key,ability] of Object.entries(tierOneAbilityWeights(p,{},settings))){
   if(validWeight(raw?.[key])&&raw[key]!==ability.ep)result[key]=raw[key];
  }
  return result;
@@ -361,7 +361,7 @@ export function defaults(profile=PROFILES["paladin-ret"]){
     raidsEnabled:false,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile===PROFILES["rogue-daggers"]?{rogueMode:"ass"}:{}),...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
-export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(rogueModeProfile(p,settings),settings.customWeights,settings.tankPreset)};}
+export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(rogueModeProfile(p,settings),settings.customWeights,settings.tankPreset,settings)};}
 export function meleeHitTarget(p,f,mainSkill=0){
  if(p.role==="healer")return 0;
  if(p.spellCaster)return hitModeCap(f,p);
@@ -549,55 +549,76 @@ const weaponSetBonuses=[
 function hasSetMembers(items,rule){
  return rule.members.every(id=>items.some(item=>item?.id===id));
 }
-// Ability names come from the Forever tooltips. Each pair is a suggested
-// 3/5-piece EP preference, not simulated DPS. Use modest utility values,
-// larger values for rotational abilities and zero for off-spec talents.
-// The same per-build editor can override any of these, including zeroes.
+// Forever tooltip labels are available even for classes without a scoring profile.
 const tierOneAbilities={
  Mage:[
-  [2098,"Counterspell","Arcane Power, Combustion and Fingers of Frost",[2,16]]
+  [2098,"Counterspell","Arcane Power, Combustion and Fingers of Frost"]
  ],
  Rogue:[
-  [2099,"Kidney Shot","Eviscerate and Death Mark",[3,18]]
+  [2099,"Kidney Shot","Eviscerate and Death Mark"]
  ],
  Warlock:[
-  [2100,"Banish","Life Tap",[2,10]]
+  [2100,"Banish","Life Tap"]
  ],
  Hunter:[
-  [2101,"Traps","Aimed Shot, Multi-Shot and Strider Kick",[3,20],{Marksmanship:[3,26],Survival:[6,22]}]
+  [2101,"Traps","Aimed Shot, Multi-Shot and Strider Kick"]
  ],
  Warrior:[
-  [2102,"Intimidating Shout","Bloodrage",[3,16],{Protection:[3,10]}],
-  [2103,"Challenging Shout","Last Stand",[2,0],{Protection:[10,24]}]
+  [2102,"Intimidating Shout","Bloodrage"],
+  [2103,"Challenging Shout","Last Stand"]
  ],
  Priest:[
-  [2104,"Fear Ward","Penance and Prayer of Mending",[4,14]],
-  [2105,"Shackle Undead","Shadow Word: Death",[2,14]]
+  [2104,"Fear Ward","Penance and Prayer of Mending"],
+  [2105,"Shackle Undead","Shadow Word: Death"]
  ],
  Paladin:[
-  [2106,"Hammer of Justice","Judgement",[4,18],{Holy:[2,2],Protection:[2,6],Shockadin:[4,14]}],
-  [2107,"Blessing of Protection","Holy Shock",[3,0],{Holy:[4,12],Shockadin:[4,26]}],
-  [2108,"Turn Undead","Forbearance",[1,3],{Protection:[2,10]}]
+  [2106,"Hammer of Justice","Judgement"],
+  [2107,"Blessing of Protection","Holy Shock"],
+  [2108,"Turn Undead","Forbearance"]
  ],
  Shaman:[
-  [2109,"Fire and Water totems","Riptide",[3,0],{Restoration:[4,12]}],
-  [2110,"Air and Earth totems","Stormstrike",[3,0],{Enhancement:[6,20]}],
-  [2111,"Earthbind Totem","Lightning Mastery",[2,0],{Elemental:[2,12]}]
+  [2109,"Fire and Water totems","Riptide"],
+  [2110,"Air and Earth totems","Stormstrike"],
+  [2111,"Earthbind Totem","Lightning Mastery"]
  ],
  Druid:[
-  [2112,"Rebirth","Swiftmend",[4,12]],
-  [2113,"Challenging Roar","Barkskin",[8,18]],
-  [2114,"Nature's Grasp","Insect Swarm",[2,12]],
-  [2115,"Hibernate","Shifting Power",[2,18]]
+  [2112,"Rebirth","Swiftmend"],
+  [2113,"Challenging Roar","Barkskin"],
+  [2114,"Nature's Grasp","Insect Swarm"],
+  [2115,"Hibernate","Shifting Power"]
  ]
 };
-export function tierOneAbilityWeights(p,overrides={}){
+
+// Positive gains from WoWSims Forever v1.0.63. See tier-one-wowsims.csv
+// for signed measurements, zeroes, reference stats and uncertainty.
+const tierOneSimEP={
+ "hunter-bm":{tier2101p5:83.4},
+ "hunter-surv":{tier2101p3:16.3},
+ "paladin-prot":{tier2106p5:14.8},
+ "paladin-ret":{tier2106p5:82.5},
+ "paladin-shock":{tier2106p5:73.1},
+ "rogue-daggers":{tier2099p5:112.4},
+ "rogue-sub":{tier2099p5:58.2},
+ "rogue-swords":{tier2099p5:20.5},
+ "shaman-ele":{tier2111p5:3.5},
+ "shaman-enh":{tier2110p5:55.3},
+ "warrior-arms":{tier2102p5:37},
+ "warrior-fury":{tier2102p5:14.7},
+ "warrior-fury_2h":{tier2102p5:10.7},
+ "warrior-prot":{tier2102p5:25.1}
+};
+const tierProfiles=new Map(Object.entries(PROFILES).map(([id,p])=>[p.className+"/"+p.name,id]));
+export function tierOneAbilityWeights(p,overrides={},settings={}){
+ const profile=tierProfiles.get(p.className+"/"+p.name);
+ const build=profile==="rogue-daggers"&&settings.rogueMode==="sub"?"rogue-sub":
+  profile==="warrior-fury"&&settings.twoHandMode?"warrior-fury_2h":profile;
+ const weights=tierOneSimEP[build]||{};
  const abilities={};
- for(const [id,three,five,base,bySpec] of tierOneAbilities[p.className]||[]){
-  const values=bySpec?.[p.name]??base;
-  for(const [pieces,name,value] of [[3,three,values[0]],[5,five,values[1]]]){
-   const key="tier"+id+"p"+pieces;
-   abilities[key]={name:pieces+" piece · "+name,ep:validWeight(overrides?.[key])?overrides[key]:value};
+ for(const [id,three,five] of tierOneAbilities[p.className]||[]){
+  for(const [pieces,name] of [[3,three],[5,five]]){
+   const key="tier"+id+"p"+pieces,value=weights[key]??0;
+   const custom=validWeight(overrides?.[key])&&overrides[key]!==value;
+   abilities[key]={name:pieces+" piece · "+name,ep:custom?overrides[key]:value,custom};
   }
  }
  return abilities;
@@ -623,7 +644,7 @@ function setRules(p,f,items){
   if(!tierSlots.has(id))tierSlots.set(id,new Set());
   tierSlots.get(id).add(item.slot);
  }
- const abilities=tierSlots.size?tierOneAbilityWeights(p,f?.customWeights):{};
+ const abilities=tierSlots.size?tierOneAbilityWeights(p,f?.customWeights,f):{};
  for(const [id,slots] of tierSlots){
   for(const rule of tierOneBonuses.get(id))if(slots.size>=rule.pieces)rules.push(rule);
   for(const pieces of [3,5]){

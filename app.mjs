@@ -57,7 +57,7 @@ function restore(saved){
   if(Number.isSafeInteger(item?.id)&&item.id>0&&typeof item.name==="string")autoFillExclusions.set(item.id,item.name);
  }
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
- settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?requiredItemStat(s.requiredStat):"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(rogueModeProfile(p,s),s.customWeights,tankPreset(p,s.tankPreset))};
+ settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?requiredItemStat(s.requiredStat):"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(rogueModeProfile(p,s),s.customWeights,tankPreset(p,s.tankPreset),s)};
  if(pid==="rogue-daggers")settings.rogueMode=s.rogueMode==="sub"?"sub":"ass";
  if(supportsDefenseCapMode(p))settings.defenseCapMode=s.defenseCapMode===true;
  if(p.maelstromSpellHit)settings.maelstromRank=Math.round(clamp(s.maelstromRank??d.maelstromRank,0,5));
@@ -185,7 +185,7 @@ function normalizePicks(){
  const byId=new Map(catalog.map(i=>[i.id,i]));
  if(inferHandMode){
   const main=picks[profile().slots.indexOf("Main Hand")];
-  if(main){settings.twoHandMode=main.slot==="Two-Hand";inferHandMode=false;configureHands();}
+  if(main){settings.twoHandMode=main.slot==="Two-Hand";inferHandMode=false;configureHands();renderWeightControls();}
  }
  const next=normalizeEquipped(picks.map(i=>byId.get(i?.id)||null),profile(),settings,Date.now(),locks,true);
  pendingIds=pendingAfterEdit(pendingIds,picks,next);
@@ -318,7 +318,7 @@ $("two-hand-mode").addEventListener("click",()=>{
   }
   if(slot==="Off Hand"){activeIndex=null;slot="";}
  }
- inferHandMode=false;settings.twoHandMode=enabled;lockNotice="";configureHands();changed();
+ inferHandMode=false;settings.twoHandMode=enabled;lockNotice="";configureHands();renderWeightControls();changed();
 });
 function configure(){
  showSets();
@@ -355,7 +355,7 @@ function renderWeightControls(){
   if(k==="overcapHit")return settings.hitMode==="world"?"Hit after 5% (inactive)":p.dualWield?"Hit after ability cap":statNames[k];
   return statNames[k]||k;
  };
- const entries=Object.entries(weights),custom=Object.keys(sanitizeWeightOverrides(p,settings.customWeights,preset)).length>0;
+ const entries=Object.entries(weights),custom=Object.keys(sanitizeWeightOverrides(p,settings.customWeights,preset,settings)).length>0;
  $("weights").replaceChildren(...entries.flatMap(([k,v])=>[
   node("span",{text:weightName(k)}),node("b",{text:fmt(v),class:v!==defaults[k]?"custom-weight":""})
  ]));
@@ -374,8 +374,8 @@ function renderWeightControls(){
   ]);
  }
  $("weight-fields").replaceChildren(...entries.map(([k,v])=>weightField(k,v,weightName(k),defaults[k])));
- const abilities=tierOneAbilityWeights(p,settings.customWeights);
- $("ability-fields").replaceChildren(...Object.entries(tierOneAbilityWeights(p)).map(([key,ability])=>
+ const abilities=tierOneAbilityWeights(p,settings.customWeights,settings);
+ $("ability-fields").replaceChildren(...Object.entries(tierOneAbilityWeights(p,{},settings)).map(([key,ability])=>
   weightField(key,abilities[key].ep,ability.name+" (EP)",ability.ep)));
  $("weight-reset").disabled=!custom;
  $("weight-feedback").textContent=custom?"Custom weights active.":preset?"Preset weights active.":"Default weights active.";
@@ -562,13 +562,13 @@ function render(){
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
   return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }).filter(Boolean));
- const activeSets=equippedSetBonuses(picks),abilities=tierOneAbilityWeights(p,settings.customWeights);
+ const activeSets=equippedSetBonuses(picks),abilities=tierOneAbilityWeights(p,settings.customWeights,settings);
  $("gear-set-bonuses").hidden=activeSets.length===0;
  $("gear-set-bonuses-list").replaceChildren(...activeSets.map(set=>node("div",{class:"gear-set-bonus"},[
   node("strong",{text:set.name}),
   node("ul",{},set.bonuses.map(bonus=>{
    const ability=abilities[bonus.abilityKey];
-   return node("li",{text:bonus.pieces+"-piece · "+bonus.text+(ability?" · "+fmt(ability.ep)+" EP (estimated)":""),style:equipStatColor});
+   return node("li",{text:bonus.pieces+"-piece · "+bonus.text+(ability?" · "+fmt(ability.ep)+" EP"+(ability.custom?" (custom)":ability.ep?" (WoWSims)":""):""),style:equipStatColor});
   }))
  ])));
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
@@ -724,7 +724,7 @@ $("weight-form").addEventListener("submit",event=>{
  event.preventDefault();
  if(!$("weight-form").reportValidity())return;
  const values=Object.fromEntries([...$("weight-form").querySelectorAll("[data-weight-key]")].map(input=>[input.dataset.weightKey,input.valueAsNumber]));
- settings.customWeights=sanitizeWeightOverrides(profile(),values,settings.tankPreset);
+ settings.customWeights=sanitizeWeightOverrides(profile(),values,settings.tankPreset,settings);
  renderWeightControls();changed();
  $("weight-feedback").textContent="Weights applied.";
 });
