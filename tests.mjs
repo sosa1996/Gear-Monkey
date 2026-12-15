@@ -1577,8 +1577,8 @@ test("Tooltip sentences start on new lines without breaking decimal stats or abb
  assert.equal(tooltipSentenceBreaks("Physical vs. level 63.\nSpeed 3.60"),"Physical vs. level 63.\nSpeed 3.60");
  assert.equal(tooltipSentenceBreaks("Use: e.g. 10 damage. Another effect."),"Use: e.g. 10 damage.\nAnother effect.");
  const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
- assert.match(app,/text:tooltipSentenceBreaks\(line\)/);
- assert.match(app,/text:tooltipSentenceBreaks\(text\)/);
+ assert.match(app,/nativeTipNode\("div",line/);
+ assert.match(app,/element\.textContent=tooltipSentenceBreaks\(text\)/);
 });
 
 test("EP tooltip keeps evaluation separate from native item tooltips and uses compact comparison lines",async()=>{
@@ -1673,7 +1673,7 @@ test("All item tooltip sources color special stats green without coloring basic 
  for(const line of ["1930 Armor","35 Block","+7 Agility","-5 Stamina","15 Nature Resistance","Speed 3.60","(56.53 damage per second)","Requires Level 60","Requires Fishing (1)","Classes: Paladin","Durability 100 / 100","Unique-Equipped","\"Increases healing.\""])assert.equal(tooltipStatKind(line),"normal",line);
  for(const line of ["Dropped by: Scarlet High Clerist - Scholomance","Sold by: Merchant","Drop Chance: 22.73%","Source: Deadliest Catch"])assert.equal(tooltipStatKind(line),"source",line);
  const lines=tooltipDisplayLines("Restores +4 mana per 5 sec. Classes: Mage\n1930 Armor Equip: Increased Defense +4.\nDropped by: Boss - Dungeon");
- assert.deepEqual(lines,["Restores 4 mana per 5 sec.","Classes: Mage","1930 Armor","Equip: Increased Defense 4.","Dropped by: Boss - Dungeon"]);
+ assert.deepEqual(lines,["Restores +4 mana per 5 sec.","Classes: Mage","1930 Armor","Equip: Increased Defense +4.","Dropped by: Boss - Dungeon"]);
  assert.deepEqual(lines.map(tooltipStatKind),["special","normal","normal","special","source"]);
  const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
  assert.match(app,/tooltipDisplayLines\(text\)/);
@@ -1716,4 +1716,23 @@ test("Reviewed gear tooltips keep special stats in a separate block below normal
   assert.ok(!base.some(l=>/\b(?:Healing|Spell Damage|pen|Attack Power|Critical Strike|Expertise|Defense|Hit|Dodge|Parry)\s*$/i.test(l)),item.name);
  }
  assert.ok(count>=100);
+});
+
+
+test("Reference Wildstalker tooltip preserves native stat signs and set sections, omitting item level and vendor price",async()=>{
+ const {nativeTooltipLine,tooltipBodyGroups,tooltipClassColors}=await import("./ui.mjs");
+ const item={name:"Wildstalker's Legguards",slot:"Legs",armor:"Mail",tooltip:"Wildstalker's Legguards\nItem Level 65\nBinds when picked up\nLegs Mail\n364 Armor\n+21 Agility\n+20 Stamina\n+20 Intellect\n+10 Nature Resistance\nClasses: Hunter\nRequires Level 60\nEquip: Improves your chance to get a critical strike by 0.9%.\nWildstalker Armor (0/6)\nWildstalker's Helm\nWildstalker's Spaulders\nWildstalker's Breastplate\nWildstalker's Gauntlets\nWildstalker's Legguards\nWildstalker's Greaves\n(2) Set : Increases your attack speed and casting speed by 1%.\n(3) Set : Reduces the cooldown of your Trap abilities by 3 sec.\n(4) Set : Increases Attack Power against Beasts by 36.\n(4) Set : +24 Attack Power.\n(5) Set : Reduces the cooldown of your Aimed Shot, Multi-Shot, and Strider Kick abilities by 1 sec.\nSell Price: 5 21 3"};
+ const tip=itemTooltip(item,[]);
+ assert.equal(tip.bind,"Binds when picked up");assert.equal(tip.slot,"Legs");assert.equal(tip.type,"Mail");
+ const [base,effects]=tooltipBodyGroups(tip.body.join("\n"));
+ assert.deepEqual(base.map(nativeTooltipLine),["364 Armor","+21 Agility","+20 Stamina","+20 Intellect","+10 Nature Resistance","Classes: Hunter","Requires Level 60"]);
+ assert.deepEqual(effects,["Equip: Improves your chance to get a critical strike by 0.9%."]);
+ assert.equal(tip.set.pieces.length,6);assert.equal(tip.set.bonuses.length,5);
+ assert.equal(tip.set.bonuses[3].text,"(4) Set : +24 Attack Power.");
+ assert.ok(tip.set.bonuses.every(b=>!b.active));
+ assert.doesNotMatch(JSON.stringify(tip),/Item Level|Sell Price|Vendor Value/);
+ assert.equal(nativeTooltipLine("21 Agility"),"+21 Agility");
+ assert.equal(nativeTooltipLine("-5 Stamina"),"-5 Stamina");
+ assert.equal(nativeTooltipLine("364 Armor"),"364 Armor");
+ assert.equal(tooltipClassColors.Hunter,"#abd473");
 });

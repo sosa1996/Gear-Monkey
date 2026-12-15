@@ -2,7 +2,7 @@ import {catalogCache,runAutofill} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
-import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,tooltipSentenceBreaks,epTooltipText,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
+import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {rogueModeProfile,healingPower,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
@@ -362,27 +362,37 @@ function gearStatLine(i){
   return index?[" · ",part]:[part];
  }));
 }
+// Do not apply gear-list typography to native tooltip text.
+function nativeTipNode(tag,text,cls="",style=null){
+ const element=node(tag,{class:cls,style});
+ element.textContent=tooltipSentenceBreaks(text);
+ return element;
+}
 function tooltipStatLines(text){
- return tooltipDisplayLines(text).flatMap((line,index)=>{
-  const kind=tooltipStatKind(line);
+ return tooltipDisplayLines(text).filter(line=>line.trim()).map(raw=>{
+  const line=nativeTooltipLine(raw.trim()),kind=tooltipStatKind(line);
   const speed=line.match(/^(.+?\bdamage)\s+Speed\s+([\d.]+)$/i);
-  const part=speed?node("span",{class:"tip-slot"},[node("span",{text:speed[1]}),node("span",{text:"Speed "+speed[2]})]):node("span",{text:tooltipSentenceBreaks(line),style:kind==="source"?"color:#fff":kind==="special"?equipStatColor:null,class:line==="Full tooltip details not yet verified."?"tip-unverified":""});
-  return index?["\n",part]:[part];
+  if(speed)return node("div",{class:"tip-slot"},[nativeTipNode("span",speed[1]),nativeTipNode("span","Speed "+speed[2])]);
+  if(/^Classes:\s*/i.test(line)){
+   const names=line.replace(/^Classes:\s*/i,"").split(/,\s*/);
+   return node("div",{class:"tip-row"},["Classes: ",...names.flatMap((name,index)=>[...(index?[", "]:[]),nativeTipNode("span",name,"",tooltipClassColors[name]?"color:"+tooltipClassColors[name]:null)])]);
+  }
+  return nativeTipNode("div",line,"tip-row"+(line==="Full tooltip details not yet verified."?" tip-unverified":""),kind==="special"?equipStatColor:kind==="source"?"color:#fff":null);
  });
 }
 function showTip(e,i){
  const tip=itemTooltip(i,picks),t=$("tooltip");
- const line=(text,cls)=>node("div",{class:cls||"",text:tooltipSentenceBreaks(text)});
+ const line=(text,cls)=>nativeTipNode("div",text,cls||"");
  const set=tip.set;
  t.replaceChildren(itemArtwork(i,true,true),node("div",{class:"tip-panel"},[
-  node("b",{class:"q"+i.quality,text:i.name}),
+  nativeTipNode("b",i.name,"q"+i.quality),
   ...(tip.bind?[line(tip.bind)]:[]),
   ...tip.header.map(text=>line(text)),
-  node("div",{class:"tip-slot"},[node("span",{text:tip.slot}),node("span",{text:tip.type})]),
+  node("div",{class:"tip-slot"},[nativeTipNode("span",tip.slot),nativeTipNode("span",tip.type)]),
   ...tooltipBodyGroups(tip.body.join("\n")).flatMap((group,index)=>group.length?[node("div",{class:index===1?"tip-effects":index===2?"tip-source":""},tooltipStatLines(group.join("\n")))]:[]),
   ...(set?[line(set.name+" ("+set.count+"/"+set.total+")","tip-set"),
    ...set.pieces.map(piece=>line(piece.name,piece.equipped?"tip-worn":"tip-inactive")),
-   ...set.bonuses.map(bonus=>line(formatTooltipStats(bonus.text),bonus.active?"tip-active":"tip-inactive")),
+   node("div",{class:"tip-bonuses"},set.bonuses.map(bonus=>line(bonus.text,bonus.active?"tip-active":"tip-inactive"))),
    node("div",{},tooltipStatLines(tip.tail.join("\n").trim()))]:[]),
   ...(tip.sources.length?[line(tip.sources.join("\n"),"tip-source")]:[])]));
  t.style.display="block";
