@@ -25,6 +25,72 @@ const reviewedQuestObjects=new Map([
 // These specific collection objectives and their locations are described
 // on the linked Wowhead Forever quest pages. Preserve the full chain checks.
 const reviewedQuestObjectives=new Map([
+ ["4503:11830",[9163,"drop","Un'Goro Crater"]],
+ ["4503:11831",[9166,"drop","Un'Goro Crater"]],
+ ["5242:13207",[9517,"drop","Felwood"]],
+ ["5157:12907",[176184,"object","Felwood"]],
+ ["5247:16973",[178224,"object","Dire Maul"]],
+ ["5246:13313",[176356,"object","Azshara"]],
+ ["5245:12896",[175888,"object","Winterspring"]],
+ ["5245:12897",[175891,"object","Winterspring"]],
+ ["5245:12898",[175892,"object","Winterspring"]],
+ ["5245:12899",[175893,"object","Winterspring"]],
+ ["5466:13626",[10508,"drop","Scholomance"]],
+ ["5461:13585",[176630,"object","Arathi Highlands"]],
+ ["5515:13725",[10503,"drop","Scholomance"]],
+ ["7703:18336",[179545,"object","Dire Maul"]],
+ ["91548:246780",[247015,"drop","Blasted Lands"]],
+ ["91923:282028",[249051,"drop","Mount Hyjal"]],
+ ["92069:249696",[247198,"drop","Blackmaw Hold"]],
+ ["92069:249697",[247195,"drop","Blackmaw Hold"]],
+ ["92702:274617",[653120,"object","Mount Hyjal"]],
+ ["96992:276087",[656809,"object","Mount Hyjal"]],
+ ["96992:276088",[656812,"object","Mount Hyjal"]],
+ ["92014:274586",[249474,"drop","Mount Hyjal"]],
+ ["3510:10598",[6140,"drop","Azshara"]],
+ ["3510:10599",[6140,"drop","Azshara"]],
+ ["3510:10600",[6140,"drop","Azshara"]],
+ ["2623:8463",[950,"drop","Swamp of Sorrows"]],
+ ["4507:11835",[10041,"drop","Un'Goro Crater"]],
+ ["4496:11018",[157936,"object","Un'Goro Crater"]],
+ ["4496:11837",[6552,"drop","Un'Goro Crater"]],
+ ["718:4629",[2867,"object","Badlands"]],
+ ["732:4640",[2944,"drop","Badlands"]],
+ ["782:4640",[2944,"drop","Badlands"]],
+ ["717:4615",[2757,"drop","Badlands"]],
+ ["717:4645",[2759,"drop","Badlands"]],
+ ["717:4843",[2858,"object","Badlands"]],
+ ["717:4844",[2848,"object","Badlands"]],
+ ["717:4845",[2842,"object","Badlands"]],
+ ["793:4615",[2757,"drop","Badlands"]],
+ ["793:4645",[2759,"drop","Badlands"]],
+ ["793:4843",[2858,"object","Badlands"]],
+ ["793:4844",[2848,"object","Badlands"]],
+ ["793:4845",[2842,"object","Badlands"]],
+ ["4061:11266",[7032,"drop","Burning Steppes"]],
+ ["4063:11268",[8983,"drop","Blackrock Depths"]],
+ ["4063:11269",[8905,"drop","Blackrock Depths"]],
+ ["4903:12562",[175785,"object","Blackrock Spire"]],
+ ["5001:12345",[175334,"object","Blackrock Spire"]],
+ ["97378:277972",[269057,"drop","Feralas"]],
+ ["1205:5945",[4841,"drop","Dustwallow Marsh"]],
+ ["3123:9594",[2927,"drop","The Hinterlands","quest capture"]],
+ ["3124:9595",[5300,"drop","Feralas","quest capture"]],
+ ["3125:9596",[5276,"drop","Feralas","quest capture"]],
+ ["3126:9593",[7584,"drop","Feralas","quest capture"]],
+ ["3127:9597",[5357,"drop","Feralas","quest capture"]],
+ ["3128:9589",[5357,"drop","Feralas"]],
+ ["3128:9590",[7584,"drop","Feralas"]],
+ ["3128:9591",[5300,"drop","Feralas"]],
+ ["3128:9592",[5300,"drop","Feralas"]],
+ ["3442:10509",[5852,"drop","Searing Gorge"]],
+ ["3442:10511",[5854,"drop","Searing Gorge"]],
+ ["3443:10551",[5846,"drop","Searing Gorge"]],
+ ["3452:10552",[5860,"drop","Searing Gorge"]],
+ ["3372:10442",[148506,"object","Searing Gorge"]],
+ ["3566:10446",[8400,"drop","Searing Gorge"]],
+ ["3566:10447",[8391,"drop","Searing Gorge"]],
+ ["4136:11313",[9543,"drop","Blackrock Depths"]],
  ["501:3496",[2384,"drop","Hillsbrad Foothills"]],
  ["2937:9324",[2707,"drop","The Hinterlands"]],
  ["3527:10660",[7272,"drop","Zul'Farrak"]],
@@ -115,7 +181,7 @@ function objectiveProof(db,locations,market,completed,qid,id){
  for(const [table,entity,prefix] of [["drop","npc","c"],["odrop","obj","o"]]){
   for(const [sourceId,chance] of arr(db[table]?.[id])){
    const key=prefix+sourceId,sourceName=db[entity]?.[sourceId]?.[0];
-   const questReviewed=confirmed&&sourceId===confirmed[0]&&confirmed[1]===(prefix==="c"?"drop":"object")&&chance>0;
+   const questReviewed=confirmed&&sourceId===confirmed[0]&&confirmed[1]===(prefix==="c"?"drop":"object");
    const reviewed=questReviewed||prefix==="o"&&reviewedQuestObjects.get(qid+":"+id)===sourceId&&chance>0;
    if(!sourceName||prefix==="c"&&db.nevent?.[sourceId]||
       prefix==="o"&&!reviewed&&(db.glock?.[sourceId]||db.oskill?.[sourceId]||db.chestLock?.[sourceId]))continue;
@@ -126,7 +192,7 @@ function objectiveProof(db,locations,market,completed,qid,id){
    if(!observed&&!foreverLoot&&!recordedTarget&&!reviewed)continue;
    const reported=locations(key),areas=questReviewed&&!reported.length?[confirmed[2]]:reported,raids=new Set();
    if(!areas.length||!areas.every(area=>classify(area,raids,true))||!classify(sourceName,raids))continue;
-   candidates.push({id:Number(id),method:prefix==="c"?"drop":"object",sourceId,...(questReviewed?{evidence:"https://www.wowhead.com/forever/quest="+qid}:reviewed?{evidence:"https://www.wowhead.com/forever/object="+sourceId}:{}),raids:[...raids],summon:tierQuest.test(sourceName)||summon.test(sourceName)});
+   candidates.push({id:Number(id),method:(questReviewed&&confirmed[3])||(prefix==="c"?"drop":"object"),sourceId,...(questReviewed?{evidence:"https://www.wowhead.com/forever/quest="+qid}:reviewed?{evidence:"https://www.wowhead.com/forever/object="+sourceId}:{}),raids:[...raids],summon:tierQuest.test(sourceName)||summon.test(sourceName)});
   }
  }
  return candidates.sort((a,b)=>a.raids.length-b.raids.length||Number(a.summon)-Number(b.summon))[0]||null;
@@ -216,5 +282,6 @@ export function questRouteReview(db,kb,lead,{locations=db?questLocationIndex(db)
  const reason=walk(Number(lead.id));if(reason)return fail(reason);
  const q=db.quest[lead.id],k=map.get(Number(lead.id));
  const zone=[k?.zone,areaName(db,db.qx[lead.id][10]),k?.start_where,k?.end_where].find(s=>s&&classify(s,new Set(),true));
- return {reason:null,route:{type:"Quest",label:q[0]+(zone?" – "+zone:"")+(skills.size?" (requires "+[...skills].map(([id,level])=>(db.skill?.[id]?.[0]||professionNames[id]||"profession #"+id)+" "+level).join(", ")+")":""),verified:true,questVerified:true,rank:0,rep,faction,...(classNames?{classNames}:{}),...(raceNames?{raceNames}:{}),raidDependencies:[...raids].sort(),evidence:"https://www.wowhead.com/forever/quest="+lead.id,confidence:lead.observed?"foreverdb-observed-quest":"forever-quest-corroborated",questMinLevel:Number(q[2]),prerequisiteMinLevel:maxLevel,prerequisiteQuestIds:chain.filter(id=>id!==Number(lead.id)),tier05QuestReward,tier05Boss,requiredSkills:[...skills].map(([id,level])=>({id,level})),requiredReputation:[...reputation].map(([id,value])=>({id,value})),requiredItems:[...items.values()]}};
+ const access=Number(lead.id)===7703?" · Requires Gordok Tribute":"";
+ return {reason:null,route:{type:"Quest",label:q[0]+(zone?" – "+zone:"")+access+(skills.size?" (requires "+[...skills].map(([id,level])=>(db.skill?.[id]?.[0]||professionNames[id]||"profession #"+id)+" "+level).join(", ")+")":""),verified:true,questVerified:true,rank:0,rep,faction,...(classNames?{classNames}:{}),...(raceNames?{raceNames}:{}),raidDependencies:[...raids].sort(),evidence:"https://www.wowhead.com/forever/quest="+lead.id,confidence:lead.observed?"foreverdb-observed-quest":"forever-quest-corroborated",questMinLevel:Number(q[2]),prerequisiteMinLevel:maxLevel,prerequisiteQuestIds:chain.filter(id=>id!==Number(lead.id)),tier05QuestReward,tier05Boss,requiredSkills:[...skills].map(([id,level])=>({id,level})),requiredReputation:[...reputation].map(([id,value])=>({id,value})),requiredItems:[...items.values()]}};
 }

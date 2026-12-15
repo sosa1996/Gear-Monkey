@@ -338,3 +338,20 @@ test("a relic's subtype supplies its class when the comparison mask is unrestric
  f.db.item[id][5]=9;
  assert.ok(verifyBulk(f).rows.find(r=>r.id===id).conflicts.some(c=>c.field==="classMask"));
 });
+
+test("a reviewed quest objective remains valid when its exact source has an unknown drop rate",()=>{
+ const qid=97378,id=277972,source=269057;
+ const details=[];
+ details[9]=[id];
+ const db={quest:{[qid]:["Mirrorscale",50,45]},qx:{[qid]:details},qflag:{[qid]:"H"},
+  qinfo:{[qid]:{}},qg:{[qid]:["c1"]},npc:{1:["Quest giver"],[source]:["Mirrorscale"]},
+  item:{[id]:["Mirrorscale's Wing"]},drop:{[id]:[[source,0]]}};
+ const locations=key=>key==="c1"?["Thunder Bluff"]:[];
+ const lead={id:qid,kind:"quest",corroborated:true};
+ const result=questRouteReview(db,new Map(),lead,{locations});
+ assert.equal(result.route.faction,"Horde");
+ assert.equal(result.route.questMinLevel,45);
+ assert.equal(result.route.requiredItems[0].sourceId,source);
+ db.drop[id][0][0]=1;
+ assert.equal(questRouteReview(db,new Map(),lead,{locations}).route,null);
+});
