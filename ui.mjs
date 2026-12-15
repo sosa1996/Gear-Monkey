@@ -149,6 +149,47 @@ export function nativeTooltipLine(text){
 }
 export const tooltipClassColors={Warrior:"#c79c6e",Paladin:"#f58cba",Hunter:"#abd473",Rogue:"#fff569",Priest:"#ffffff",Shaman:"#0070de",Mage:"#69ccf0",Warlock:"#9482c9",Druid:"#ff7d0a"};
 
+// Expand abbreviated passive stats, retaining original native effect text and
+// Use / Chance on hit prefixes. Values are taken from the supplied tooltip only.
+export function nativeEquipDescription(text){
+ const raw=String(text??"").trim();
+ if(/^(?:Use|Chance on (?:melee |ranged |spell )?hit|Chance on spellcast|Proc)\s*:/i.test(raw))return raw;
+ const line=raw.replace(/^Equip:\s*/i,"");
+ const m=line.match(/^([+\-−]?\d+(?:\.\d+)?)(%?)\s+(.+?)\.?$/);
+ if(m){
+  const [,value,pct,label]=m,v=value.replace(/^\+/,""),n=v+pct,k=label.toLowerCase();
+  const descriptions={
+   "attack power":"Increases attack power by "+v+".",
+   "ranged attack power":"Increases ranged attack power by "+v+".",
+   "hit":"Improves your chance to hit by "+n+".",
+   "hit chance":"Improves your chance to hit by "+n+".",
+   "melee hit":"Improves your chance to hit by "+n+".",
+   "spell hit":"Improves your chance to hit with spells by "+n+".",
+   "critical strike":"Improves your chance to get a critical strike by "+n+".",
+   "critical strike chance":"Improves your chance to get a critical strike by "+n+".",
+   "melee crit":"Improves your chance to get a critical strike by "+n+".",
+   "spell crit":"Improves your chance to get a critical strike with spells by "+n+".",
+   "expertise":"Reduces chance to be Dodged or Parried by "+n+".",
+   "defense":"Increased Defense "+v+".",
+   "dodge":"Increases your chance to dodge by "+n+".",
+   "parry":"Increases your chance to parry by "+n+".",
+   "haste":"Increases your attack speed by "+n+".",
+   "spell power":"Increases damage and healing done by magical spells and effects by up to "+v+".",
+   "spell damage":"Increases spell damage by up to "+v+".",
+   "healing":"Increases healing done by up to "+v+".",
+   "healing power":"Increases healing done by up to "+v+".",
+   "mana per 5 sec":"Restores "+v+" mana per 5 sec.",
+   "health per 5 sec":"Restores "+v+" health per 5 sec.",
+   "mp5":"Restores "+v+" mana per 5 sec.",
+   "hp5":"Restores "+v+" health per 5 sec.",
+   "pen":"Your spells pierce "+v+" Magical Resistance.",
+   "spell penetration":"Your spells pierce "+v+" Magical Resistance."
+  };
+  if(descriptions[k])return "Equip: "+descriptions[k];
+ }
+ return /^Equip:/i.test(raw)?raw:"Equip: "+raw;
+}
+
 // Render base attributes and requirements before the green equip/use block.
 export function tooltipBodyGroups(text){
  const base=[],effects=[],footer=[];
@@ -160,7 +201,7 @@ export function tooltipBodyGroups(text){
   if(kind==="source"||/^(?:["“]|Full tooltip details not yet verified\.)/.test(line)){
    footer.push(line);section=footer;
   }else if(kind==="special"){
-   effects.push(line);section=effects;
+   effects.push(nativeEquipDescription(line));section=effects;
   }else if(/^(?:[+\-−]?\d[\d,.]*\s+(?:Strength|Agility|Stamina|Intellect|Spirit|Armor|Block|(?:Arcane|Fire|Frost|Nature|Shadow|Holy) Resistance)\b|(?:Requires|Classes:|Races:|Durability|Speed|Item Level)\b|\(?[\d.]+\s+damage per second|[\d.]+\s*[-–]\s*[\d.]+\s+Damage\b)/i.test(line)){
    base.push(line);
   }else section.push(line);
@@ -341,7 +382,7 @@ export function nativeTooltipText(item){
   if(k==="Healing"){healing=v;continue;}
   if(k==="Spell Damage"){spell=v;continue;}
   const effect={
-   "Attack Power":v+" Attack Power.",
+   "Attack Power":"Increases attack power by "+v+".",
    "Hit":"Improves your chance to hit by "+n+".",
    "Critical Strike":"Improves your chance to get a critical strike by "+n+".",
    "Expertise":"Reduces chance to be Dodged or Parried by "+n+".",
