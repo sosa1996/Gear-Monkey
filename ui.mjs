@@ -120,6 +120,28 @@ export function formatTooltipStats(text){
  return String(text).replace(/(^|[\s:])\+(?=\d)/g,"$1");
 }
 
+// Tooltip effects can be bare stats or prose, not just "Equip:" lines.
+// Use the same classification for all item sources; never color requirements or loot sources.
+const tooltipSpecialName="(?:(?:(?:Melee|Ranged|Spell|Physical|Holy|Fire|Frost|Arcane|Nature|Shadow)\\s+)*(?:Attack Power|Spell Power|Spell Damage|Damage and Healing|Healing Power|Healing Done|Hit(?: Chance| Rating)?|Crit(?:ical Strike)?(?: Chance| Rating)?|Haste(?: Rating)?|Expertise(?: Rating)?|Defense(?: Skill| Rating)?|Dodge(?: Chance| Rating)?|Parry(?: Chance| Rating)?|Block Chance|Block Rating|Piercing|Penetration|Weapon Skill)|(?:Mana|Health) (?:per 5|Regeneration)|MP5|HP5|(?:Sword|Axe|Mace|Dagger|Fist Weapon|Polearm|Staff|Bow|Gun|Crossbow|Two-Handed (?:Sword|Axe|Mace)) Skill)";
+const numericSpecial=new RegExp("^\\s*(?:[+\\-−]?\\d[\\d,]*(?:\\.\\d+)?\\s*%?\\s+"+tooltipSpecialName+"\\b|"+tooltipSpecialName+"\\s*[:+−-]?\\s*\\d)","i");
+export function tooltipStatKind(text){
+ const line=String(text??"").trim();
+ if(/^(?:Dropped by|Sold by|Drop Chance|Source|Quest Reward|Reward from)\s*:/i.test(line))return "source";
+ if(/^(?:Requires\b|Classes\s*:|Races\s*:|Durability\b|Item Level\b|Binds\b|Soulbound\b|Unique\b|Sell Price\s*:|["“])/i.test(line))return "normal";
+ if(/^(?:Equip|Use|Chance on hit|Chance on melee hit|Chance on ranged hit|Chance on spell hit|Chance on spellcast|Proc)\s*:/i.test(line)||numericSpecial.test(line))return "special";
+ if(/^(?:Restores?|Regenerates?)\s+[+\-−]?\d[\d,]*(?:\.\d+)?\s+(?:mana|health|energy|rage)\s+(?:per|every)\s+\d/i.test(line))return "special";
+ if(/^(?:Increases?|Increased|Improves?|Reduces?|Decreases?|Grants?|Adds?|Provides?|Your\s+(?:melee|ranged|spell|attacks?)|When\s+(?:struck|you)|On\s+(?:hit|cast|critical)|Chance\s+to)\b/i.test(line)&&/\b(?:damage|healing|attack power|spell power|critical|hit|haste|expertise|defense|dodge|parry|block|skill|mana|health|resistances?|speed|chance|cooldown|cost|duration|armor|threat|proc)\b/i.test(line))return "special";
+ return "normal";
+}
+// Imported tooltips occasionally put requirements directly after a stat.
+// Split these before coloring so class restrictions and source text stay white.
+export function tooltipDisplayLines(text){
+ return formatTooltipStats(text).split(/\r?\n/).flatMap(line=>{
+  if(/^\s*(?:Dropped by|Sold by|Drop Chance|Source|Quest Reward|Reward from)\s*:/i.test(line))return [line];
+  return line.split(/\s+(?=(?:Equip|Use|Chance on hit|Classes|Races|Dropped by|Sold by|Drop Chance)\s*:|Requires (?:Level|[A-Z])\b)/g);
+ });
+}
+
 // Presentation only: start a new line after a sentence, without splitting
 // decimals, existing line breaks or common abbreviations within a sentence.
 export function tooltipSentenceBreaks(text){
