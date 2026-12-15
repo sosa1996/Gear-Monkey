@@ -142,6 +142,25 @@ export function tooltipDisplayLines(text){
  });
 }
 
+// Render base attributes and requirements before the green equip/use block.
+export function tooltipBodyGroups(text){
+ const base=[],effects=[],footer=[];
+ let section=base;
+ for(const raw of tooltipDisplayLines(text)){
+  const line=raw.trim();
+  if(!line)continue;
+  const kind=tooltipStatKind(line);
+  if(kind==="source"||/^(?:["“]|Full tooltip details not yet verified\.)/.test(line)){
+   footer.push(line);section=footer;
+  }else if(kind==="special"){
+   effects.push(line);section=effects;
+  }else if(/^(?:[+\-−]?\d[\d,.]*\s+(?:Strength|Agility|Stamina|Intellect|Spirit|Armor|Block|(?:Arcane|Fire|Frost|Nature|Shadow|Holy) Resistance)\b|(?:Requires|Classes:|Races:|Durability|Speed|Item Level)\b|\(?[\d.]+\s+damage per second|[\d.]+\s*[-–]\s*[\d.]+\s+Damage\b)/i.test(line)){
+   base.push(line);
+  }else section.push(line);
+ }
+ return [base,effects,footer];
+}
+
 // Presentation only: start a new line after a sentence, without splitting
 // decimals, existing line breaks or common abbreviations within a sentence.
 export function tooltipSentenceBreaks(text){
