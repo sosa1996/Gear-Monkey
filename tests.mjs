@@ -1760,3 +1760,37 @@ test("Developer verification notes never appear in native item tooltip rows",asy
  assert.deepEqual(tooltipBodyGroups(tip.body.join("\n")),[["10 Stamina","Requires Level 60"],["Equip: Improves your chance to get a critical strike by 0.9%."],[]]);
  assert.deepEqual(tooltipDisplayLines("20 Armor\nFull tooltip details not yet verified.\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored).\nEquip: Increases attack power by 20."),["20 Armor","Equip: Increases attack power by 20."]);
 });
+
+
+test("Tier 1 crafted items use verified recipes and raid materials without permitting multiple artisan pieces",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const {tierOneSetId}=await import("./catalog.mjs");
+ const {tierOneRefreshIds}=await import("./scripts/update-item-cache.mjs");
+ const owned=await readOwnedCache(),catalog=buildOwnedCatalog(owned);
+ const crafted=catalog.filter(i=>i.tierOne&&i.uniqueGroup==="Artisan's Tier"&&i.approved);
+ assert.equal(crafted.length,72);
+ assert.equal(new Set(crafted.flatMap(i=>i.classes)).size,9);
+ for(const i of crafted){
+  assert.equal(i.routes.length,2,i.name);
+  assert.ok(i.routes.every(r=>r.type==="Crafted"&&r.verified&&r.raidDependencies.length===1&&r.recipeEvidence),i.name);
+ }
+ const ring=crafted.find(i=>i.id===273908);
+ assert.ok(ring);
+ const profile=PROFILES["paladin-ret"],settings=defaults(profile),now=Date.parse("2026-12-16T00:00:00Z");
+ assert.equal(eligibility(ring,profile,{...settings,raidsEnabled:false},now),false);
+ assert.equal(eligibility(ring,profile,{...settings,raidsEnabled:true,raids:["Onyxia's Lair"]},now),false);
+ assert.equal(eligibility(ring,profile,{...settings,raidsEnabled:true,raids:["Hyjal Summit"]},now),true);
+ assert.ok(catalog.filter(i=>i.tierOne&&i.approved&&i.uniqueGroup!=="Artisan's Tier").every(i=>i.routes.every(r=>r.type==="Raid"&&r.raidDependencies.length===1)));
+ const original=owned.raw.find(i=>i.itemId===280930);
+ assert.ok(tierOneSetId(original.tooltipHtml));
+ const withoutStats=normalizeAll([original])[0];
+ assert.equal(withoutStats.approved,false);
+ const current={...original,tooltipHtml:original.tooltipHtml.replace("<!--ebstats-->","<br><span><!--stat4-->+21 Strength</span><!--ebstats-->")};
+ const normalized=normalizeAll([current])[0];
+ assert.equal(normalized.approved,true);
+ assert.equal(normalized.routes[0].raidDependencies[0],"Onyxia's Lair");
+ assert.equal(normalized.routes[0].tokenQuest,"The Eyes of the Spire");
+ const ids=tierOneRefreshIds(owned.raw);
+ assert.ok(ids.includes(280930)&&ids.includes(273908));
+ assert.ok(ids.length>=162);
+});

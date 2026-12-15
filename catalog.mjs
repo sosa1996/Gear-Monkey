@@ -362,6 +362,42 @@ export function withGuideSupplements(raw){
  }
  return [...inputById.values()];
 }
+// Season One class sets use six-piece rosters; crafted alternatives have
+// their own IDs and share the Artisan's Tier equip limit.
+export const tierOneSetId=html=>{
+ const id=Number(String(html||"").match(/\/item-set=(\d+)/)?.[1]);
+ return id>=2098&&id<=2115?id:null;
+};
+const tierOneGuide="https://www.wowhead.com/forever/guide/season-1-tier-set-bonus-appearance-overview";
+const tierOneCraftGuide="https://www.wowhead.com/forever/guide/reputation/guardians-of-hyjal-quests-quartermaster-rewards";
+const tierOneTokens={
+ Head:["Onyxia's Lair","Onyxia","The Eyes of the Spire"],
+ Shoulder:["Hyjal Summit","Kathris the Haunted","The Weight of the World"],
+ Chest:["Hyjal Summit","The Wild King","Heart of Flesh, Heart of Stone"],
+ Feet:["Hyjal Summit","Tracker Stillwind","The Path of Frost"]
+};
+function tierOneRoutes(i,x,recipes){
+ const set=tierOneSetId(x.tooltipHtml);
+ if(!set||i.classes.length!==1||i.quality!==4||i.requiredLevel!==60)return null;
+ const crafted=/Unique-Equipped:\s*Artisan.s Tier\s*\(1\)/i.test(i.tooltip);
+ i.tierOne=true;i.raidHints=true;
+ const knownStats=["str","agi","sta","int","spirit","ap","sp","healing","def","crit","hit"].some(k=>Number(i.stats[k])>0);
+ if(crafted){
+  i.uniqueGroup="Artisan's Tier";
+  const recipe=recipes.get(i.id);
+  if(!knownStats||!recipe)return [];
+  const profession=x.sourceLabels.find(n=>/^(?:Blacksmithing|Leatherworking|Tailoring)$/.test(n));
+  if(!profession)return [];
+  // BoE pieces can be acquired from another crafter; recipe reputation is
+  // not a restriction on the buyer. Either raid supplies the essence.
+  return ["The Barrow Deeps","Hyjal Summit"].map(raid=>makeRoute(i,"Crafted",profession+" · Malleable Essence of Nature · "+raid,{raidDependencies:[raid],evidence:tierOneCraftGuide,recipeEvidence:recipe.itemUrl,confidence:"guide"}));
+ }
+ const token=tierOneTokens[i.slot];
+ if(!knownStats||!token||!/Binds when picked up/i.test(i.tooltip))return [];
+ const [raid,boss,quest]=token;
+ return [makeRoute(i,"Raid",raid+" · "+boss,{raidDependencies:[raid],boss,tokenQuest:quest,classNames:i.classes,confidence:"guide",evidence:tierOneGuide})];
+}
+
 export function normalizeAll(raw,registry=null,audit=null){
  const checked=auditCacheRecords(raw,registry);if(audit){audit.rejected=checked.rejected;audit.unmatchedSourceRefs=checked.unmatchedSourceRefs;audit.identityMatched=checked.records.length;}
  // Some tooltips print placeholder names. Other items in the same set carry
@@ -374,6 +410,13 @@ export function normalizeAll(raw,registry=null,audit=null){
   if(!id)continue;
   const members=Array.from(record.tooltipHtml.matchAll(/<!--si([\d:]+)--><a\b[^>]*>([^<]+)<\/a>/g),m=>({ids:m[1].split(":").map(Number),name:cleanTooltip(m[2])}));
   if(members.length>(setRosters.get(id)?.length||0))setRosters.set(id,members);
+ }
+ // Validate the recipe-to-product link and raid reagent before adding a craft.
+ const tierRecipes=new Map();
+ for(const recipe of checked.records){
+  if(!recipe.sourceTypes?.includes("Recipe")||!tierOneSetId(recipe.tooltipHtml)||!recipe.tooltipHtml.includes("/item=274030/"))continue;
+  const product=recipe.tooltipHtml.match(/<span class="q4"><a href="\/forever\/item=(\d+)(?:\/[^"]*)?"/i);
+  if(product)tierRecipes.set(Number(product[1]),recipe);
  }
  raw=checked.records;
  const reviewed=new Map(normalize(raw,APPROVALS).map(i=>[i.id,i]));
@@ -438,6 +481,12 @@ export function normalizeAll(raw,registry=null,audit=null){
     if(i.raidHints&&!route.raidDependencies?.length)continue;
     i.routes.push(makeRoute(i,route.type,route.label,{...route,confidence:"guide",rank:Math.max(i.rank,route.rank||0),rep:Math.max(i.rep,route.rep||0)}));
    }
+  }
+  const tierRoutes=tierOneRoutes(i,x,tierRecipes);
+  if(tierRoutes!==null){
+   // Ignore generic/legacy source labels for these new sets.
+   i.routes=tierRoutes;
+   if(!tierRoutes.length)i.acquisitionNote="Tier 1 acquisition or current stats require verification.";
   }
   // Generic dungeon labels may conceal a summon boss; keep them flagged unless
   // explicit boss information establishes a separate, ordinary acquisition route.
