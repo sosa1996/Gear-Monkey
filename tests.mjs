@@ -253,6 +253,33 @@ test("a specialization retains multiple independent sets and shared snapshots ro
   assert.equal(readSharedBuild(new URL(buildLink("https://example.org/",broken)).hash),null);
  }
 });
+test("deleting a set selects a neighbor and preserves the other builds across tabs and reloads",()=>{
+ const rows=new Map(),storage={getItem:k=>rows.get(k),setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
+ const sets=setLibrary(storage),otherTab=setLibrary(storage),profile="paladin-ret";
+ const build={settings:{profile},picks:[12640],locks:[0]};
+ const first=sets.create(build,"First"),middle=sets.create(build,"Middle"),last=sets.create(build,"Last");
+ const other=sets.create({settings:{profile:"warrior-fury"},picks:[]},"First");
+ sets.activate(profile,middle);
+ otherTab.put(middle,build);
+ assert.equal(sets.remove(profile,other),undefined);
+ assert.equal(sets.remove(profile,middle),last);
+ otherTab.put(middle,build);
+ const loaded=setLibrary(storage);
+ assert.equal(loaded.get(middle),undefined);
+ assert.equal(otherTab.get(middle),undefined);
+ assert.deepEqual(loaded.list(profile),[first,last]);
+ assert.equal(loaded.last(profile),last);
+ assert.equal(loaded.remove(profile,last),first);
+ assert.deepEqual(loaded.get(first).picks,[12640]);
+ assert.deepEqual(loaded.get(first).locks,[0]);
+ assert.equal(loaded.remove(profile,first),null);
+ assert.equal(loaded.last(profile),null);
+ assert.deepEqual(loaded.list(profile),[]);
+ assert.deepEqual(loaded.list("warrior-fury"),[other]);
+ const memory=setLibrary(null),id=memory.create(build,"Temporary");
+ assert.equal(memory.remove(profile,id),null);
+ assert.equal(memory.get(id),undefined);
+});
 test("edits to a partially loaded build preserve unrelated pending IDs",()=>{
  const a={id:10},b={id:20},c={id:30},ids=[10,20,40];
  assert.deepEqual(pendingAfterEdit(ids,[a,b,null],[b,a,null]),[20,10,40]);

@@ -34,7 +34,7 @@ export function setLibrary(storage) {
     if (!unsaved.has(key)) {
       try {
         const saved=storage?.getItem(key);
-        if(saved!=null)return JSON.parse(saved);
+        if(storage)return saved==null?undefined:JSON.parse(saved);
       } catch {}
     }
     return memory.has(key)?JSON.parse(memory.get(key)):undefined;
@@ -63,11 +63,31 @@ export function setLibrary(storage) {
     write(prefix + "list:" + profile, [...list(profile), id]);
     return id;
   }
+  function remove(profile,id){
+    const ids=list(profile),index=ids.indexOf(id);
+    if(index<0||read(prefix+id)?.settings?.profile!==profile)return undefined;
+    const key=prefix+id;
+    try {
+      storage?.removeItem(key);
+      unsaved.delete(key);
+    } catch {
+      unsaved.add(key);
+    }
+    memory.delete(key);
+    ids.splice(index,1);
+    const next=ids[index]??ids[index-1]??null;
+    write(prefix+"list:"+profile,ids);
+    if(read(prefix+"active:"+profile)===id)write(prefix+"active:"+profile,next);
+    return next;
+  }
   return {
-    list, create,
+    list, create, remove,
     hasUnsaved: () => unsaved.size>0,
     get: id => read(prefix + id),
-    put: (id, build) => write(prefix + id, build),
+    put(id,build){
+      // A render in another tab must not resurrect a deleted set.
+      if(list(build.settings.profile).includes(id))write(prefix+id,build);
+    },
     last: profile => read(prefix + "active:" + profile),
     profile: () => read(prefix + "profile"),
     legacy: () => read("gm-build-v1"),

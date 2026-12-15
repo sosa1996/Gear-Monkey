@@ -88,6 +88,7 @@ function buildData(){return {handSlots:true,name:currentName,settings:inferHandM
 function save(){if(currentId)library.put(currentId,buildData());}
 function activate(id){
  const build=library.get(id);
+ if($("set-dialog").open)$("set-dialog").close();
  currentId=id;
  currentName=build.name;
  restore(build);
@@ -124,26 +125,54 @@ function showSets(){
  options($("gear-set-choice"),ids.map(id=>[id,library.get(id)?.name||"Gear Set"]));
  $("gear-set-choice").value=currentId;
 }
-function switchSet(id){
- save();activate(id);configure();changed();refresh();
-}
+function openSet(id){activate(id);configure();changed();refresh();}
+function switchSet(id){save();openSet(id);}
 window.addEventListener("hashchange",()=>{save();if(importShared()){configure();changed();refresh();}});
 $("gear-set-choice").addEventListener("change",event=>switchSet(event.target.value));
-let namingAction;
-for(const action of ["new","rename"]){
- $("set-"+action).addEventListener("click",()=>{
-  namingAction=action;
-  $("set-dialog-title").textContent=action==="new"?"New gear set":"Rename gear set";
-  $("set-name").value=action==="new"?"Set "+(library.list(settings.profile).length+1):currentName;
-  $("set-dialog").showModal();$("set-name").select();
- });
+const setDialog=$("set-dialog"),setName=$("set-name");
+let editingSet=false;
+function showSetForm(edit){
+ editingSet=edit;
+ $("set-confirm").hidden=true;
+ $("set-form").hidden=false;
+ $("set-delete").hidden=!edit;
+ $("set-dialog-title").textContent=edit?"Edit gear set":"New gear set";
+ $("set-save").textContent=edit?"Save changes":"Create set";
+ if(!setDialog.open){
+  const names=new Set(library.list(settings.profile).map(id=>library.get(id)?.name));
+  let number=names.size+1;
+  while(names.has("Set "+number))number++;
+  setName.value=edit?currentName:"Set "+number;
+  setDialog.showModal();
+ }
+ $("set-save").disabled=!setName.value.trim();
+ setName.focus();setName.select();
 }
+$("set-new").addEventListener("click",()=>showSetForm(false));
+$("set-edit").addEventListener("click",()=>showSetForm(true));
+setName.addEventListener("input",()=>{$("set-save").disabled=!setName.value.trim();});
 $("set-form").addEventListener("submit",event=>{
  event.preventDefault();
- const name=$("set-name").value.trim();if(!name)return;
- $("set-dialog").close();
- if(namingAction==="rename"){currentName=name;save();showSets();return;}
+ const name=setName.value.trim();if(!name)return;
+ setDialog.close();
+ if(editingSet){currentName=name;save();showSets();return;}
  switchSet(library.create({settings:{...settings},picks:[]},name));
+});
+$("set-delete").addEventListener("click",()=>{
+ const last=library.list(settings.profile).length===1;
+ $("set-dialog-title").textContent="Delete gear set?";
+ $("set-confirm-message").textContent="“"+currentName+"” will be permanently deleted."+
+  (last?" This is your only set for this spec. You’ll start with an empty set.":"");
+ $("set-form").hidden=true;
+ $("set-confirm").hidden=false;
+ $("set-back").focus();
+});
+$("set-back").addEventListener("click",()=>showSetForm(true));
+$("set-delete-confirm").addEventListener("click",()=>{
+ const next=library.remove(settings.profile,currentId);
+ setDialog.close();
+ // Skip switchSet's autosave of the outgoing set.
+ openSet(next||library.list(settings.profile)[0]||library.create({settings:{...settings},picks:[]},"Set 1"));
 });
 for(const dialog of document.querySelectorAll("dialog"))dialog.querySelector("[data-close]")?.addEventListener("click",()=>dialog.close());
 $("open-blacklist").addEventListener("click",()=>$("autofill-exclusions").showModal());
@@ -617,7 +646,7 @@ function hiddenItemHint(item,p){
  if(item.tierOne&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
  if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
   if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";
-  if(item.tierOneVariant==="crafted"&&!settings.includeRaidCrafts)return "Turn on Include crafted Tier 1 raid items under Raids.";
+  if(item.tierOneVariant==="crafted"&&!settings.includeRaidCrafts)return "Turn on Include crafted Tier items under Raids.";
   const raids=[...new Set(item.routes.flatMap(r=>r.raidDependencies))];
   if(!settings.raidsEnabled||!raids.some(raid=>settings.raids.includes(raid)))return "Enable "+raids.join(" or ")+" for the required crafting materials.";
  }
