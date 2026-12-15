@@ -1687,7 +1687,7 @@ test("Reviewed summary tooltips use native ordering and never fake unknown effec
  const item={name:"Astral Bindings",slot:"Wrist",armor:"Leather",requiredLevel:60,tooltip:"Astral Bindings\nItem Level 65\nWrist · Leather\n18 Stamina\n20 Attack Power\n0.9% Expertise\n6 Defense\n86 Armor"};
  const tip=itemTooltip(item,[]);
  assert.equal(tip.slot,"Wrist");assert.equal(tip.type,"Leather");
- assert.deepEqual(tip.body,["86 Armor","18 Stamina","Requires Level 60","Equip: 20 Attack Power.","Equip: Reduces chance to be Dodged or Parried by 0.9%.","Equip: Increased Defense 6.","Full tooltip details not yet verified."]);
+ assert.deepEqual(tip.body,["86 Armor","18 Stamina","Requires Level 60","Equip: Increases attack power by 20.","Equip: Reduces chance to be Dodged or Parried by 0.9%.","Equip: Increased Defense 6.","Full tooltip details not yet verified."]);
  assert.equal(tooltipStatKind(tip.body[3]),"special");
  const weapon={name:"Example Sword",slot:"One-Hand",weapon:"Sword",requiredLevel:60,tooltip:"Example Sword\nItem Level 65\nOne-Hand · Sword\n11 Strength\n176 Healing\n58 Spell Damage\n31.3 DPS\nSpeed 2.30\n10 fireRes\n5 pen\nEquip: Additional effects or conditional bonuses — see Wowhead (not scored)."};
  const text=nativeTooltipText(weapon);
@@ -1703,7 +1703,7 @@ test("Reviewed summary tooltips use native ordering and never fake unknown effec
 
 test("Reviewed gear tooltips keep special stats in a separate block below normal attributes",async()=>{
  const {tooltipBodyGroups,tooltipStatKind,isCompactTooltip}=await import("./ui.mjs");
- assert.deepEqual(tooltipBodyGroups("12 Stamina\nRestores 4 mana per 5 sec.\n18 Intellect\nRequires Level 60\nEquip: 20 Attack Power.\nDropped by: Boss - Dungeon"),[["12 Stamina","18 Intellect","Requires Level 60"],["Restores 4 mana per 5 sec.","Equip: 20 Attack Power."],["Dropped by: Boss - Dungeon"]]);
+ assert.deepEqual(tooltipBodyGroups("12 Stamina\nRestores 4 mana per 5 sec.\n18 Intellect\nRequires Level 60\nEquip: 20 Attack Power.\nDropped by: Boss - Dungeon"),[["12 Stamina","18 Intellect","Requires Level 60"],["Equip: Restores 4 mana per 5 sec.","Equip: Increases attack power by 20."],["Dropped by: Boss - Dungeon"]]);
  const records=JSON.parse(readFileSync(new URL("./item cache/reviewed-discoveries.json",import.meta.url),"utf8"));
  let count=0;
  for(const item of records){
@@ -1735,4 +1735,18 @@ test("Reference Wildstalker tooltip preserves native stat signs and set sections
  assert.equal(nativeTooltipLine("-5 Stamina"),"-5 Stamina");
  assert.equal(nativeTooltipLine("364 Armor"),"364 Armor");
  assert.equal(tooltipClassColors.Hunter,"#abd473");
+});
+
+
+test("Special stats use full Equip descriptions rather than abbreviated stat labels",async()=>{
+ const {nativeEquipDescription,tooltipBodyGroups}=await import("./ui.mjs");
+ assert.equal(nativeEquipDescription("0.9% Critical Strike"),"Equip: Improves your chance to get a critical strike by 0.9%.");
+ assert.equal(nativeEquipDescription("Equip: +20 Attack Power."),"Equip: Increases attack power by 20.");
+ assert.equal(nativeEquipDescription("12 Spell Power"),"Equip: Increases damage and healing done by magical spells and effects by up to 12.");
+ assert.equal(nativeEquipDescription("Restores +4 mana per 5 sec."),"Equip: Restores +4 mana per 5 sec.");
+ assert.equal(nativeEquipDescription("Use: Restores health."),"Use: Restores health.");
+ assert.equal(nativeEquipDescription("Chance on hit: Stuns target."),"Chance on hit: Stuns target.");
+ const [base,effects]=tooltipBodyGroups("+20 Stamina\n0.9% Critical Strike\nRequires Level 60\nEquip: +20 Attack Power.");
+ assert.deepEqual(base,["+20 Stamina","Requires Level 60"]);
+ assert.deepEqual(effects,["Equip: Improves your chance to get a critical strike by 0.9%.","Equip: Increases attack power by 20."]);
 });
