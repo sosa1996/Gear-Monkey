@@ -136,11 +136,18 @@ export function tooltipStatKind(text){
 // Imported tooltips occasionally put requirements directly after a stat.
 // Split these before coloring so class restrictions and source text stay white.
 export function tooltipDisplayLines(text){
- return formatTooltipStats(text).split(/\r?\n/).flatMap(line=>{
+ return String(text??"").split(/\r?\n/).flatMap(line=>{
+  if(/^\s*(?:Item Level\b|Sell Price\s*:|Vendor (?:Price|Value)\s*:)/i.test(line))return [];
   if(/^\s*(?:Dropped by|Sold by|Drop Chance|Source|Quest Reward|Reward from)\s*:/i.test(line))return [line];
   return line.split(/\s+(?=(?:Equip|Use|Chance on hit|Classes|Races|Dropped by|Sold by|Drop Chance)\s*:|Requires (?:Level|[A-Z])\b)/g);
  });
 }
+
+// Native item tooltip only: match the supplied WoW reference, preserving signs.
+export function nativeTooltipLine(text){
+ return String(text??"").replace(/^(\d+(?:\.\d+)?)\s+((?:Strength|Agility|Stamina|Intellect|Spirit|(?:Arcane|Fire|Frost|Nature|Shadow|Holy) Resistance)\b)/i,"+$1 $2");
+}
+export const tooltipClassColors={Warrior:"#c79c6e",Paladin:"#f58cba",Hunter:"#abd473",Rogue:"#fff569",Priest:"#ffffff",Shaman:"#0070de",Mage:"#69ccf0",Warlock:"#9482c9",Druid:"#ff7d0a"};
 
 // Render base attributes and requirements before the green equip/use block.
 export function tooltipBodyGroups(text){
@@ -314,11 +321,11 @@ export function isCompactTooltip(item){
  const rows=String(item.tooltip||"").split(/\r?\n/);
  return rows[0]===item.name&&/^Item Level \d+$/.test(rows[1]||"")&&
   (rows[2]?.includes(" · ")||rows[2]===item.slot)&&
-  rows.slice(3).some(l=>/^\d+(?:\.\d+)?%?\s+(?:Healing|Spell Damage|DPS|Hit|Critical Strike|Expertise|Defense|Attack Power|Armor|Stamina|Strength|Agility|Intellect|Spirit)\b/.test(l));
+  rows.slice(3).some(l=>/^\d+(?:\.\d+)?%?\s+(?:Healing|Spell Damage|DPS|Hit|Critical Strike|Expertise|Defense|Attack Power|Armor|Stamina|Strength|Agility|Intellect|Spirit)\b|^Equip: Additional effects or conditional bonuses/i.test(l));
 }
 export function nativeTooltipText(item){
  if(!isCompactTooltip(item))return item.tooltip||"";
- const rows=item.tooltip.split(/\r?\n/),header=rows[2].replace(/\s+·\s+/g," ");
+ const rows=item.tooltip.split(/\r?\n/),header=rows[2].replace(/\s+·\s+/g," ")+(rows[2]===item.slot&&item.slot==="Relic"?(" "+({Paladin:"Libram",Shaman:"Totem",Druid:"Idol"}[item.classes?.length===1?item.classes[0]:""]||"")).trimEnd():"");
  const armor=[],attributes=[],damage=[],effects=[],other=[];
  let healing=null,spell=null;
  const resist={arcaneRes:"Arcane Resistance",fireRes:"Fire Resistance",frostRes:"Frost Resistance",natureRes:"Nature Resistance",shadowRes:"Shadow Resistance"};
@@ -353,13 +360,14 @@ export function nativeTooltipText(item){
   if(spell!==null)effects.push("Equip: Increases spell damage by up to "+spell+".");
  }
  const speed=damage.filter(l=>/^Speed /.test(l)),dps=damage.filter(l=>!/^Speed /.test(l));
+ const classes=Array.isArray(item.classes)&&item.classes.length>0&&item.classes.length<9?["Classes: "+item.classes.join(", ")]:[];
  const requires=Number(item.requiredLevel)>0?["Requires Level "+item.requiredLevel]:[];
- return [rows[0],rows[1],header,...speed,...dps,...armor,...attributes,...requires,...effects,...other,"Full tooltip details not yet verified."].join("\n");
+ return [rows[0],rows[1],header,...speed,...dps,...armor,...attributes,...classes,...requires,...effects,...other,"Full tooltip details not yet verified."].join("\n");
 }
 
 const setHeader=/^(.+?)\s+\(\d+\/(\d+)\)(?:[ \t]+(.*))?$/;
 export function itemTooltip(item,equipped){
- const {lines,sources}=tooltipSourceLines(item,nativeTooltipText(item).split(/\r?\n/).map(line=>line.trim()));
+ const {lines,sources}=tooltipSourceLines(item,nativeTooltipText(item).split(/\r?\n/).map(line=>line.trim()).filter(line=>!/^Item Level\s+\d+\s*$|^Vendor (?:Price|Value)\s*:/i.test(line)));
  if(lines[0]===item.name)lines.shift();
  const body=[],header=[];
  const binding=/\b(?:Binds when (?:picked up|equipped|used)|Soulbound|Binds to account)\b/i;
