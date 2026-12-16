@@ -555,11 +555,11 @@ test("crafted filters distinguish quality, include recipe-sourced items and rest
  assert.equal(savedSourceFilters(epics).craftedMode,"avoidEpic");
  assert.equal(resetGearFilters(all).craftedMode,"include");
 });
-test("the raid crafting checkbox only hides crafted Tier 1 pieces in browsing and Autofill",async()=>{
+test("crafted Tier items can be included independently of raid loot in browsing and Autofill",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const catalog=buildOwnedCatalog(await readOwnedCache());
  const byId=id=>catalog.find(i=>i.id===id);
- const on={...defaults(p),raidsEnabled:true,raids:["Hyjal Summit"]},off={...on,includeRaidCrafts:false};
+ const on={...defaults(p),raidsEnabled:true,raids:["Hyjal Summit"]},off={...on,includeCraftedTierItems:false};
  const shoulder=byId(273910),legs=byId(279265),drop=byId(280929);
  for(const craft of [shoulder,legs]){
   assert.ok(eligibility(craft,p,on,future));
@@ -575,19 +575,31 @@ test("the raid crafting checkbox only hides crafted Tier 1 pieces in browsing an
  assert.ok(eligibility(drop,p,off,future));
  assert.ok(eligibility({...drop,routes:[...shoulder.routes,...drop.routes]},p,off,future));
  assert.deepEqual(optimize([shoulder,legs],p,off,future).picks.filter(Boolean).map(i=>i.id),[legs.id]);
+ const standalone={...on,raidsEnabled:false,raids:[],includeCraftedTierItems:true};
+ assert.equal(eligibility(shoulder,p,{...standalone,...savedSourceFilters({includeRaidCrafts:true})},future),false);
+ assert.equal(savedSourceFilters({includeRaidCrafts:false}).includeCraftedTierItems,false);
+ assert.equal(savedSourceFilters(standalone).includeCraftedTierItems,true);
+ assert.ok(eligibility(shoulder,p,standalone,future));
+ assert.ok(!eligibility(shoulder,p,{...standalone,includeCraftedTierItems:false},future));
+ assert.ok(!eligibility(shoulder,p,{...standalone,craftedMode:"avoidAll"},future));
+ assert.ok(!eligibility(shoulder,p,{...standalone,craftedMode:"avoidEpic"},future));
+ assert.ok(!eligibility(shoulder,p,standalone,Date.parse("2026-12-01")));
+ assert.ok(!eligibility(legs,p,standalone,future));
+ assert.ok(!eligibility(drop,p,standalone,future));
+ assert.deepEqual(optimize([shoulder,legs,drop],p,standalone,future).picks.filter(Boolean).map(i=>i.id),[shoulder.id]);
  const raidCrafts=catalog.filter(i=>i.routes.some(r=>r.type==="Crafted"&&r.raidDependencies.length));
  assert.ok(raidCrafts.some(i=>!i.tierOne));
  for(const profile of Object.values(PROFILES)){
   const enabled={...defaults(profile),raidsEnabled:true};
-  const disabled={...enabled,includeRaidCrafts:false};
+  const disabled={...enabled,includeCraftedTierItems:false};
   for(const craft of raidCrafts.filter(i=>eligibility(i,profile,enabled,future))){
    assert.equal(eligibility(craft,profile,disabled,future),!craft.tierOne,craft.name);
    assert.equal(canBrowse(craft,profile,disabled),!craft.tierOne,craft.name);
   }
  }
- assert.equal(savedSourceFilters({}).includeRaidCrafts,true);
- assert.equal(savedSourceFilters(off).includeRaidCrafts,false);
- assert.equal(resetGearFilters(off).includeRaidCrafts,true);
+ assert.equal(savedSourceFilters({}).includeCraftedTierItems,null);
+ assert.equal(savedSourceFilters(off).includeCraftedTierItems,false);
+ assert.equal(resetGearFilters(off).includeCraftedTierItems,null);
 });
 test("rare dungeon epic cutoff applies only to documented dungeon drops",()=>{
  const w=PROFILES["warrior-fury"],filter={...defaults(w),avoidRareDungeonEpics:true};
@@ -2046,7 +2058,7 @@ test("Tier 1 chest tokens have a raid source and TBD gloves and leggings support
  assert.equal(canPlanItem(gloves,p,{...f,armor:["Cloth"]},now),false);
  assert.equal(canPlanItem(gloves,p,{...f,requiredStat:"agi"},now),false);
  assert.equal(canPlanItem({...gloves,tierOneToken:undefined},p,f,now),false);
- const onlyDrops={...f,includeRaidCrafts:false,raids:["Onyxia's Lair"]};
+ const onlyDrops={...f,includeCraftedTierItems:false,raids:["Onyxia's Lair"]};
  const fill=(filters,excluded=[])=>optimize([gloves,legs],p,filters,now,[],excluded).picks.filter(Boolean).map(i=>i.id);
  assert.deepEqual(fill(onlyDrops),[gloves.id,legs.id]);
  assert.deepEqual(fill(onlyDrops,[gloves.id]),[legs.id]);

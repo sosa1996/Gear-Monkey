@@ -3,7 +3,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
@@ -390,8 +390,8 @@ function renderWeightControls(){
 }
 function raidControls(){
  const crafts=$("includeRaidCrafts");
- crafts.checked=settings.includeRaidCrafts;
- crafts.disabled=!settings.raidsEnabled||settings.craftedMode==="avoidAll";
+ crafts.checked=includesCraftedTierItems(settings);
+ crafts.disabled=settings.craftedMode==="avoidAll";
  $("raids").replaceChildren(...Object.entries(RAIDS).map(([raid,date])=>{
   const unlocked=Date.now()>=Date.parse(date),input=node("input",{type:"checkbox"});input.checked=settings.raids.includes(raid);input.disabled=!settings.raidsEnabled;
   input.addEventListener("change",()=>{settings.raids=input.checked?[...new Set([...settings.raids,raid])]:settings.raids.filter(r=>r!==raid);changed()});
@@ -783,12 +783,12 @@ function hiddenItemHint(item,p){
  if(slot&&!slotFits(item,slot,p))return "Select All slots or "+gearSlot(item,p)+" to see this item.";
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
  if(item.tierOneToken?.raidTBD&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to see this Tier 1 item.";
- if(item.tierOne&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
+ if(item.tierOne&&item.tierOneVariant!=="crafted"&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
  if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
   if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";
-  if(item.tierOneVariant==="crafted"&&!settings.includeRaidCrafts)return "Turn on Include crafted Tier items under Raids.";
+  if(item.tierOneVariant==="crafted"&&!includesCraftedTierItems(settings))return "Turn on Include crafted Tier items under Acquisition.";
   const raids=[...new Set(item.routes.flatMap(r=>r.raidDependencies))];
-  if(!settings.raidsEnabled||!raids.some(raid=>settings.raids.includes(raid)))return "Enable "+raids.join(" or ")+" for the required crafting materials.";
+  if((!settings.raidsEnabled&&item.tierOneVariant!=="crafted")||(settings.raidsEnabled&&!raids.some(raid=>settings.raids.includes(raid))))return "Enable "+raids.join(" or ")+" for the required crafting materials.";
  }
  if(item.tierOneToken&&!item.tierOneToken.raidTBD&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
  if(!item.approved&&!item.tierOneToken)return "Its acquisition is unverified. Check Research items.";
@@ -855,7 +855,11 @@ bindGearSlots($("gear"),index=>{
 });
 $("maelstrom").addEventListener("input",()=>{settings.maelstromRank=Number($("maelstrom").value);changed();});
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?Number($("extraHit").max):k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
-for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","includeRaidCrafts","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+$("includeRaidCrafts").addEventListener("change",event=>{
+ settings.includeCraftedTierItems=event.currentTarget.checked;
+ changed();
+});
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>{const v=$("slot").value;const j=v.startsWith("slot-")?Number(v.slice(5)):null;setSlotFilter({slot:j===null?v:profile().slots[j],activeIndex:j});});
 $("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=searchText($("query").value.trim());clearTimeout(searchTimer);searchTimer=setTimeout(changed,120)});

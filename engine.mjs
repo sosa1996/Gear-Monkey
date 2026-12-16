@@ -329,12 +329,18 @@ export function savedSourceFilters(saved){
  // Older builds expressed "avoid all crafted" by unchecking the Crafted source.
  const craftedMode=["include","avoidEpic","avoidAll"].includes(saved.craftedMode)?saved.craftedMode:
   types.includes("Crafted")?"include":"avoidAll";
- return {types:types.includes("Crafted")?types:[...types,"Crafted"],craftedMode,includeRaidCrafts:saved.includeRaidCrafts!==false,avoidRareDungeonEpics:saved.avoidRareDungeonEpics===true};
+ const includeCraftedTierItems=typeof saved.includeCraftedTierItems==="boolean"?saved.includeCraftedTierItems:
+  saved.includeRaidCrafts===false?false:null;
+ return {types:types.includes("Crafted")?types:[...types,"Crafted"],craftedMode,includeCraftedTierItems,avoidRareDungeonEpics:saved.avoidRareDungeonEpics===true};
+}
+export function includesCraftedTierItems(f){
+ // Until the user chooses, crafted Tier follows the raid switch as it did in older builds.
+ return f.includeCraftedTierItems??(f.includeRaidCrafts!==false&&!!f.raidsEnabled);
 }
 function excludedCraftedItem(item,f){
  // Only the crafted set variant is controlled by the Tier 1 checkbox.
  // Other recipes may require the same raid materials.
- if(f.includeRaidCrafts===false&&item.tierOneVariant==="crafted")return true;
+ if(item.tierOneVariant==="crafted"&&!includesCraftedTierItems(f))return true;
  if(f.craftedMode!=="avoidAll"&&(f.craftedMode!=="avoidEpic"||item.quality!==4))return false;
  return item.sourceTypes?.includes("Crafted")||item.routes?.some(r=>r.type==="Crafted")||/^Crafted$/m.test(item.tooltip||"");
 }
@@ -359,7 +365,7 @@ export function allowsWeaponMode(i,p,f){
 }
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),
-    raidsEnabled:false,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
+    raidsEnabled:false,raids:Object.keys(RAIDS),includeCraftedTierItems:null,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile===PROFILES["rogue-daggers"]?{rogueMode:"ass"}:{}),...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec==="mm"?{shotOrder:"arcane"}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
 export function resetGearFilters(settings){const p=PROFILES[settings.profile];return {...defaults(p),...(p.hunterSpec==="mm"?{shotOrder:settings.shotOrder??"arcane"}:{}),...(supportsTwoHandMode(p)?{twoHandMode:settings.twoHandMode}:{}),...(supportsDefenseCapMode(p)?{defenseCapMode:settings.defenseCapMode===true}:{}),...(settings.profile==="rogue-daggers"?{rogueMode:settings.rogueMode==="sub"?"sub":"ass"}:{}),profile:settings.profile,race:settings.race,excludeBlockFromAvoidance:settings.excludeBlockFromAvoidance===true,tankPreset:tankPreset(p,settings.tankPreset),customWeights:sanitizeWeightOverrides(rogueModeProfile(p,settings),settings.customWeights,settings.tankPreset,settings)};}
@@ -422,8 +428,11 @@ export function eligibility(item,p,f,now=Date.now()){
     if(r.classNames&&!r.classNames.includes(p.className))return false;
     if(r.raceNames&&!r.raceNames.includes(f.race))return false;
     if(!Array.isArray(r.raidDependencies))return false;
-    if((r.type==="Raid"||r.raidDependencies.length)&&(!f.raidsEnabled||!r.raidDependencies.length))return false;
-    if(r.raidDependencies.some(raid=>!Object.hasOwn(RAIDS,raid)||!f.raids.includes(raid)||now<Date.parse(RAIDS[raid])))return false;
+    const standaloneTierCraft=!f.raidsEnabled&&item.tierOneVariant==="crafted"&&r.type==="Crafted";
+    if(r.type==="Raid"&&!r.raidDependencies.length)return false;
+    if(r.raidDependencies.length&&!f.raidsEnabled&&!standaloneTierCraft)return false;
+    if(r.raidDependencies.some(raid=>!Object.hasOwn(RAIDS,raid)||now<Date.parse(RAIDS[raid])||
+      !standaloneTierCraft&&!f.raids.includes(raid)))return false;
     if(r.type!=="Raid"&&!f.types.includes(r.type))return false;
     if(r.type==="Quest"&&r.questVerified!==true)return false;
     return true;
@@ -794,7 +803,7 @@ export function score(p,f,items){
 // reward is treated as one copy unless a separate repeatable route is known.
 // Acquisition filters constrain new gear, not already-owned locked equipment.
 function ownedFilters(p,f){
- return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),includeRaidCrafts:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
+ return {...f,rank:14,rep:5,raidsEnabled:true,raids:Object.keys(RAIDS),includeCraftedTierItems:true,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...p.armor],quality:1,requiredStat:""};
 }
 // Manual picks and Autofill can use known glove and leg token rewards
 // with any open raid selected, without claiming a verified drop location.

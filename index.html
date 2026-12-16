@@ -260,7 +260,21 @@ try {
  <label class="check"><input id="avoidT05Bosses" type="checkbox" aria-describedby="t05-boss-help"> Also avoid T0.5 summoned boss loot</label>
  <button class="raw-info" type="button" aria-label="About the Tier 0.5 summoned boss loot filter" aria-describedby="t05-boss-help">ⓘ</button>
  <span class="raw-help" id="t05-boss-help" role="tooltip">Normal dungeon bosses remain included.</span>
-</div></div><label class="check"><input id="avoidEpicCrafted" type="checkbox" aria-controls="all-crafted-option"> Avoid epic crafted items</label><div id="all-crafted-option" style="padding-left:20px" hidden><label class="check"><input id="avoidAllCrafted" type="checkbox"> Avoid all crafted items</label></div><label class="check"><input id="avoidRareDungeonEpics" type="checkbox"> Avoid rare dungeon epics</label><small>Includes Savage Gladiator Chain and dungeon epics with a listed drop chance of 5% or less.</small><label class="check"><input id="avoidBoeWorldEpics" type="checkbox"> Avoid BoE world epics</label><label class="check"><input id="raidsEnabled" type="checkbox"> Include raids</label><div class="raids"><div id="raids" style="display:grid;gap:8px"></div><label class="check"><input id="includeRaidCrafts" type="checkbox" checked disabled> Include crafted Tier items</label><small>Applies only to crafted Tier set pieces. Other raid crafts follow the crafting filters above.</small></div></section>
+</div></div><label class="check"><input id="avoidEpicCrafted" type="checkbox" aria-controls="all-crafted-option"> Avoid epic crafted items</label><div id="all-crafted-option" style="padding-left:20px" hidden><label class="check"><input id="avoidAllCrafted" type="checkbox"> Avoid all crafted items</label></div>
+<div class="filter-check-help raw-option">
+ <label class="check"><input id="avoidRareDungeonEpics" type="checkbox" aria-describedby="rare-dungeon-epic-help"> Avoid rare dungeon epics</label>
+ <button class="raw-info" type="button" aria-label="About the rare dungeon epics filter" aria-describedby="rare-dungeon-epic-help">ⓘ</button>
+ <span class="raw-help" id="rare-dungeon-epic-help" role="tooltip">Dungeon epics with a listed drop chance of 5% or less.</span>
+</div>
+<label class="check"><input id="avoidBoeWorldEpics" type="checkbox"> Avoid BoE world epics</label>
+<div class="filter-check-help raw-option">
+ <label class="check"><input id="includeRaidCrafts" type="checkbox" aria-describedby="crafted-tier-help"> Include crafted Tier items</label>
+ <button class="raw-info" type="button" aria-label="About the crafted Tier items filter" aria-describedby="crafted-tier-help">ⓘ</button>
+ <span class="raw-help" id="crafted-tier-help" role="tooltip">Applies only to crafted Tier set pieces. Other raid crafts follow the crafting filters above.</span>
+</div>
+<label class="check"><input id="raidsEnabled" type="checkbox"> Include raids</label>
+<div class="raids"><div id="raids" style="display:grid;gap:8px"></div></div>
+</section>
 <section class="filterblock"><h3>Sources</h3><div id="types" class="two"></div><h3>Armor types</h3><div id="armor" class="two"></div><label for="quality">Minimum quality</label><select id="quality"><option value="1">Common +</option><option value="2" selected>Uncommon +</option><option value="3">Rare +</option><option value="4">Epic +</option></select><label for="requiredStat">Must contain stat</label><select id="requiredStat"></select></section>
 <section class="filterblock"><h3>Stat weights</h3><div id="weights" class="weights"></div>
 <details class="weight-advanced"><summary>Advanced<span id="weight-mode"></span></summary>
