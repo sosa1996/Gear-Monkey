@@ -34,7 +34,7 @@ if(pages){
  sources["app.mjs"]=sources["app.mjs"].replace("/* STATIC_CATALOG */false","true");
  sources["index.html"]=sources["index.html"].replace("</head>",
   '<meta name="google-site-verification" content="S5UuyQfOUSpF76O3tasFbkBHgf-wW0H_GyLSEpdJPNI">\n</head>');
- for(const file of ["robots.txt","sitemap.xml"])await copyFile(file,output+"/"+file);
+ for(const file of ["robots.txt","sitemap.txt","sitemap.xml"])await copyFile(file,output+"/"+file);
  const catalogs=output+"/catalog/"+plannerCatalogSchema;
  const data=createCatalogData(owned,fullCatalog,audit);
  await mkdir(catalogs,{recursive:true});
