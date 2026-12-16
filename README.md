@@ -2,7 +2,7 @@
 
 ### Wishlist
 
-Use the star on a gear slot or a result in **Gear Finder** to add an item. Switch to the **Wishlist** tab in **Gearing options** to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.
+Use the star on a gear slot or a result in **Gear Finder** to add an item, then click it again to remove that item. Switch to the **Wishlist** tab to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.
 
 Each gear set has its own wishlist in this browser. Clearing gear, changing filters and using Autofill leave the list intact. Deleting a gear set removes its wishlist. Shared links and WoWSims exports omit wishlist data.
 

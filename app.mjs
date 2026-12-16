@@ -513,7 +513,7 @@ function updateWishButton(button){
  const entry=wishes.get(Number(button.dataset.wishId));
  const state=entry?.acquired?"acquired":entry?"needed":"new";
  const symbol=entry?.acquired?"✓":entry?"★":"☆";
- const action=entry?"View in wishlist":"Add to wishlist";
+ const action=entry?"Remove from wishlist":"Add to wishlist";
  button.dataset.state=state;
  button.textContent=symbol+(button.classList.contains("wish-compact")?"":entry?.acquired?" Acquired":entry?" Listed":" Wishlist");
  button.title=action+(entry?.acquired?" (acquired)":"");
@@ -523,7 +523,7 @@ function wishButton(item,compact=false){
  const button=node("button",{type:"button",class:"wish-button"+(compact?" wish-compact":""),
   "data-wish-id":item.id,"data-wish-name":item.name,onClick:event=>{
    event.stopPropagation();
-   if(wishes.has(item.id))openWishlist(item.id);
+   if(wishes.has(item.id))changeWishlist({remove:item.id});
    else changeWishlist({add:[item]});
   }});
  updateWishButton(button);
@@ -544,11 +544,6 @@ function selectGearingTab(selected){
   $(tab.getAttribute("aria-controls")).hidden=!active;
  }
  if(selected===$("wishlist-tab"))renderWishlist();
-}
-function openWishlist(id){
- $("wish-filter").value="all";
- selectGearingTab($("wishlist-tab"));
- $("wish-check-"+id)?.focus();
 }
 function renderWishlist(){
  const entries=[...wishes.values()],done=entries.filter(i=>i.acquired).length;
