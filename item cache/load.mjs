@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {attachSourceEvidence} from "../scripts/source-evidence.mjs";
-import {playerRecordReason,normalizeAll,withGuideSupplements,mergeReviewedDiscoveries,isPublishedGear,raidGatedItem,realItemIcon,retainItemIcon} from "../catalog.mjs";
+import {playerRecordReason,normalizeAll,withGuideSupplements,mergeReviewedDiscoveries,mergeCatalogReview,isPublishedGear,raidGatedItem,realItemIcon,retainItemIcon} from "../catalog.mjs";
 const root=new URL("./",import.meta.url);
 export const readCacheJson=async(file)=>JSON.parse(await readFile(new URL(file,root),"utf8"));
 export async function readOwnedCache(){
@@ -42,9 +42,7 @@ export function buildOwnedCatalog({raw,registry,reviewed,direct,sourceEvidence},
  const byId=new Map(mergeReviewedDiscoveries(parsed).map(i=>[i.id,i]));
  // The repository's reviewed cache records are authoritative for raid routes.
  for(const review of reviewed){
-  const old=byId.get(review.id);
-  if(review.raidHints||!old?.approved)byId.set(review.id,raidGatedItem(retainItemIcon(review,old)));
-  else byId.set(review.id,retainItemIcon(old,review));
+  byId.set(review.id,raidGatedItem(mergeCatalogReview(byId.get(review.id),review)));
  }
  const directIds=new Set(fresh.map(r=>r.itemId));
  for(const item of parsed){

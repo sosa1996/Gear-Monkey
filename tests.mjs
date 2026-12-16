@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
-import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,generalUseItem,parseStats} from "./catalog.mjs";
+import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,canPlanItem,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,mergeCatalogReview,generalUseItem,parseStats} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
@@ -1964,12 +1964,60 @@ test("Wowhead direct discovery parser never executes page JavaScript and validat
  assert.equal(mergeDirectRecords([old],[{...old,iconName:"inv_misc_questionmark"}])[0].iconName,old.iconName);
  });
 
+test("Raid reviews preserve explicit non-raid sources for the same item",()=>{
+ const record={
+  itemId:999987,name:"Mixed Source Helm",itemUrl:"https://www.wowhead.com/forever/item=999987",itemExpansion:"Forever",
+  sourceTypes:["Raid","Dungeon","Vendor","Dungeon"],sourceLabels:["Hyjal Summit","Scholomance","Vendors","Dungeons"],
+  sourcePhases:[2,1,1,1],
+  tooltipHtml:'<b class="q3">Mixed Source Helm</b><br>Item Level 60<br><table width="100%"><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table><br>Requires Level 55<br>+10 Strength'
+ };
+ const [parsed]=normalizeAll([record]);
+ const [raid,dungeon]=parsed.routes;
+ assert.deepEqual(parsed.routes.map(route=>route.type),["Raid","Dungeon"]);
+ const vendor={...dungeon,type:"Vendor",label:"Verified Test Vendor",faction:"Horde",rep:4};
+ const raidVendor={...vendor,raidDependencies:["Hyjal Summit"]};
+ const raw={...parsed,routes:[raid,dungeon,vendor,{...vendor,label:"Vendors"}]};
+ const review={...parsed,routes:[raid,raidVendor]};
+ const merged=mergeCatalogReview(raw,review);
+ assert.deepEqual(merged.routes,[raid,raidVendor,dungeon,vendor]);
+ assert.ok(eligibility(merged,p,f,future));
+ const vendorOnly={...f,race:"Undead",rep:4,types:["Vendor"]};
+ assert.ok(eligibility(merged,p,vendorOnly,future));
+ assert.ok(!eligibility(merged,p,{...vendorOnly,rep:3},future));
+ assert.ok(!eligibility(merged,p,{...vendorOnly,race:"Human"},future));
+});
+
+test("Verified dungeon alternatives reach Gear Finder and Autofill with raids off",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const live=buildOwnedCatalog(await readOwnedCache());
+ const noRaid={raidsEnabled:false};
+ for(const [itemId,profileId] of [[13004,"mage-fire"],[13060,"hunter-mm"],[13107,"rogue-swords"],[13125,"shaman-enh"]]){
+  const item=live.find(row=>row.id===itemId),profile=PROFILES[profileId];
+  const filters={...defaults(profile),...noRaid};
+  assert.ok(item.routes.some(route=>route.type==="Dungeon"&&route.verified&&!route.raidDependencies.length));
+  assert.ok(item.routes.some(route=>route.type==="Raid"&&route.raidDependencies.includes("Onyxia's Lair")));
+  assert.ok(canPlanItem(item,profile,filters,future));
+  assert.ok(optimize([item],profile,filters,future).picks.some(pick=>pick?.id===itemId));
+  const withoutDungeons={...filters,types:filters.types.filter(type=>type!=="Dungeon")};
+  assert.ok(!canPlanItem(item,profile,withoutDungeons,future));
+  assert.ok(!optimize([item],profile,withoutDungeons,future).picks.some(Boolean));
+  assert.ok(canPlanItem(item,profile,{...withoutDungeons,raidsEnabled:true,raids:["Onyxia's Lair"]},future));
+ }
+ const cuffs=live.find(row=>row.id===13107);
+ for(const [profileId,profile] of Object.entries(PROFILES)){
+  const filters={...defaults(profile),...noRaid};
+  assert.ok(canPlanItem(cuffs,profile,filters,future),profileId);
+  assert.ok(optimize([cuffs],profile,filters,future).picks.some(pick=>pick?.id===cuffs.id),profileId);
+ }
+});
+
 test("Valiant's Waistguard is available from Pix Xizzix with raids disabled",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const live=buildOwnedCatalog(await readOwnedCache());
  const offline=mergeReviewedDiscoveries(FURY_SEED);
  for(const catalog of [live,offline]){
   const belt=catalog.find(item=>item.id===272403);
+  assert.equal(belt.routes.length,2);
   const [vendor,raid]=belt.routes;
   assert.equal(vendor.type,"Vendor");
   assert.match(vendor.label,/Pix Xizzix.*100 Tarnished Undermine Reals/);
