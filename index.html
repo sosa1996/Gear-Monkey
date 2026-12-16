@@ -176,12 +176,12 @@ footer.bottom{padding:12px 15px;border-top:1px solid #78613c}
 .filter-check-help .raw-info:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 
 /* Gearing options tabs */
-.catalog{min-width:0;--gearing-panel-border:2px;--gearing-tab-overlap:1px}
+.catalog{min-width:0;--gearing-panel-border:2px}
 .gearing-tabs{position:relative;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px calc(var(--gearing-panel-border) + 12px) 0}
 .gearing-tabs button{min-height:42px;padding:4px 8px;border:2px solid var(--line);border-radius:4px 4px 0 0;white-space:normal}
 .gearing-tabs button[aria-selected=true]{color:var(--gold);background:var(--panel);border-color:var(--gold)}
 .gearing-tabs button:focus-visible{outline:2px solid var(--gold);outline-offset:-5px}
-.gearing-panels{margin-top:calc(0px - var(--gearing-tab-overlap))}
+.gearing-panels{margin-top:calc(0px - var(--gearing-panel-border))}
 #wish-count{margin-inline-start:3px;color:var(--muted);font-size:.85em;font-variant-numeric:tabular-nums}
 #wish-count:empty{display:none}
 .finder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}
@@ -283,6 +283,7 @@ try {
 <small>Autofill counts each bonus once. Passive bonuses follow your stat weights and remaining caps. The 3- and 5-piece fields show only the extra EP earned at each step. Measurements use <a href="./tier-one-wowsims.csv" download>paired WoWSims Forever runs</a>. You can override the EP for your encounter.</small>
 <div id="tier-passives"></div>
 <div id="ability-fields" class="weight-fields"></div>
+<label class="check"><input id="show-set-bonus-ep" type="checkbox"> Show EP for set bonuses</label>
 <div class="weight-actions"><button type="submit" class="primary">Apply weights</button><button type="button" id="weight-reset">Reset defaults</button></div>
 <small id="weight-feedback" role="status"></small>
 </form></details></section>

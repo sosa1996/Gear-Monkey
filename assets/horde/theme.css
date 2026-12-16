@@ -43,9 +43,12 @@
 :root:not(.legacy-view) .character-bar { border-width: 10px; }
 :root:not(.legacy-view) .catalog {
   --gearing-panel-border: 14px;
-  --gearing-tab-overlap: 5px;
 }
-:root:not(.legacy-view) .gearing-tabs button { border-width: 6px; }
+:root:not(.legacy-view) .gearing-tabs button {
+  border-width: var(--gearing-panel-border);
+  padding: 0 8px;
+  line-height: 1;
+}
 :root:not(.legacy-view) :is(.top, .panel, .character-bar)::before,
 :root:not(.legacy-view) :is(.top, .panel, .character-bar)::after { content: none; }
 :root:not(.legacy-view) .top .logo {

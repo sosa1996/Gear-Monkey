@@ -59,6 +59,7 @@ function restore(saved){
  }
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?requiredItemStat(s.requiredStat):"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(rogueModeProfile(p,s),s.customWeights,tankPreset(p,s.tankPreset),s)};
+ settings.showSetBonusEP=s.showSetBonusEP===true;
  if(p.hunterSpec==="mm"&&["arcane","aimed","multi"].includes(s.shotOrder))settings.shotOrder=s.shotOrder;
  if(pid==="rogue-daggers")settings.rogueMode=s.rogueMode==="sub"?"sub":"ass";
  if(supportsDefenseCapMode(p))settings.defenseCapMode=s.defenseCapMode===true;
@@ -350,6 +351,7 @@ function configure(){
  renderWeightControls();
 }
 function renderWeightControls(){
+ $("show-set-bonus-ep").checked=settings.showSetBonusEP;
  const p=profile(),preset=tankPreset(p,settings.tankPreset),defaults=defaultStatWeights(p,preset),weights=effectiveStatWeights(p,settings);
  $("tank-presets").hidden=!preset;
  if(preset){$("tank-presets").replaceChildren(...TANK_PRESETS.map(mode=>node("button",{type:"button",class:"tank-preset"+(preset===mode?" selected":""),text:mode[0].toUpperCase()+mode.slice(1),"aria-pressed":preset===mode,onClick:()=>{settings.tankPreset=mode;settings.customWeights={};renderWeightControls();changed();}})));}
@@ -429,9 +431,12 @@ function tooltipStatLines(text){
  });
 }
 const signed=value=>(value>0?"+":"")+fmt(value);
-function setValue(effect,sign=1){
- const damage=effect.dps===undefined?"":signed(sign*effect.dps)+" reference DPS · ";
- return damage+signed(sign*effect.points)+" EP"+(effect.custom?" (custom)":"");
+function setValueSuffix(effect,sign=1){
+ if(!effect)return "";
+ const values=[];
+ if(effect.dps!==undefined)values.push(signed(sign*effect.dps)+" reference DPS");
+ if(settings.showSetBonusEP)values.push(signed(sign*effect.points)+" EP"+(effect.custom?" (custom)":""));
+ return values.length?" · "+values.join(" · "):"";
 }
 function setChanges(before,after,planned){
  const changes=[];
@@ -440,7 +445,7 @@ function setChanges(before,after,planned){
    if(other.some(e=>e.set===effect.set&&e.key===effect.key&&e.pieces===effect.pieces))continue;
    const item=gear.find(i=>i&&Number(i.tooltipSetId)===effect.set);
    const name=item?.tooltip?itemTooltip(item,gear).set?.name:effect.key;
-   changes.push([label,name,effect.pieces+"-piece"].filter(Boolean).join(" ")+" · "+setValue(effect,sign));
+   changes.push([label,name,effect.pieces+"-piece"].filter(Boolean).join(" ")+setValueSuffix(effect,sign));
   }
  }
  difference(before,after,picks,"Breaks",-1);
@@ -453,8 +458,7 @@ function showTip(e,i){
  const set=tip.set;
  const values=set?matchBonusValues(set.bonuses,previewSetEffects(profile(),settings,picks,i)):[];
  function bonusLine(bonus,index){
-  const value=values[index]?" · "+setValue(values[index]):"";
-  return line(bonus.text+value,bonus.active?"tip-active":"tip-inactive");
+  return line(bonus.text+setValueSuffix(values[index]),bonus.active?"tip-active":"tip-inactive");
  }
  t.replaceChildren(itemArtwork(i,true,true),node("div",{class:"tip-panel"},[
   nativeTipNode("b",i.name,"q"+i.quality),
@@ -700,15 +704,17 @@ function render(){
   const passive=previewSetEffects(p,settings,picks,{tierOne:true,tooltipSetId:id}).filter(e=>e.pieces===2||e.pieces===4);
   const label=catalog.find(i=>i.tierOne&&i.tooltipSetId===id);
   const name=label?itemTooltip(label,picks).set?.name:null;
-  return node("div",{text:(name||"Set "+id)+" · "+passive.map(e=>e.pieces+" piece "+Object.keys(e.stats).map(k=>statNames[k]||k).join(" / ")+" "+fmt(e.points)+" EP").join(" · ")});
+  const preview=passive.map(effect=>{
+   const stats=Object.keys(effect.stats).map(key=>statNames[key]||key).join(" / ");
+   return effect.pieces+" piece "+stats+setValueSuffix(effect);
+  });
+  return node("div",{text:[name||"Set "+id,...preview].join(" · ")});
  }));
  $("gear-set-bonuses").hidden=activeSets.length===0;
  $("gear-set-bonuses-list").replaceChildren(...activeSets.map(set=>node("div",{class:"gear-set-bonus"},[
   node("strong",{text:set.name}),
-  node("ul",{},set.bonuses.map(bonus=>{
-   const ability=bonus.value;
-   return node("li",{text:bonus.pieces+"-piece · "+bonus.text+(ability?" · "+setValue(ability):""),style:equipStatColor});
-  }))
+  node("ul",{},set.bonuses.map(bonus=>
+   node("li",{text:bonus.pieces+"-piece · "+bonus.text+setValueSuffix(bonus.value),style:equipStatColor})))
  ])));
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
  const now=Date.now(),rankingKey=JSON.stringify([settings,picks.map(i=>i?.id||0),locks,unresolvedLocks(),Math.floor(now/60000)]);
@@ -871,11 +877,12 @@ $("weight-form").addEventListener("submit",event=>{
  if(!$("weight-form").reportValidity())return;
  const values=Object.fromEntries([...$("weight-form").querySelectorAll("[data-weight-key]")].filter(input=>input.dataset.automatic!==input.value).map(input=>[input.dataset.weightKey,input.valueAsNumber]));
  settings.customWeights=sanitizeWeightOverrides(profile(),values,settings.tankPreset,settings);
+ settings.showSetBonusEP=$("show-set-bonus-ep").checked;
  renderWeightControls();changed();
  $("weight-feedback").textContent="Weights applied.";
 });
 $("weight-reset").addEventListener("click",()=>{settings.customWeights={};renderWeightControls();changed();$("weight-feedback").textContent="Default weights restored.";});
-$("reset").addEventListener("click",()=>{settings=resetGearFilters(settings);slot="";activeIndex=null;search="";$("query").value="";configure();render()});
+$("reset").addEventListener("click",()=>{settings={...resetGearFilters(settings),showSetBonusEP:settings.showSetBonusEP};slot="";activeIndex=null;search="";$("query").value="";configure();render()});
 $("unlock-all").addEventListener("click",()=>{locks=[];lockNotice="All slots unlocked.";render()});
 $("clear").addEventListener("click",()=>{if(unresolvedLocks())return;pendingIds=null;picks=fixedItems();lockNotice=locks.length?"Cleared unlocked slots.":"";render()});
 $("autofill").addEventListener("click",async()=>{
