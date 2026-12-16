@@ -849,7 +849,9 @@ function render(){
   ["Melee hit",fmt(totalHit)+"%"],["Holy spell hit",fmt(totalHit+bonusSpellHit(p,settings))+"%"],["Divine Precision",fmt(bonusSpellHit(p,settings))+"% Holy spell hit"]]);
  if(p.maelstromSpellHit)attachMetricTooltip(hitMetric,"shaman-hit-breakdown",[
   ["Melee hit",fmt(totalHit)+"%"],["Spell hit ("+settings.maelstromRank+"/5 Maelstrom Weapon)",fmt(totalHit+p.maelstromSpellHit[settings.maelstromRank])+"%"]]);
- $("summary").replaceChildren(...(p.role==="healer"?[metric("Healing power",fmt(s.healing),"Effective gear healing"),metric("Mana per 5 sec",fmt(s.stats.mp5||0),"Gear · "+fmt(s.stats.int||0)+" Intellect")]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),"Gear · +"+fmt(s.stats.naturePower||0)+" Nature / +"+fmt(s.stats.firePower||0)+" Fire"):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)]),...tankMetrics);
+ const secondarySchool=p.className==="Druid"?"Arcane":"Fire";
+ const secondarySpellPower=(secondarySchool==="Arcane"?s.stats.arcanePower:s.stats.firePower)||0;
+ $("summary").replaceChildren(...(p.role==="healer"?[metric("Healing power",fmt(s.healing),"Effective gear healing"),metric("Mana per 5 sec",fmt(s.stats.mp5||0),"Gear · "+fmt(s.stats.int||0)+" Intellect")]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),"Gear · +"+fmt(s.stats.naturePower||0)+" Nature / +"+fmt(secondarySpellPower)+" "+secondarySchool):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)]),...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   if(settings.twoHandMode&&name==="Off Hand")return null;
   const i=picks[index],label=(settings.twoHandMode&&name==="Main Hand"?"Two-Hand":name)+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
