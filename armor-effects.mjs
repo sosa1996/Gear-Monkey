@@ -87,6 +87,10 @@ export function measuredGain(before,after,control){
  return {dps:Number(delta.toFixed(2)),equivalent:Number((100*delta/(control-before)).toFixed(2))};
 }
 const specialEffects={
+ // WoWSims Forever v1.0.71 paired Life Tap comparisons.
+ "warlock-aff":{2100:{5:measuredGain(993.2804264585563,994.6714941802983,1081.299491729434)}},
+ "warlock-demo":{2100:{5:measuredGain(994.206292648951,999.4391644598024,1075.8992245795898)}},
+ "warlock-destro":{2100:{5:measuredGain(943.955451125631,953.3760576267156,1024.9285978101673)}},
  // WoWSims Forever v1.0.71 paired Priest runs. Raid healing gains are healing power equivalents.
  "priest-disc":{2104:{5:{reference:"healing",equivalent:14.62}}},
  "priest-holy":{2104:{5:{reference:"healing",equivalent:24.77}}},

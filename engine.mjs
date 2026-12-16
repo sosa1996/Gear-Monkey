@@ -226,12 +226,15 @@ PROFILES["druid-resto"]={...druidBase,name:"Restoration",role:"healer",specIcon:
  idolOrder:[272429,279250,22398],source:"https://naowh.gg/forever/stat-weights#druid"
 };
 const priestSimSource="https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/priest";
+const clothCaster={
+ level:60,armor:["Cloth"],slots:warrior.slots,twoHandWeapons:["Staff"],
+ offhandWeapons:["Held In Off-hand"],rangedWeapons:["Wand"],
+ expertiseBehind:0,expertiseFront:0,expertiseWeight:0
+};
 const priestBase={
- className:"Priest",classIcon:"classicon_priest",level:60,armor:["Cloth"],slots:warrior.slots,
+ ...clothCaster,className:"Priest",classIcon:"classicon_priest",source:priestSimSource,
  races:Object.fromEntries(["Human","Dwarf","Night Elf","Gnome","Undead","Troll"].map(race=>[race,warrior.races[race]])),
- weapons:["Dagger","Mace"],twoHandWeapons:["Staff"],offhandWeapons:["Held In Off-hand"],rangedWeapons:["Wand"],
- talent:{name:"",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,
- expertiseBehind:0,expertiseFront:0,expertiseWeight:0,source:priestSimSource
+ weapons:["Dagger","Mace"],talent:{name:"",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0
 };
 // The healing presets use raid-healing weights. Gear Monkey uses percentage points for crit and haste.
 PROFILES["priest-disc"]={...priestBase,name:"Discipline",role:"healer",specIcon:"spell_holy_powerwordshield",
@@ -244,6 +247,21 @@ PROFILES["priest-shadow"]={...priestBase,name:"Shadow",role:"dps",specIcon:"spel
  spellCaster:true,spellSchools:["Shadow"],spellPowerDps:.55335,spellHit:17,hitWeight:12,
  talent:{name:"Shadow Focus",max:5,hitPerPoint:1,effect:"% Shadow spell hit"},
  weights:{sp:1,shadowPower:1,pen:2.49,int:.26,mp5:.01,crit:13.86,spellCrit:13.86,haste:0}
+};
+const warlockBase={
+ ...clothCaster,className:"Warlock",classIcon:"classicon_warlock",role:"dps",spellCaster:true,spellHit:17,
+ source:"https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/warlock/dps",
+ races:Object.fromEntries(["Human","Gnome","Orc","Undead","Troll"].map(race=>[race,warrior.races[race]])),
+ weapons:["Dagger","Sword"],talent:{name:"Suppression",max:5,hitPerPoint:1}
+};
+PROFILES["warlock-aff"]={...warlockBase,name:"Affliction",specIcon:"spell_shadow_deathcoil",spellSchools:["Shadow"],
+ spellPowerDps:.82345,hitWeight:7.50,weights:{sp:1,shadowPower:1,int:.38,spirit:.04,pen:.31,crit:10.69,spellCrit:10.69,haste:3.60,mp5:.33}
+};
+PROFILES["warlock-demo"]={...warlockBase,name:"Demonology",specIcon:"spell_shadow_metamorphosis",spellSchools:["Fire","Shadow"],defaultTalent:1,
+ spellPowerDps:.76355,hitWeight:12.62,weights:{sp:1,firePower:.80,shadowPower:.26,int:.31,spirit:.07,pen:1.50,crit:8.61,spellCrit:8.61,haste:5.24,mp5:.26}
+};
+PROFILES["warlock-destro"]={...warlockBase,name:"Destruction",specIcon:"spell_shadow_rainoffire",spellSchools:["Fire","Shadow"],
+ spellPowerDps:.75788,hitWeight:12.63,weights:{sp:1,firePower:.67,shadowPower:.35,int:.35,spirit:.13,pen:2.67,crit:10,spellCrit:10,haste:5.72,mp5:.28}
 };
 export function rogueModeProfile(p,f){
  if(p.className!=="Rogue"||p.name!=="Daggers"||p.resolvedWeights||f?.rogueMode!=="sub")return p;

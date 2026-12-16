@@ -10,6 +10,8 @@ Shockadin's defaults use the [WoWSims Forever v1.0.71 Holy Shock preset](https:/
 
 Priest defaults use the [WoWSims Forever v1.0.71 Priest presets](https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/priest). Discipline and Holy use the raid-healing weights. Shadow uses the DPS weights with haste at zero and caps raid hit at 12% from gear with five points in Shadow Focus and no other hit bonuses. Tier 1 uses 12,000 paired iterations per condition, seed 847189, with the raid-healing presets in a 10-player group and Shadow on a single level 63 target. Fear Ward and Shackle Undead are editable utility effects and default to zero EP.
 
+Warlock defaults use the [WoWSims Forever v1.0.71 Warlock presets](https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/warlock/dps): Wrack Affliction, Fire Brand Demonology, and Destruction. The weights and Tier 1 effects use 8,000 paired iterations per condition, seed 847189, on a 180 ± 5 second fight against a single level 63 raid enemy. EP uses the DPS gain from 100 spell power as its reference. Suppression starts at each rotation's preset rank and can be edited.
+
 ### Wishlist
 
 Use the star on a gear slot or a result in **Gear Finder** to add an item, then click it again to remove that item. Switch to the **Wishlist** tab to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.

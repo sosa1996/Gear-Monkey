@@ -102,12 +102,12 @@ test("reviewed weapons appear for each compatible spec with matching acquisition
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  const byId=new Map(rows.map(i=>[i.id,i]));
  const examples=[
-  [17705,["Paladin","Warrior","Rogue","Hunter"]],
+  [17705,["Paladin","Warrior","Rogue","Hunter","Warlock"]],
   [2099,["Warrior","Rogue","Hunter"]],
   [18673,["Paladin","Warrior","Shaman"]],
   [20556,["Shaman"],{faction:"Horde"}],
   [271936,["Paladin","Warrior","Rogue","Shaman","Druid","Priest"],{faction:"Alliance",rep:4}],
-  [272856,["Warrior","Rogue","Shaman","Hunter","Druid","Priest"],{faction:"Alliance",rank:14}],
+  [272856,["Warrior","Rogue","Shaman","Hunter","Druid","Priest","Warlock"],{faction:"Alliance",rank:14}],
   [272432,["Shaman"]],
   [17068,["Paladin","Warrior","Rogue","Shaman","Hunter"],{raid:"Onyxia's Lair"}],
   [278219,["Warrior","Rogue","Hunter"],{raid:"Hyjal Summit"}],
@@ -908,9 +908,40 @@ test("Priest specs optimize cloth, trained weapons and wands with different heal
  }
 });
 
+test("Warlock supports three rotations, Suppression, and offensive cloth and caster weapons",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const catalog=buildOwnedCatalog(await readOwnedCache());
+ const selected=selectCharacter(f,"class","Warlock");
+ assert.deepEqual(selected,{profile:"warlock-aff",race:"Human"});
+ assert.deepEqual(characterChoices(selected).spec.choices.map(c=>c.label),["Affliction","Demonology","Destruction"]);
+ for(const [id,cap] of [["warlock-aff",12],["warlock-demo",16],["warlock-destro",12]]){
+  const p=PROFILES[id],settings={...defaults(p),raidsEnabled:true};
+  assert.deepEqual(Object.keys(p.races),["Human","Gnome","Orc","Undead","Troll"]);
+  assert.equal(hitCap(p,settings),cap);
+  assert.equal(hitCap(p,{...settings,talent:0}),17);
+  assert.equal(gearSlot({slot:"Ranged",weapon:"Wand"},p),"Ranged");
+  assert.equal(gearSlot({slot:"Main Hand",weapon:"Sword"},p),"Main Hand");
+  assert.equal(gearSlot({slot:"Main Hand",weapon:"Mace"},p),null);
+  assert.equal(gearSlot({slot:"Two-Hand",weapon:"Staff"},p),"Main Hand");
+  const pool=catalog.filter(i=>i.classes.includes("Warlock")&&gearSlot(i,p));
+  const result=optimize(pool,p,settings,future);
+  assert.ok(result.picks.filter(Boolean).length>=15,id);
+  assert.ok(result.picks.every(i=>!i?.armor||i.armor==="Cloth"));
+  const wand=result.picks[p.slots.indexOf("Ranged")];
+  assert.equal(wand?.weapon,"Wand");
+  assert.equal(JSON.parse(wowSimsExport(p,result.picks)).player.equipment.items[16].id,wand.id);
+  assert.ok(Math.abs(score(p,settings,result.picks).score-result.score)<1e-6);
+  assert.ok(Number.isFinite(referenceDamage(p,settings,result.picks)));
+  assert.ok(tierOneAbilityWeights(p).tier2100p5.ep>0);
+  const fire=score(p,settings,[{stats:{firePower:20}}]).score;
+  const shadow=score(p,settings,[{stats:{shadowPower:20}}]).score;
+  assert.ok(id==="warlock-aff"?shadow>fire:fire>shadow);
+ }
+});
+
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Shaman","Hunter","Druid","Priest"]);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Shaman","Hunter","Druid","Priest","Warlock"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);
@@ -2279,7 +2310,7 @@ test("Tier 1 defaults match every paired WoWSims result including alternate buil
  for(const row of report){
   const [id,set,pieces,,,reference,iterations,,off,on,change,margin,unit,raw,ep,version]=row.split(",");
   const key="tier"+set+"p"+pieces;
-  assert.equal(iterations,["1.0.64","1.0.71"].includes(version)?"12000":"10000");
+  assert.equal(iterations,id.startsWith("warlock-")?"8000":["1.0.64","1.0.71"].includes(version)?"12000":"10000");
   assert.ok(Math.abs(on-off-change)<1e-6);
   if(+change)assert.ok(Math.abs(change/unit-raw)<1e-4);
   const p=PROFILES[id==="rogue-sub"?"rogue-daggers":id==="warrior-fury_2h"?"warrior-fury":id];
@@ -2294,7 +2325,7 @@ test("Tier 1 defaults match every paired WoWSims result including alternate buil
   assert.ok(Math.abs(tierOneAbilityWeights(p,{},f)[key].ep-Number(ep))<1e-8,id+" "+key);
   seen.add(id+" "+key);
  }
- assert.equal(seen.size,82);
+ assert.equal(seen.size,88);
 });
 
 test("Tier 1 ability weights change Autofill at three and five pieces for every profile",async()=>{
@@ -2305,7 +2336,8 @@ test("Tier 1 ability weights change Autofill at three and five pieces for every 
   "warrior-arms":2102,"warrior-fury":2102,"warrior-prot":2103,"rogue-swords":2099,"rogue-daggers":2099,
   "hunter-bm":2101,"hunter-mm":2101,"hunter-surv":2101,"shaman-ele":2111,"shaman-enh":2110,"shaman-resto":2109,
   "druid-balance":2114,"druid-feral-cat":2115,"druid-feral-bear":2113,"druid-resto":2112,
-  "priest-disc":2104,"priest-holy":2104,"priest-shadow":2105};
+  "priest-disc":2104,"priest-holy":2104,"priest-shadow":2105,
+  "warlock-aff":2100,"warlock-demo":2100,"warlock-destro":2100};
  for(const id of new Set(tier.map(i=>i.tooltipSetId))){
   const items=tier.filter(i=>i.tooltipSetId===id&&i.tierOneVariant==="dropped");
   const fields=tierOneAbilityWeights({className:items[0].classes[0]});
