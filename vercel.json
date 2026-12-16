@@ -12,19 +12,27 @@
     {
       "source": "/",
       "destination": "https://gear-monkey.github.io/",
-      "permanent": false,
+      "permanent": true,
       "has": [{ "type": "host", "value": "gear-monkey.vercel.app" }],
       "missing": [{ "type": "query", "key": "stay", "value": "1" }]
     },
     {
       "source": "/index.html",
       "destination": "https://gear-monkey.github.io/",
-      "permanent": false,
+      "permanent": true,
       "has": [{ "type": "host", "value": "gear-monkey.vercel.app" }],
       "missing": [{ "type": "query", "key": "stay", "value": "1" }]
     }
   ],
   "headers": [
+    {
+      "source": "/(.*)",
+      "has": [
+        { "type": "host", "value": "gear-monkey.vercel.app" },
+        { "type": "query", "key": "stay", "value": "1" }
+      ],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
     {
       "source": "/catalog-audit.html",
       "headers": [
