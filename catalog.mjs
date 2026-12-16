@@ -153,6 +153,7 @@ export function isAQ40Signet(item){
 }
 export function raidGatedItem(item){
  if(!isAQ40Signet(item))return item;
+ if(item.raidHints&&item.routes?.every(route=>route.raidDependencies?.includes(AQ40)))return item;
  return {...item,raidHints:true,routes:(item.routes||[]).map(route=>({
   ...route,raidDependencies:[...new Set([...(route.raidDependencies||[]),AQ40])]
  }))};
@@ -190,48 +191,49 @@ export function expandRandomAffixes(item){
 const skaldrenoxDrop=route=>
  (route.type==="Drop"||route.type==="WorldBoss")&&/\bPrince Skaldrenox\b/i.test((route.label||"")+" "+(route.boss||""));
 function skaldrenoxGatedItem(item){
- if(!item?.routes?.some(skaldrenoxDrop))return item;
+ const needsReputation=route=>skaldrenoxDrop(route)&&!(route.repFaction==="Cenarion Circle"&&route.rep>=4);
+ if(!item?.routes?.some(needsReputation))return item;
  return {...item,routes:item.routes.map(route=>{
-  if(!skaldrenoxDrop(route)||route.repFaction==="Cenarion Circle"&&route.rep>=4)return route;
+  if(!needsReputation(route))return route;
   // Lords of the Council supplies the Ring of Lordship for the standard summon.
   return {...route,rep:Math.max(4,route.rep||0),repFaction:"Cenarion Circle",
    label:route.label+" · Revered with Cenarion Circle for the summon",
    repEvidence:"https://www.wowhead.com/forever/quest=8341/lords-of-the-council"};
  })};
 }
+const supplementalStats=[
+ ["rap",/ranged attack power/i],["holyPower",/holy (?:spells?|damage)/i],["healing",/healing done by|Healing Power/i],
+ ["arcanePower",/Arcane (?:spells|(?:Spell )?Damage)/i],["frostPower",/Frost (?:spells|(?:Spell )?Damage)/i],
+ ["shadowPower",/Shadow (?:spells|(?:Spell )?Damage)/i],["feralSkill",/Feral Combat(?: Skill)?\s*(?:by|\+)/i],
+ ["feralAP",/Feral Attack Power|attack power by\s+[\d.]+\s+in (?:Cat|Bear|Dire Bear)/i],
+ ["armorPen",/Armor Penetration|ignore.*armor/i]
+];
 export function generalUseItem(item){
  item=skaldrenoxGatedItem(raidGatedItem(item));
- if(item?.stats&&item.stats.rap===undefined&&/ranged attack power/i.test(item.tooltip||"")){
-  const {rap}=parseStats(item.tooltip);if(rap)item={...item,stats:{...item.stats,rap}};
+ const tooltip=item?.tooltip;
+ if(!tooltip)return item;
+ let clean,stats=item.stats;
+ if(stats)for(const [key,label] of supplementalStats){
+  if(stats[key]!==undefined||!label.test(tooltip))continue;
+  clean??=parseStats(tooltip);
+  if(clean[key]===undefined)continue;
+  if(stats===item.stats)stats={...stats};
+  stats[key]=clean[key];
  }
- if(item?.stats&&item.stats.holyPower===undefined&&/holy (?:spells?|damage)/i.test(item.tooltip||"")){
-  const {holyPower}=parseStats(item.tooltip);if(holyPower)item={...item,stats:{...item.stats,holyPower}};
- }
- if(item?.stats&&item.stats.healing===undefined&&/healing done by|Healing Power/i.test(item.tooltip||"")){
-  const {healing}=parseStats(item.tooltip);if(healing)item={...item,stats:{...item.stats,healing}};
- }
- if(item?.stats&&(item.stats.arcanePower===undefined&&/Arcane (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
-    item.stats.frostPower===undefined&&/Frost (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
-    item.stats.shadowPower===undefined&&/Shadow (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
-    item.stats.feralSkill===undefined&&/Feral Combat(?: Skill)?\s*(?:by|\+)/i.test(item.tooltip||"")||
-    item.stats.feralAP===undefined&&/Feral Attack Power|attack power by\s+[\d.]+\s+in (?:Cat|Bear|Dire Bear)/i.test(item.tooltip||"")||
-    item.stats.armorPen===undefined&&/Armor Penetration|ignore.*armor/i.test(item.tooltip||""))){
-  const parsed=parseStats(item.tooltip),supplement={};
-  for(const key of ["arcanePower","frostPower","shadowPower","feralAP","feralSkill","armorPen"]){
-   if(parsed[key]!==undefined&&item.stats[key]===undefined)supplement[key]=parsed[key];
+ if(creatureBonus.test(tooltip)){
+  clean??=parseStats(tooltip);
+  const original=parseStats(tooltip,false);
+  const conditional=tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
+  if(/attack power/i.test(conditional))original.ap=NaN;
+  if(/spell (?:power|damage)|magical spells/i.test(conditional))original.sp=NaN;
+  for(const key of Object.keys(original)){
+   if(original[key]===clean[key]||stats?.[key]===clean[key])continue;
+   if(stats===item.stats)stats={...stats};
+   if(clean[key]===undefined)delete stats[key];
+   else stats[key]=clean[key];
   }
-  if(Object.keys(supplement).length)item={...item,stats:{...item.stats,...supplement}};
  }
- if(!item?.tooltip || !creatureBonus.test(item.tooltip))return item;
- const original=parseStats(item.tooltip,false), clean=parseStats(item.tooltip);
- const conditional=item.tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
- if(/attack power/i.test(conditional))original.ap=NaN;
- if(/spell (?:power|damage)|magical spells/i.test(conditional))original.sp=NaN;
- const stats={...item.stats};
- for(const key of Object.keys(original)){
-  if(original[key]!==clean[key]){delete stats[key];if(clean[key]!==undefined)stats[key]=clean[key];}
- }
- return {...item,stats};
+ return stats===item.stats?item:{...item,stats};
 }
 export function parseStats(t,filterCreatures=true){
  if(filterCreatures)t=generalUseText(t);

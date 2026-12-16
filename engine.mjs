@@ -370,6 +370,16 @@ function fitsSetup(item,slot,p){
  return item.slot===slot;
 }
 export function gearSlot(item,p){return p.slots.find(s=>slotFits(item,s,p))||null;}
+// Profiles with identical catalog eligibility share the same cached download.
+const catalogProfiles=new Map(),catalogSignatures=new Map();
+for(const [id,p] of Object.entries(PROFILES)){
+ const hands=classHands[p.className]||p;
+ const signature=JSON.stringify([p.className,p.armor,p.slots,hands.weapons,hands.twoHandWeapons,hands.offhandWeapons,
+  hands.rangedWeapons,!!(hands.dualWield||hands.hunterSpec)]);
+ if(!catalogSignatures.has(signature))catalogSignatures.set(signature,id);
+ catalogProfiles.set(id,catalogSignatures.get(signature));
+}
+export function catalogProfileId(id){return catalogProfiles.get(id)??id;}
 const factionIcons={Alliance:"inv_bannerpvp_02",Horde:"inv_bannerpvp_01"};
 // Character choices are generated from implemented profiles rather than a second
 // hard-coded list of classes or specs that may not have a scoring model.
@@ -601,7 +611,9 @@ export function spellGearCap(p,f){
  return f.hitMode==="world"?hitCap(p,f):Math.max(0,target-bonusHit(p,f));
 }
 export function hitValue(p,f,h,mainSkill=0,offSkill=0,hasOffhand=!!p.dualWield){
- p=profileWithWeights(p,f);
+ return weightedHitValue(profileWithWeights(p,f),f,h,mainSkill,offSkill,hasOffhand);
+}
+function weightedHitValue(p,f,h,mainSkill,offSkill,hasOffhand){
  const gearHit=Math.max(0,h),melee=Math.min(hitCap(p,f,mainSkill),gearHit);
  if(p.dualWield){
   if(f.hitMode==="world")return melee*p.hitWeight;
@@ -620,7 +632,9 @@ export function hitValue(p,f,h,mainSkill=0,offSkill=0,hasOffhand=!!p.dualWield){
  return melee*p.hitWeight+Math.max(0,Math.min(extraCap,gearHit)-melee)*(p.overcapHitWeight||0);
 }
 export function expertiseValue(p,f,value){
- p=profileWithWeights(p,f);
+ return weightedExpertiseValue(profileWithWeights(p,f),f,value);
+}
+function weightedExpertiseValue(p,f,value){
  const capped=Math.min(expCap(p,f),Math.max(0,value));
  const soft=p.overcapExpWeight===undefined?capped:Math.min(p.expertiseBehind,capped);
  return soft*p.expertiseWeight+(capped-soft)*(p.overcapExpWeight||0);
@@ -784,11 +798,11 @@ function effectsForSet(p,f,set){
   return {set,pieces,stats:{},abilityEP:ability?.ep??0,custom:ability?.custom,dps:ability?.dps};
  });
 }
-function setRules(p,f,items){
+function setRules(p,f,items,readEffects=set=>effectsForSet(p,f,set)){
  const rules=[];
  for(const set of new Set(items.map(armorSetId))){
   if(!set)continue;
-  const effects=effectsForSet(p,f,set);
+  const effects=readEffects(set);
   if(effects.length)rules.push({set,pieces:effects.at(-1).pieces,effects});
  }
  // Legacy records use a key only. Never score both a key and a set ID.
@@ -857,7 +871,9 @@ function furyWeaponAdjustment(p,i,slot,f){
  return (speed+(FURY_PROC_VALUES[i.id]?.[slot]||0))*(p.weights.ap??1);
 }
 export function base(p,i,weapon=null,slot=null,f){
- i=generalUseItem(i);
+ return passiveItemValue(p,generalUseItem(i),weapon,slot,f);
+}
+function passiveItemValue(p,i,weapon,slot,f){
  const dpsWeight=p.feralForm?(slot==="Main Hand"?p.weights.dps:0):
   p.meleeHunter?(slot==="Main Hand"?p.weights.dps:slot==="Off Hand"?p.weights.dps*.5:0):p.hunterSpec?(slot==="Ranged"?p.weights.dps:0):slot==="Ranged"?0:p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.weights.dps;
  const hunterBonus=p.hunterSpec?n(i.stats,"int")*.2*n(f?.hunterTalents,"carefulAim")*(p.meleeHunter?p.weights.ap:p.weights.rap)+
@@ -880,7 +896,7 @@ function furySkillValue(p,mainSkill,offSkill){
  return (Math.min(p.weaponSkillCap??5,mainSkill)+Math.min(p.weaponSkillCap??5,offSkill)*.625)*p.weaponSkillWeight;
 }
 function cappedValue(p,f,hit,exp,def,mainSkill,offSkill,hasOffhand){
- return hitValue(p,f,hit,mainSkill,offSkill,hasOffhand)+expertiseValue(p,f,exp)
+ return weightedHitValue(p,f,hit,mainSkill??0,offSkill??0,hasOffhand)+weightedExpertiseValue(p,f,exp)
   +((p.defenseWeight||0)-(p.defenseAfterWeight||0))*Math.min(defenseGearTarget(p,f),def);
 }
 // Attribute the difference at each breakpoint against the cap space left by
@@ -895,9 +911,9 @@ function effectPoints(p,f,effect,stats,mainSkill,offSkill,hasOffhand){
  }
  return points;
 }
-export function previewSetEffects(p,f,items,item){
+export function previewSetEffects(p,f,items,item,baseline){
  p=profileWithWeights(p,f);
- const rated=score(p,f,items),stats={...rated.stats};
+ const rated=baseline??score(p,f,items),stats={...rated.stats};
  const fury=p.dualWield?furyHitDetails(p,f,stats,items):null;
  const hasOffhand=fury?.offhandEquipped??isOffWeapon(items[p.slots.indexOf("Off Hand")]?.weapon);
  const set=armorSetId(item),active=rated.effects.filter(e=>e.set===set);
@@ -909,17 +925,18 @@ export function previewSetEffects(p,f,items,item){
  });
 }
 export function score(p,f,items){
- items=items.map(generalUseItem);
- p=profileWithWeights(p,f);
+ return scoreEquipment(profileWithWeights(p,f),f,items.map(generalUseItem));
+}
+function scoreEquipment(p,f,items,itemValue=(item,weapon,slot)=>passiveItemValue(p,item,weapon,slot,f),readEffects){
  const equipped=items.filter(Boolean),weapon=equipped.find(i=>["Two-Hand","Main Hand","One-Hand"].includes(i.slot))?.weapon||null,s={};
  for(const i of equipped)for(const [k,v] of Object.entries(i.stats))s[k]=(s[k]||0)+v;
- const rules=setRules(p,f,equipped);
+ const rules=setRules(p,f,equipped,readEffects);
  const {stats:bonus,procValue,abilityEP,effects}=activeSetEffects(p,rules,rules.map(rule=>setState(rule,equipped)));
  // Spell power also heals. Resolve overlaps per item before adding the set effect.
  const healing=p.role==="healer"?equipped.reduce((sum,i)=>sum+healingPower(i.stats),healingPower(bonus)):0;
  for(const [k,v] of Object.entries(bonus))s[k]=(s[k]||0)+v;
  const fury=p.dualWield?furyHitDetails(p,f,s,items):null;
- const passive=items.reduce((sum,i,index)=>sum+(i?base(p,i,weapon,p.slots[index],f):0),0)+base(p,{stats:bonus},weapon,null,f);
+ const passive=items.reduce((sum,i,index)=>sum+(i?itemValue(i,weapon,p.slots[index]):0),0)+passiveItemValue(p,{stats:bonus},weapon,null,f);
  const skills=fury?furySkillValue(p,fury.mainSkill,fury.offSkill):0;
  const hasOffhand=fury?.offhandEquipped??(!!weapon&&isOffWeapon(items[p.slots.indexOf("Off Hand")]?.weapon));
  const caps=cappedValue(p,f,n(s,"hit"),n(s,"exp"),n(s,"def"),fury?.mainSkill,fury?.offSkill,hasOffhand);
@@ -962,13 +979,20 @@ export function equipmentGroup(item,p,f,now=Date.now()){
  return null;
 }
 export function normalizeEquipped(items,p,f,now=Date.now(),lockedIndices=[],keepOwned=false){
- const groups=new Set(),locks=new Set(lockedIndices),result=p.slots.map(()=>null);
- const indices=p.slots.map((_,j)=>j).sort((a,b)=>Number(locks.has(b))-Number(locks.has(a)));
+ const locks=new Set(lockedIndices);
+ return normalizeEquipment(items,p,equipmentOrder(p,locks),(i,j)=>keepOwned||locks.has(j)?
+  lockedItemAllowed(i,p,f,now):canPlanItem(i,p,f,now),i=>equipmentGroup(i,p,f,now));
+}
+function equipmentOrder(p,locks){
+ return p.slots.map((_,j)=>j).sort((a,b)=>Number(locks.has(b))-Number(locks.has(a)));
+}
+function normalizeEquipment(items,p,indices,allowed,groupOf){
+ const groups=new Set(),result=p.slots.map(()=>null);
  for(const j of indices){
-  const i=items[j],allowed=keepOwned||locks.has(j)?lockedItemAllowed:canPlanItem;
-  if(!i||!slotFits(i,p.slots[j],p)||!allowed(i,p,f,now))continue;
+  const i=items[j];
+  if(!i||!slotFits(i,p.slots[j],p)||!allowed(i,j))continue;
   if(handConflict(i,p.slots[j],p,result)>=0)continue;
-  const g=equipmentGroup(i,p,f,now);
+  const g=groupOf(i);
   if(g&&groups.has(g))continue;
   if(g)groups.add(g);
   result[j]=i;
@@ -987,47 +1011,81 @@ export function toggleSlotSelection(p,activeIndex,index){
  return {slot:p.slots[index],activeIndex:index};
 }
 export function planEquip(item,p,f,items,activeIndex=null,now=Date.now(),lockedIndices=[],baseline=null){
- const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
- if(!canPlanItem(item,p,f,now))return fail(item.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
+ return createEquipPlanner(p,f,items,activeIndex,now,lockedIndices,baseline)(item);
+}
+// Share equipment validation and scoring across candidates for the same build.
+export function createEquipPlanner(p,f,items,activeIndex=null,now=Date.now(),lockedIndices=[],baseline=null){
  const locks=new Set(lockedIndices),current=p.slots.map((_,j)=>items[j]||null);
- const indices=p.slots.map((slot,j)=>slotFits(item,slot,p)?j:-1).filter(j=>j>=0);
- if(!indices.length)return fail("No compatible equipment slot.");
- const group=equipmentGroup(item,p,f,now),copies=current.filter(i=>i?.id===item.id).length;
- const explicit=Number.isInteger(activeIndex)&&indices.includes(activeIndex);
- if(!explicit&&group&&copies)return {...fail("Already equipped.","equipped"),value:0};
- if(explicit&&current[activeIndex]?.id===item.id||!explicit&&indices.every(j=>current[j]?.id===item.id))return {...fail("Already equipped in this slot.","equipped"),value:0};
- let best=null,blockedReason="";
- const before=baseline||score(p,f,current),prioritizeDefense=defenseCapMode(p,f),targetDefense=defenseGearTarget(p,f);
- for(const j of explicit?[activeIndex]:indices){
-  if(current[j]?.id===item.id)continue;
-  if(locks.has(j)){blockedReason="This slot is locked. Unlock it to replace its item.";continue;}
-  const conflicts=group?current.map((i,k)=>k!==j&&i&&equipmentGroup(i,p,f,now)===group?k:-1).filter(k=>k>=0):[];
-  if(conflicts.some(k=>locks.has(k))){
-   blockedReason="Unique-equipped conflict with a locked item. Unlock the conflicting slot first.";continue;
+ const order=equipmentOrder(p,locks),owned=ownedFilters(p,f),weighted=profileWithWeights(p,f);
+ const groupCache=new WeakMap(),allowedCache=new WeakMap(),normalized=new WeakMap(),passive=new WeakMap(),effects=new Map();
+ const groupOf=i=>{
+  if(!groupCache.has(i))groupCache.set(i,equipmentGroup(i,p,f,now));
+  return groupCache.get(i);
+ };
+ const allowed=i=>{
+  if(!allowedCache.has(i))allowedCache.set(i,canPlanItem(i,p,owned,now));
+  return allowedCache.get(i);
+ };
+ const normalizedItem=i=>{
+  if(!i)return i;
+  if(!normalized.has(i))normalized.set(i,generalUseItem(i));
+  return normalized.get(i);
+ };
+ const itemValue=(i,weapon,slot)=>{
+  if(!passive.has(i))passive.set(i,new Map());
+  const values=passive.get(i),key=slot+"|"+weapon;
+  if(!values.has(key))values.set(key,passiveItemValue(weighted,i,weapon,slot,f));
+  return values.get(key);
+ };
+ const readEffects=set=>{
+  if(!effects.has(set))effects.set(set,effectsForSet(weighted,f,set));
+  return effects.get(set);
+ };
+ const rate=items=>scoreEquipment(weighted,f,items.map(normalizedItem),itemValue,readEffects);
+ const prioritizeDefense=defenseCapMode(p,f),targetDefense=defenseGearTarget(p,f);
+ let before=baseline;
+ return function planCandidate(item){
+  const fail=(reason,status="blocked")=>({value:-Infinity,index:-1,picks:null,status,reason});
+  if(!canPlanItem(item,p,f,now))return fail(item?.approved?"Does not meet the current acquisition or character filters.":"Acquisition requirements are unverified.","unavailable");
+  const indices=p.slots.map((slot,j)=>slotFits(item,slot,p)?j:-1).filter(j=>j>=0);
+  if(!indices.length)return fail("No compatible equipment slot.");
+  const group=groupOf(item),copies=current.filter(i=>i?.id===item.id).length;
+  const explicit=Number.isInteger(activeIndex)&&indices.includes(activeIndex);
+  if(!explicit&&group&&copies)return {...fail("Already equipped.","equipped"),value:0};
+  if(explicit&&current[activeIndex]?.id===item.id||!explicit&&indices.every(j=>current[j]?.id===item.id))return {...fail("Already equipped in this slot.","equipped"),value:0};
+  let best=null,blockedReason="";
+  before??=rate(current);
+  for(const j of explicit?[activeIndex]:indices){
+   if(current[j]?.id===item.id)continue;
+   if(locks.has(j)){blockedReason="This slot is locked. Unlock it to replace its item.";continue;}
+   const conflicts=group?current.map((i,k)=>k!==j&&i&&groupOf(i)===group?k:-1).filter(k=>k>=0):[];
+   if(conflicts.some(k=>locks.has(k))){
+    blockedReason="Unique-equipped conflict with a locked item. Unlock the conflicting slot first.";continue;
+   }
+   if(conflicts.some(k=>p.slots[k]!==p.slots[j]&&!(current[k]?.id===item.id&&slotFits(item,p.slots[k],p)))){
+    blockedReason="Unique-equipped conflict with "+conflicts.map(k=>current[k].name).join(", ")+". Remove the conflicting item first.";
+    continue;
+   }
+   if(conflicts.length>1){blockedReason="Remove the conflicting duplicate items first.";continue;}
+   const next=current.slice(),old=next[j],other=conflicts[0];
+   if(other!==undefined&&old&&!slotFits(old,p.slots[other],p)){blockedReason="Remove the current weapon before moving this item between hands.";continue;}
+   if(other!==undefined)next[other]=old||null;
+   const occupied=handConflict(item,p.slots[j],p,next);
+   if(occupied>=0){
+    if(locks.has(occupied)){blockedReason="The other hand is locked.";continue;}
+    next[occupied]=null;
+   }
+   next[j]=item;
+   const valid=normalizeEquipment(next,p,order,allowed,groupOf);
+   if(valid.some((i,k)=>i!==next[k])){blockedReason="The resulting set would violate an equipment restriction.";continue;}
+   const after=rate(next),value=after.score-before.score;
+   const defenseDelta=prioritizeDefense?Math.min(targetDefense,n(after.stats,"def"))-Math.min(targetDefense,n(before.stats,"def")):0;
+   const status=other!==undefined?(current[other].id===item.id?"move":"replace"):copies&&!group?"duplicate":"equip";
+   const reason=other!==undefined?(status==="move"?"Move "+item.name+" to the selected slot.":"Replace conflicting "+current[other].name+".")+(old?" Swap the current slot item to the other slot.":""):(status==="duplicate"?"Equip another copy of this non-unique item.":"Equip in "+item.slot+".");
+   if(!best||defenseDelta>best.defenseDelta||defenseDelta===best.defenseDelta&&value>best.value)best={value,defenseDelta,index:j,picks:next,status,reason,effects:after.effects};
   }
-  if(conflicts.some(k=>p.slots[k]!==p.slots[j]&&!(current[k]?.id===item.id&&slotFits(item,p.slots[k],p)))){
-   blockedReason="Unique-equipped conflict with "+conflicts.map(k=>current[k].name).join(", ")+". Remove the conflicting item first.";
-   continue;
-  }
-  if(conflicts.length>1){blockedReason="Remove the conflicting duplicate items first.";continue;}
-  const next=current.slice(),old=next[j],other=conflicts[0];
-  if(other!==undefined&&old&&!slotFits(old,p.slots[other],p)){blockedReason="Remove the current weapon before moving this item between hands.";continue;}
-  if(other!==undefined)next[other]=old||null;
-  const occupied=handConflict(item,p.slots[j],p,next);
-  if(occupied>=0){
-   if(locks.has(occupied)){blockedReason="The other hand is locked.";continue;}
-   next[occupied]=null;
-  }
-  next[j]=item;
-  const valid=normalizeEquipped(next,p,f,now,lockedIndices,true);
-  if(valid.some((i,k)=>i!==next[k])){blockedReason="The resulting set would violate an equipment restriction.";continue;}
-  const after=score(p,f,next),value=after.score-before.score;
-  const defenseDelta=prioritizeDefense?Math.min(targetDefense,n(after.stats,"def"))-Math.min(targetDefense,n(before.stats,"def")):0;
-  const status=other!==undefined?(current[other].id===item.id?"move":"replace"):copies&&!group?"duplicate":"equip";
-  const reason=other!==undefined?(status==="move"?"Move "+item.name+" to the selected slot.":"Replace conflicting "+current[other].name+".")+(old?" Swap the current slot item to the other slot.":""):(status==="duplicate"?"Equip another copy of this non-unique item.":"Equip in "+item.slot+".");
-  if(!best||defenseDelta>best.defenseDelta||defenseDelta===best.defenseDelta&&value>best.value)best={value,defenseDelta,index:j,picks:next,status,reason,effects:after.effects};
- }
- return best||fail(blockedReason||"No compatible slot is available.");
+  return best||fail(blockedReason||"No compatible slot is available.");
+ };
 }
 export function hitModeCap(f,p=PROFILES[f.profile]){if(p?.role==="healer")return 0;return f.hitMode==="world"?5:p?.spellCaster?p.spellHit:8;}
 export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
@@ -1036,9 +1094,14 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  const fixed=p.slots.map((_,j)=>fixedItems[j]||null),lockedIndices=fixed.flatMap((i,j)=>i?[j]:[]);
  const normalized=normalizeEquipped(fixed,p,f,now,lockedIndices);
  if(fixed.some((i,j)=>i!==normalized[j]))throw Error("A locked item no longer meets equipment restrictions.");
- const lockedGroups=new Set(fixed.filter(Boolean).map(i=>equipmentGroup(i,p,f,now)).filter(Boolean));
+ const groupsById=new Map();
+ const groupOf=i=>{
+  if(!groupsById.has(i.id))groupsById.set(i.id,equipmentGroup(i,p,f,now));
+  return groupsById.get(i.id);
+ };
+ const lockedGroups=new Set(fixed.filter(Boolean).map(groupOf).filter(Boolean));
  const excluded=new Set(excludedIds);
- const pool=items.filter(i=>!excluded.has(i?.id)&&canPlanItem(i,p,f,now)&&!lockedGroups.has(equipmentGroup(i,p,f,now)));
+ const pool=items.filter(i=>!excluded.has(i?.id)&&canPlanItem(i,p,f,now)&&!lockedGroups.has(groupOf(i)));
  const H=Math.round((p.overcapHitWeight?spellGearCap(p,f):hitCap(p,f))*100);
  const prioritizeDefense=defenseCapMode(p,f);
  const E=Math.round(expCap(p,f)*100),D=p.defenseWeight!==undefined||prioritizeDefense?defenseGearTarget(p,f):0;
@@ -1048,10 +1111,8 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  const allSlots=[...new Set(p.slots)].sort((a,b)=>Number(tierSlots.has(b))-Number(tierSlots.has(a)));
  const groupSlots=new Map(),allItems=[...pool,...fixed.filter(Boolean)];
 
- const slotIndices=slot=>p.slots.flatMap((s,j)=>s===slot?[j]:[]);
- const orderedIndices=allSlots.flatMap(slotIndices);
- const groupsById=new Map(allItems.map(i=>[i.id,equipmentGroup(i,p,f,now)]));
- const groupOf=i=>groupsById.get(i.id);
+ const indicesBySlot=new Map(allSlots.map(slot=>[slot,p.slots.flatMap((s,j)=>s===slot?[j]:[])]));
+ const orderedIndices=allSlots.flatMap(slot=>indicesBySlot.get(slot));
  for(const i of allItems){
   const g=groupOf(i);if(!g)continue;
   if(!groupSlots.has(g))groupSlots.set(g,new Set());
@@ -1087,7 +1148,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  const bonuses=setRules(p,f,allItems).filter(rule=>{
   if(!rule.effects)return true;
   const available=setState(rule,allItems);
-  return rule.effects.some(e=>e.pieces<=available&&(e.abilityEP||e.equivalent||base(p,{stats:e.stats},null,null,f)||e.stats.hit||e.stats.exp||e.stats.def));
+  return rule.effects.some(e=>e.pieces<=available&&(e.abilityEP||e.equivalent||passiveItemValue(p,{stats:e.stats},null,null,f)||e.stats.hit||e.stats.exp||e.stats.def));
  });
  const stateLimit=pool.length>80?(p.dualWield?320:p.role==="tank"||p.twoHandWeapons?640:bonuses.length?1200:Infinity):Infinity;
 
@@ -1098,18 +1159,21 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
   const effects=rule.effects||[rule];
   return effects.map(effect=>({
    threshold:rule.members?(1<<rule.members.length)-1:effect.pieces,
-   value:base(p,{stats:effect.stats},null,null,f)+setProcValue(p,effect),
+   value:passiveItemValue(p,{stats:effect.stats},null,null,f)+setProcValue(p,effect),
    hit:Math.round(n(effect.stats,"hit")*100),exp:Math.round(n(effect.stats,"exp")*100),def:n(effect.stats,"def")
   }));
  });
  // Once the last eligible slot has passed, all points are already in the
  // score. A finished or unreachable set no longer needs a separate state.
- const remainingSlots=allSlots.map((slot,index)=>bonuses.map(rule=>{
-  if(!rule.effects)return Infinity;
-  const available=new Set();
-  for(const item of allItems)if(armorSetId(item)===rule.set&&allSlots.indexOf(item.slot)>index)available.add(item.slot);
-  return available.size;
- }));
+ const armorSlots=new Map();
+ for(const item of allItems){
+  const set=armorSetId(item);
+  if(!set)continue;
+  if(!armorSlots.has(set))armorSlots.set(set,new Set());
+  armorSlots.get(set).add(allSlots.indexOf(item.slot));
+ }
+ const remainingSlots=allSlots.map((_,index)=>bonuses.map(rule=>
+  rule.effects?[...(armorSlots.get(rule.set)||[])].filter(slot=>slot>index).length:Infinity));
  const stateValue=(st,hasOffhand)=>st.b+(p.dualWield?furySkillValue(p,st.m,st.o):0)
   +cappedValue(p,f,st.h/100,st.e/100,st.d,st.m,st.o,hasOffhand);
  function trimStates(next,hasOffhand){
@@ -1145,38 +1209,65 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
  }
  const prefer=(a,b)=>!b||a.guide>b.guide||a.guide===b.guide&&(a.b>b.b+1e-8||Math.abs(a.b-b.b)<1e-8&&(a.filled>b.filled||a.filled===b.filled&&a.priority>b.priority));
  let overall=null;
+ const optionsBySlot=new Map(allSlots.map(slot=>[slot,pool.filter(item=>accepts(item,slot))]));
+ const skillSlots=new Set((p.dualWield||p.weaponSkillWeight?allSlots:[]).filter(slot=>
+  [...optionsBySlot.get(slot),...indicesBySlot.get(slot).map(j=>fixed[j]).filter(Boolean)].some(i=>Object.keys(i.stats).some(k=>k.startsWith("skill:")))));
+ const optionCache=new Map();
+ function slotOptions(slot,weapon,offWeapon){
+  const skill=skillSlots.has(slot);
+  const key=slot+"|"+(slot===mainSlot||skill?weapon:"")+"|"+(trackOffhand&&slot===offSlot||skill&&p.dualWield?offWeapon:"");
+  if(optionCache.has(key))return optionCache.get(key);
+  const fixedGroup=indicesBySlot.get(slot).map(j=>fixed[j]),count=fixedGroup.filter(i=>!i).length,
+   list=optionsBySlot.get(slot).filter(i=>(slot!==mainSlot||!weapon||i.weapon===weapon)&&(!trackOffhand||slot!==offSlot||i.weapon===offWeapon));
+  if(weapon&&slot===mainSlot&&fixedGroup.some(i=>i&&i.weapon!==weapon))return null;
+  const byItem=new Map();
+  for(const i of [...list,...fixedGroup.filter(Boolean)]){
+   byItem.set(i,{
+    h:Math.round(n(i.stats,"hit")*100),e:Math.round(n(i.stats,"exp")*100),d:n(i.stats,"def"),
+    m:p.dualWield?furyWeaponSkill(i.stats,weapon):0,o:p.dualWield?furyWeaponSkill(i.stats,offWeapon):0,
+    b:passiveItemValue(p,i,weapon,slot,f),group:groupOf(i),cross:cross(i),
+    priority:p.name==="Retribution"?rankingTieRank(i,f):p.dualWield&&slot===mainSlot&&!rawStatsOnly(i,f)?i.speed||0:0,
+    guide:rankingPreference(i,p,guideEnabled,f)
+   });
+  }
+  const opts=new Map();
+  function add(open){
+   let k=0;const group=fixedGroup.map(i=>i||open[k++]||null);
+   const chosen=group.filter(Boolean),allGroups=[],groups=[];
+   let h=0,e=0,d=0,m=0,o=0,b=0,priority=0,guide=0;
+   for(const i of chosen){
+    const v=byItem.get(i);
+    if(v.group&&allGroups.includes(v.group))return;
+    if(v.group)allGroups.push(v.group);
+    if(v.cross)groups.push(v.cross);
+    h+=v.h;e+=v.e;d+=v.d;m+=v.m;o+=v.o;b+=v.b;priority+=v.priority;guide+=v.guide;
+   }
+   groups.sort();
+   if((classHands[p.className]?.twoHandWeapons||p.twoHandWeapons)&&chosen.length&&(slot===offSlot||chosen.some(i=>i.slot==="Two-Hand")))groups.push("reserved:offhand");
+   h=Math.min(H,h);e=Math.min(E,e);d=Math.min(D,d);
+   const filled=chosen.length,sets=bonuses.map(set=>setState(set,chosen));
+   const key=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,d,m,o,b,filled,priority,groups,picks:group,sets,guide};
+   if(prefer(op,old)){
+    op.changedSets=sets.flatMap((value,j)=>value?[j]:[]);
+    opts.set(key,op);
+   }
+  }
+  const requireWeapon=slot===mainSlot&&weapon||trackOffhand&&slot===offSlot&&offWeapon;
+  if(count===0||!requireWeapon)add(Array(count).fill(null));
+  if(count>0)for(let a=0;a<list.length;a++){
+   add([list[a],...Array(count-1).fill(null)]);
+   if(count===2)for(let b=a;b<list.length;b++)if(!groupOf(list[a])||groupOf(list[a])!==groupOf(list[b]))add([list[a],list[b]]);
+  }
+  optionCache.set(key,opts);
+  return opts;
+ }
  for(const [weapon,offWeapon] of weaponPairs){
   const hasOffhand=(p.dualWield||!!weapon)&&isOffWeapon(offWeapon);
-  let states=new Map([["start",{h:0,e:0,d:0,m:0,o:0,b:0,groups:[],picks:[],filled:0,priority:0,guide:0,sets:bonuses.map(()=>0)}]]);
+  let states=new Map([["start",{h:0,e:0,d:0,m:0,o:0,b:0,groups:[],parent:null,picks:[],filled:0,priority:0,guide:0,sets:bonuses.map(()=>0)}]]);
   for(const [slotIndex,slot] of allSlots.entries()){
    const remaining=remainingSlots[slotIndex];
-   const fixedGroup=slotIndices(slot).map(j=>fixed[j]),count=fixedGroup.filter(i=>!i).length,list=pool.filter(i=>accepts(i,slot)&&(slot!==mainSlot||!weapon||i.weapon===weapon)&&(!trackOffhand||slot!==offSlot||i.weapon===offWeapon));
-   if(weapon&&slot===mainSlot&&fixedGroup.some(i=>i&&i.weapon!==weapon)){states.clear();break;}
-   const opts=new Map();
-   function add(open){
-    let k=0;const group=fixedGroup.map(i=>i||open[k++]||null);
-    const chosen=group.filter(Boolean),allGroups=chosen.map(groupOf).filter(Boolean),groups=chosen.map(cross).filter(Boolean).sort();
-    if((classHands[p.className]?.twoHandWeapons||p.twoHandWeapons)&&chosen.length&&(slot===offSlot||chosen.some(i=>i.slot==="Two-Hand")))groups.push("reserved:offhand");
-    if(new Set(allGroups).size!==allGroups.length)return;
-    const h=Math.min(H,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"hit")*100),0)),e=Math.min(E,chosen.reduce((a,i)=>a+Math.round(n(i.stats,"exp")*100),0));
-    const d=Math.min(D,chosen.reduce((a,i)=>a+n(i.stats,"def"),0));
-    const m=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,weapon),0):0;
-    const o=p.dualWield?chosen.reduce((sum,i)=>sum+furyWeaponSkill(i.stats,offWeapon),0):0;
-    const b=chosen.reduce((sum,i)=>sum+base(p,i,weapon,slot,f),0),filled=chosen.length;
-    const priority=chosen.reduce((sum,i)=>sum+(p.name==="Retribution"?rankingTieRank(i,f):p.dualWield&&slot===mainSlot&&!rawStatsOnly(i,f)?i.speed||0:0),0);
-    const sets=bonuses.map(set=>setState(set,chosen)),guide=chosen.reduce((a,i)=>a+rankingPreference(i,p,guideEnabled,f),0);
-    const key=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=opts.get(key),op={h,e,d,m,o,b,filled,priority,groups,picks:group,sets,guide};
-    if(prefer(op,old)){
-     op.changedSets=sets.flatMap((value,j)=>value?[j]:[]);
-     opts.set(key,op);
-    }
-   }
-   const requireWeapon=slot===mainSlot&&weapon||trackOffhand&&slot===offSlot&&offWeapon;
-   if(count===0||!requireWeapon)add(Array(count).fill(null));
-   if(count>0)for(let a=0;a<list.length;a++){
-    add([list[a],...Array(count-1).fill(null)]);
-    if(count===2)for(let b=a;b<list.length;b++)if(!groupOf(list[a])||groupOf(list[a])!==groupOf(list[b]))add([list[a],list[b]]);
-   }
+   const opts=slotOptions(slot,weapon,offWeapon);
+   if(!opts){states.clear();break;}
    const next=new Map();
    for(const st of states.values())for(const op of opts.values()){
     if(op.groups.some(g=>st.groups.includes(g)))continue;
@@ -1199,10 +1290,14 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
      const count=sets[j];
      if(count&&remaining[j]<awards[j][0].threshold&&!awards[j].some(a=>a.threshold>count&&a.threshold<=count+remaining[j]))sets[j]=0;
     }
-    const groups=[...st.groups,...op.groups].sort(),guide=st.guide+op.guide;
+    const groups=op.groups.length?[...st.groups,...op.groups].sort():st.groups,guide=st.guide+op.guide;
     const k=[h,e,d,m,o,groups.join("|"),sets.join("|")].join(","),old=next.get(k);
-    const candidate={h,e,d,m,o,b,filled,priority,groups,picks:st.picks.concat(op.picks),sets,guide};
-    if(prefer(candidate,old))next.set(k,candidate);
+    const candidate={h,e,d,m,o,b,filled,priority,groups,sets,guide};
+    if(prefer(candidate,old)){
+     candidate.parent=st;
+     candidate.picks=op.picks;
+     next.set(k,candidate);
+    }
    }
    states=trimStates(next,hasOffhand);
   }
@@ -1210,7 +1305,12 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
    const value=stateValue(st,hasOffhand),cappedDefense=st.d;
    const defenseOrder=prioritizeDefense&&overall?cappedDefense-overall.cappedDefense:0;
    if(defenseOrder>0||defenseOrder===0&&prefer({...st,b:value},overall&&{...overall,b:overall.score})){
-    const picks=p.slots.map(()=>null);orderedIndices.forEach((j,k)=>picks[j]=st.picks[k]);
+    const picks=p.slots.map(()=>null);
+    let offset=orderedIndices.length;
+    for(let link=st;link.parent;link=link.parent){
+     offset-=link.picks.length;
+     for(let i=0;i<link.picks.length;i++)picks[orderedIndices[offset+i]]=link.picks[i];
+    }
     overall={picks,score:value,filled:st.filled,priority:st.priority,guide:st.guide,cappedDefense};
    }
   }

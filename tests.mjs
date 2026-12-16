@@ -1754,6 +1754,22 @@ test("Autofill worker returns optimizer results and falls back without Worker su
  assert.equal(terminated,true);
  assert.equal(await runAutofill(payload,()=>42,null),42);
 });
+test("Autofill recovers from a worker load failure exactly once",async()=>{
+ const {runAutofill}=await import("./performance.mjs");
+ let calls=0,terminations=0;
+ class FailedWorker{
+  postMessage(){
+   queueMicrotask(()=>{
+    this.onerror({preventDefault(){}});
+    this.onmessageerror({});
+   });
+  }
+  terminate(){terminations++;}
+ }
+ assert.equal(await runAutofill({},()=>{calls++;return "local result";},FailedWorker),"local result");
+ assert.equal(calls,1);
+ assert.equal(terminations,1);
+});
 
 test("new healer specs score healing and mana without hit or double counting spell power",()=>{
  for(const id of ["paladin-holy","shaman-resto"]){
@@ -1858,7 +1874,7 @@ test("December discoveries preserve raid gating and boss names in the merged cat
   let response;
   await handler({method,query},{
    setHeader(key,value){headers[key]=value;},
-   status(code){return {json(data){response={code,headers,checkedAt:data.checkedAt,count:data.items?.length};}};}
+   status(code){return {json(data){response={code,headers,data,checkedAt:data.checkedAt,count:data.items?.length};}};}
   });
   return response;
  }
@@ -1876,6 +1892,16 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.equal(first.code,200);
  assert.ok(first.count>0);
  assert.equal(first.headers["Cache-Control"],"public, max-age=0, s-maxage=14400");
+ const compact=await request({profile:"paladin-holy",schema:"23"});
+ assert.equal(compact.count,first.count);
+ assert.equal(compact.checkedAt,first.checkedAt);
+ assert.deepEqual(compact.data.items.map(i=>i.id),first.data.items.map(i=>i.id));
+ assert.ok(JSON.stringify(compact.data).length<JSON.stringify(first.data).length*.85);
+ const original=first.data.items.find(i=>i.id===12640),item=compact.data.items.find(i=>i.id===12640);
+ assert.equal(item.tooltip,original.tooltip);
+ assert.deepEqual(item.stats,original.stats);
+ assert.deepEqual(item.routes.map(r=>[r.label,r.rep,r.raidDependencies]),original.routes.map(r=>[r.label,r.rep,r.raidDependencies]));
+ assert.ok(item.guideSources[0]);
  now+=3*60*60*1000;
  const warm=await request({profile:"hunter-mm"});
  assert.equal(warm.checkedAt,first.checkedAt);
@@ -2055,7 +2081,7 @@ test("EP tooltip keeps evaluation separate from native item tooltips and uses co
  const app=readFileSync(new URL("./app.mjs",import.meta.url),"utf8");
  const show=app.slice(app.indexOf("function showTip("),app.indexOf("function positionTip("));
  assert.doesNotMatch(show,/evaluation|epTooltipText|Effective Health|Equivalency Points/);
- assert.match(app,/"data-ep":scoreHint/);
+ assert.match(app,/setAttribute\("data-ep",scoreHint\)/);
  assert.match(app,/\[p.level,63\]/);
 });
 

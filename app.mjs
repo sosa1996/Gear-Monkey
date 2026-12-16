@@ -1,10 +1,10 @@
-import {catalogCache,runAutofill,catalogLifetime as refreshInterval} from "./performance.mjs";
+import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,createEquipPlanner,catalogProfileId,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
@@ -19,6 +19,20 @@ const preparedStarter=starterGear.flatMap(expandRandomAffixes).map(generalUseIte
 const fitsProfile=(i,p)=>randomGreenAllowed(i,p.className)&&i.classes.includes(p.className)&&gearSlot(i,p)&&(!i.armor||p.armor.includes(i.armor));
 const seedForProfile=id=>preparedStarter.filter(i=>fitsProfile(i,PROFILES[id]));
 const profileCatalogs=new Map();
+const catalogIndexes=new WeakMap();
+function catalogIndex(items=catalog){
+ if(!catalogIndexes.has(items)){
+  const byId=new Map(),tier=new Map();
+  let approved=0;
+  for(const item of items){
+   byId.set(item.id,item);
+   if(item.approved)approved++;
+   if(item.tierOne&&!tier.has(item.tooltipSetId))tier.set(item.tooltipSetId,item);
+  }
+  catalogIndexes.set(items,{byId,tier,approved});
+ }
+ return catalogIndexes.get(items);
+}
 let snapshotPromise=null,refreshGeneration=0,activeRefresh=null;
 const diskCatalog=catalogCache();
 let autofilling=false;
@@ -30,7 +44,7 @@ function loadSnapshot(){
  return snapshotPromise;
 }
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
-let catalog=SEED.flatMap(expandRandomAffixes).map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
+let catalog=[],settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 const autoFillExclusions=new Map();
 let wishes=new Map();
 function profile(){return rogueModeProfile(PROFILES[settings.profile],settings)}
@@ -52,7 +66,7 @@ const library=setLibrary(storage);
 function requiredItemStat(key){
  return ({overcapHit:"hit",overcapExp:"exp",overcapDefense:"def"})[key]??key;
 }
-let currentId,currentName,inferHandMode=false;
+let currentId,currentName,savedBuild,inferHandMode=false;
 function restore(saved){
  autoFillExclusions.clear();
  if(Array.isArray(saved.autoFillExclusions))for(const item of saved.autoFillExclusions){
@@ -78,18 +92,24 @@ function restore(saved){
   settings.twoHandMode=hasSavedMode?s.twoHandMode:d.twoHandMode&&!saved.picks?.[off];
   inferHandMode=!hasSavedMode&&!saved.picks?.[off]&&!!saved.picks?.[main];
  }
- const cached=profileCatalogs.get(pid);
+ const cached=profileCatalogs.get(catalogProfileId(pid));
  catalog=cached?.items||seedForProfile(pid);
  status=cached?.status||"Starter gear · "+REVIEWED_AT;
  refreshing=false;
  pendingIds=Array.isArray(saved.picks)?saved.picks.slice(0,p.slots.length):null;
- const byId=new Map(catalog.map(i=>[i.id,i]));
+ const {byId}=catalogIndex();
  picks=pendingIds?pendingIds.map(id=>byId.get(id)||null):[];
  if(pendingIds?.every((id,j)=>!id||picks[j]))pendingIds=null;
  locks=Array.isArray(saved.locks)?[...new Set(saved.locks.filter(j=>Number.isInteger(j)&&j>=0&&j<p.slots.length&&Number.isSafeInteger(saved.picks?.[j])))]:[];
 }
 function buildData(){return {handSlots:true,name:currentName,settings:inferHandMode?{...settings,twoHandMode:undefined}:settings,picks:pendingIds||picks.map(i=>i?.id??null),locks:[...locks],autoFillExclusions:[...autoFillExclusions].map(([id,name])=>({id,name}))};}
-function save(){if(currentId)library.put(currentId,buildData());}
+function save(){
+ if(!currentId)return;
+ const build=buildData(),snapshot=JSON.stringify(build);
+ if(snapshot===savedBuild&&!library.hasUnsaved())return;
+ library.put(currentId,build);
+ savedBuild=snapshot;
+}
 function activate(id){
  const build=library.get(id);
  if($("set-dialog").open)$("set-dialog").close();
@@ -98,6 +118,7 @@ function activate(id){
  wishes=library.wishlist(id);
  currentName=build.name;
  restore(build);
+ savedBuild=JSON.stringify(buildData());
  slot="";activeIndex=null;search="";$("query").value="";lockNotice="";
  library.activate(settings.profile,id,PROFILES[settings.profile].className);
 }
@@ -194,7 +215,7 @@ function isLocked(j){return locks.includes(j);}
 function fixedItems(){return picks.map((i,j)=>isLocked(j)?i:null);}
 function eligible(i){return canPlanItem(i,profile(),settings)}
 function normalizePicks(){
- const byId=new Map(catalog.map(i=>[i.id,i]));
+ const {byId}=catalogIndex();
  if(inferHandMode){
   const main=picks[profile().slots.indexOf("Main Hand")];
   if(main){settings.twoHandMode=main.slot==="Two-Hand";inferHandMode=false;configureHands();renderWeightControls();}
@@ -737,7 +758,7 @@ function renderWishlist(){
  $("wish-storage").textContent=library.hasUnsaved()?"Browser storage unavailable. Changes may be lost when you close this tab.":"Saved for this gear set in this browser. Shared links omit your wishlist.";
  $("wish-empty").hidden=visible.length>0;
  $("wish-empty").textContent=!entries.length?"Use ☆ on a gear slot or gearing option to start your wishlist.":filter==="needed"?"All items acquired!":"No items marked acquired yet.";
- const byId=new Map(catalog.map(i=>[i.id,i]));
+ const {byId}=catalogIndex();
  list.replaceChildren(...visible.map(({id,name,acquired})=>{
   const item=byId.get(id);
   const source=item&&(sourceText(item,true)||item.sourceLabels?.join(" / ")||"Source pending");
@@ -885,8 +906,8 @@ function render(){
  const activeSets=equippedSetBonuses(picks,s.effects);
  const tierIds=new Set(Object.keys(tierOneAbilityWeights(p,{},settings)).map(key=>key.slice(4,-2)));
  $("tier-passives").replaceChildren(...[...tierIds].map(id=>{
-  const passive=previewSetEffects(p,settings,picks,{tierOne:true,tooltipSetId:id}).filter(e=>e.pieces===2||e.pieces===4);
-  const label=catalog.find(i=>i.tierOne&&i.tooltipSetId===id);
+  const passive=previewSetEffects(p,settings,picks,{tierOne:true,tooltipSetId:id},s).filter(e=>e.pieces===2||e.pieces===4);
+  const label=catalogIndex().tier.get(id);
   const name=label?itemTooltip(label,picks).set?.name:null;
   const preview=passive.map(effect=>{
    const stats=Object.keys(effect.stats).map(key=>statNames[key]||key).join(" / ");
@@ -901,20 +922,35 @@ function render(){
    node("li",{text:bonus.pieces+"-piece · "+bonus.text+setValueSuffix(bonus.value),style:equipStatColor})))
  ])));
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
- const now=Date.now(),rankingKey=JSON.stringify([settings,picks.map(i=>i?.id||0),locks,unresolvedLocks(),Math.floor(now/60000)]);
+ const now=Date.now(),missingLocks=unresolvedLocks();
+ const openRaids=Object.values(RAIDS).filter(date=>now>=Date.parse(date)).length;
+ const rankingKey=JSON.stringify([settings,picks.map(i=>i?.id||0),locks,missingLocks,openRaids]);
  if(!rankingCache||rankingCache.catalog!==catalog||rankingCache.key!==rankingKey){
-  rankingCache={catalog,key:rankingKey,pool:catalog.filter(i=>canPlanItem(i,p,settings,now)),plans:new Map()};
+  rankingCache={catalog,key:rankingKey,pool:catalog.filter(i=>canPlanItem(i,p,settings,now)),targets:new Map(),searchText:new WeakMap()};
  }
  const pool=rankingCache.pool;
  const candidates=research?catalog.filter(i=>!i.approved&&isCatalogGear(i)&&canBrowse(i,p,settings)&&(!i.sourceTypes?.length||i.guideSources?.length||i.sourceTypes.some(t=>settings.types.includes(t)||t==="Raid"&&settings.raidsEnabled||t==="WorldBoss"&&settings.types.includes("Drop")))):pool;
- const matches=candidates.filter(i=>(!slot||slotFits(i,slot,p))&&(!search||searchText([i.name,sourceText(i),...(i.sourceLabels||[]),...(i.tierOne?[i.tierOneVariant,...i.routes.map(r=>r.label)]:[]),details(i)].join(" ")).includes(search)));
+ const matches=candidates.filter(i=>{
+  if(slot&&!slotFits(i,slot,p))return false;
+  if(!search)return true;
+  const cache=rankingCache.searchText;
+  if(!cache.has(i)){
+   cache.set(i,searchText([i.name,sourceText(i),...(i.sourceLabels||[]),...(i.tierOne?[i.tierOneVariant,...i.routes.map(r=>r.label)]:[]),details(i)].join(" ")));
+  }
+  return cache.get(i).includes(search);
+ });
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
- function candidate(i){
-  const key=i.id+":"+(targetIndex??"any");
-  if(!rankingCache.plans.has(key))rankingCache.plans.set(key,unresolvedLocks()?{value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}:planEquip(i,p,settings,picks,targetIndex,now,locks,s));
-  return rankingCache.plans.get(key);
+ if(!rankingCache.targets.has(targetIndex)){
+  const planner=missingLocks?()=>({value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}):
+   createEquipPlanner(p,settings,picks,targetIndex,now,locks,s);
+  rankingCache.targets.set(targetIndex,{planner,plans:new Map()});
  }
- const baselineDamage=referenceDamage(p,settings,picks);
+ const {planner,plans}=rankingCache.targets.get(targetIndex);
+ function candidate(i){
+  if(!plans.has(i.id))plans.set(i.id,planner(i));
+  return plans.get(i.id);
+ }
+ let baselineDamage;
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
  const rankingSlot=slot||((p.trinketGuide&&matches.every(i=>i.slot==="Trinket"))?"Trinket":"");
@@ -930,9 +966,12 @@ function render(){
   const source=node("div",{class:"source",text:unavailable?i.acquisitionNote:research&&!i.tierOne?(i.sourceVerification?.status==="observed"?"Source observed in Forever · ":i.sourceVerification?.status==="corroborated"?"Source corroborated · ":i.sourceVerification?.status==="lead"?"ForeverDB source lead · ":"Unverified acquisition · ")+((i.sourceLabels||[]).join(" / ")||"Source pending"):sourceText(i)});
   const excluded=autoFillExclusions.has(i.id);
   const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
-  let scoreHint=null;
-  if(!locked&&!worn&&!blocked&&Number.isFinite(value)&&planned&&index>=0){
-   const damage=p.role==="healer"||p.feralForm==="bear"?null:referenceDamage(p,settings,planned)-baselineDamage;
+  const hasScoreHint=!locked&&!worn&&!blocked&&Number.isFinite(value)&&planned&&index>=0;
+  function showScoreHint(event){
+   const target=event.currentTarget;
+   if(target.hasAttribute("data-ep"))return;
+   const damage=p.role==="healer"||p.feralForm==="bear"?null:
+    referenceDamage(p,settings,planned)-(baselineDamage??=referenceDamage(p,settings,picks));
    const comparison=picks[index]?.name||"empty "+p.slots[index];
    const after=score(p,settings,planned);
    const powers=powerChanges(p,settings,s.stats,after.stats);
@@ -940,14 +979,19 @@ function render(){
     const beforeValue=tankEffectiveHealth(p,settings,s.stats,level),afterValue=tankEffectiveHealth(p,settings,after.stats,level);
     return beforeValue===null||afterValue===null?null:afterValue-beforeValue;
    }):null;
-   scoreHint=epTooltipText({value,damage,comparison,powers,ehp},fmt);
+   const scoreHint=epTooltipText({value,damage,comparison,powers,ehp},fmt);
+   target.setAttribute("data-ep",scoreHint);
+   target.setAttribute("aria-label",scoreHint);
   }
   const setChange=planned?[weaponSetChange(picks,planned),...setChanges(s.effects,effects,planned)].filter(Boolean).join(" / "):"";
   const procDps=rogueProcDps(p,i,p.slots[index],settings);
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),wishButton(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-ep":scoreHint,tabindex:scoreHint?0:null,"aria-label":scoreHint,text:locked?"Locked":worn?"Worn":blocked?(research?(unavailable?"Unavailable":"Source unverified"):"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  const rankText=locked?"Locked":worn?"Worn":blocked?(research?(unavailable?"Unavailable":"Source unverified"):"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted";
+  const scoreCell=node("div",{class:"score",text:rankText,tabindex:hasScoreHint?0:null,
+   onPointerEnter:hasScoreHint?showScoreHint:null,onFocus:hasScoreHint?showScoreHint:null});
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),wishButton(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[scoreCell,b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  if(!evaluated.length&&search){
   const exact=catalog.find(i=>searchText(i.name)===search&&i.classes.includes(p.className)&&gearSlot(i,p));
@@ -964,7 +1008,7 @@ function render(){
  if(library.hasUnsaved())$("lock-note").textContent+=" Browser storage unavailable. Copy your share link before closing this tab.";
 }
 function renderCatalogStatus(){
- $("status").textContent=status+(refreshing?" · Updating in background…":"")+" · "+catalog.length+" gear records · "+catalog.filter(i=>i.approved).length+" with supported acquisition routes";
+ $("status").textContent=status+(refreshing?" · Updating in background…":"")+" · "+catalog.length+" gear records · "+catalogIndex().approved+" with supported acquisition routes";
  $("refresh").disabled=refreshing;
 }
 function searchText(value){return displayText(value).toLowerCase().replace(/['’]/g,"");}
@@ -1030,7 +1074,7 @@ document.addEventListener("click",event=>{
   if(picker.open&&!picker.contains(event.target))picker.open=false;
  }
 });
-load();configure();normalizePicks();
+load();configure();
 for(const id of ["avoidEpicCrafted","avoidAllCrafted"])$(id).addEventListener("change",()=>{
  settings.craftedMode=$("avoidEpicCrafted").checked?($("avoidAllCrafted").checked?"avoidAll":"avoidEpic"):"include";
  syncCraftedFilter();changed();
@@ -1056,7 +1100,7 @@ $("includeRaidCrafts").addEventListener("change",event=>{
 });
 for(const k of ["quality","requiredStat"])$(k).addEventListener("change",()=>{settings[k]=k==="quality"?+$(k).value:$(k).value;changed()});
 $("slot").addEventListener("change",()=>{const v=$("slot").value;const j=v.startsWith("slot-")?Number(v.slice(5)):null;setSlotFilter({slot:j===null?v:profile().slots[j],activeIndex:j});});
-$("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=searchText($("query").value.trim());clearTimeout(searchTimer);searchTimer=setTimeout(changed,120)});
+$("sort").addEventListener("change",()=>{sort=$("sort").value;changed()});$("query").addEventListener("input",()=>{search=searchText($("query").value.trim());clearTimeout(searchTimer);searchTimer=setTimeout(changed,40)});
 $("shot-order").addEventListener("change",()=>{settings.shotOrder=$("shot-order").value;renderWeightControls();changed();});
 $("hit-mode").addEventListener("change",()=>{settings.hitMode=$("hit-mode").checked?"world":"raid";lockNotice="";renderWeightControls();changed();});
 $("bonus-defense").addEventListener("change",()=>{settings.bonusDefense=clamp($("bonus-defense").value,0,140);$("bonus-defense").value=settings.bonusDefense;changed();});
@@ -1076,18 +1120,22 @@ $("clear").addEventListener("click",()=>{if(unresolvedLocks())return;pendingIds=
 $("autofill").addEventListener("click",async()=>{
  if(autofilling||unresolvedLocks())return;
  const requestedCatalog=catalog,requestedId=currentId,requestedBuild=JSON.stringify(buildData());
- autofilling=true;render();
+ // Sending just the eligible pool reduces the structured-clone work.
+ const p=profile(),now=Date.now();
+ const request={items:requestedCatalog.filter(i=>canPlanItem(i,p,settings,now)),profile:settings.profile,
+  settings:structuredClone(settings),now,fixed:fixedItems(),excluded:[...autoFillExclusions.keys()]};
+ autofilling=true;$("autofill").disabled=true;$("autofill").textContent="Optimizing gear…";
  try{
-  const p=profile(),result=await runAutofill({items:requestedCatalog,profile:settings.profile,settings:{...settings},now:Date.now(),fixed:fixedItems(),excluded:[...autoFillExclusions.keys()]},()=>optimize(requestedCatalog,p,settings,Date.now(),fixedItems(),autoFillExclusions.keys()));
+  const result=await runAutofill(request,()=>optimize(request.items,p,request.settings,request.now,request.fixed,request.excluded));
   if(currentId!==requestedId||catalog!==requestedCatalog||JSON.stringify(buildData())!==requestedBuild){
    lockNotice="Gear or filters changed during Autofill. Run it again for the current set.";return;
   }
   pendingIds=null;
-  const byId=new Map(catalog.map(i=>[i.id,i]));
+  const {byId}=catalogIndex();
   picks=result.picks.map(i=>byId.get(i?.id)||null);
   const missing=settings.defenseCapMode&&supportsDefenseCapMode(p)?Math.max(0,(p.defenseCap??440)-defenseTotal(p,settings,score(p,settings,picks).stats)):0;
   lockNotice=[missing>0?"Defense cap not reached: "+fmt(missing)+" Defense short with current filters and locks.":"",result.bounded?"Gear set optimized with a bounded search.":""].filter(Boolean).join(" ");
-  slot="";activeIndex=null;$("slot").value="";render();
+  slot="";activeIndex=null;$("slot").value="";
  }catch(err){lockNotice=err.message;}
  finally{autofilling=false;render();}
 });
@@ -1128,10 +1176,10 @@ $("copy-wowsims").addEventListener("click",copyWowSims);
 function installCatalog(pid,items,label,checkedAt=0){
  const ids=pendingIds||picks.map(i=>i?.id??null);
  catalog=items;status=label;
- const byId=new Map(items.map(i=>[i.id,i]));
+ const {byId}=catalogIndex(items);
  picks=ids.map(id=>byId.get(id)||null);
  pendingIds=ids.every((id,j)=>!id||picks[j])?null:ids;
- profileCatalogs.set(pid,{items,status:label,checkedAt});
+ profileCatalogs.set(catalogProfileId(pid),{items,status:label,checkedAt});
  render();
 }
 function validLiveItems(data){
@@ -1144,7 +1192,7 @@ function catalogLabel(data,checkedAt){
  return "Checked "+new Date(checkedAt).toLocaleString()+" · Item cache snapshot "+(data.latestUpstreamAt?.slice(0,10)||"unknown");
 }
 async function refresh(manual=false){
- const pid=settings.profile,cached=profileCatalogs.get(pid);
+ const pid=catalogProfileId(settings.profile),cached=profileCatalogs.get(pid);
  if(!manual&&activeRefresh?.pid===pid){refreshing=true;renderCatalogStatus();return;}
  if(!manual&&cached?.checkedAt&&Date.now()-cached.checkedAt<refreshInterval){
   if(activeRefresh){activeRefresh.controller.abort();refreshGeneration++;activeRefresh=null;}
@@ -1152,7 +1200,7 @@ async function refresh(manual=false){
  }
  if(activeRefresh)activeRefresh.controller.abort();
  const generation=++refreshGeneration,controller=new AbortController();
- const current=()=>generation===refreshGeneration&&settings.profile===pid;
+ const current=()=>generation===refreshGeneration&&catalogProfileId(settings.profile)===pid;
  activeRefresh={pid,generation,controller};refreshing=true;renderCatalogStatus();
  let haveLive=!!cached?.checkedAt;
  // Only download the all-class backup when the profile API is slow or fails.
@@ -1185,7 +1233,7 @@ async function refresh(manual=false){
   }
   if(!current())return;
   if(!cached&&!haveLive)snapshotTimer=setTimeout(fallback,3000);
-  const res=await fetch("/api/catalog?schema=22&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const res=await fetch("/api/catalog?schema="+plannerCatalogSchema+"&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
