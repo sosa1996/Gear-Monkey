@@ -3,13 +3,13 @@ import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
-import {previewSetEffects,tierOneAbilityWeights} from "./engine.mjs";
+import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,generalUseItem} from "./catalog.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,generalUseItem,parseStats} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
@@ -105,8 +105,8 @@ test("reviewed weapons appear for each compatible spec with matching acquisition
   [2099,["Warrior","Rogue","Hunter"]],
   [18673,["Paladin","Warrior","Shaman"]],
   [20556,["Shaman"],{faction:"Horde"}],
-  [271936,["Paladin","Warrior","Rogue","Shaman"],{faction:"Alliance",rep:4}],
-  [272856,["Warrior","Rogue","Shaman","Hunter"],{faction:"Alliance",rank:14}],
+  [271936,["Paladin","Warrior","Rogue","Shaman","Druid"],{faction:"Alliance",rep:4}],
+  [272856,["Warrior","Rogue","Shaman","Hunter","Druid"],{faction:"Alliance",rank:14}],
   [272432,["Shaman"]],
   [17068,["Paladin","Warrior","Rogue","Shaman","Hunter"],{raid:"Onyxia's Lair"}],
   [278219,["Warrior","Rogue","Hunter"],{raid:"Hyjal Summit"}],
@@ -768,9 +768,54 @@ test("switching gear slots selects the new exact ring or trinket position",()=>{
  }
 });
 
+test("Druid roles use eligible weapons and idols, matching stat models and WoWSims exports",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const rows=buildOwnedCatalog(await readOwnedCache());
+ const selected=selectCharacter(f,"class","Druid");
+ assert.deepEqual(selected,{profile:"druid-balance",race:"Night Elf"});
+ assert.deepEqual(characterChoices(selected).spec.choices.map(c=>c.label),["Balance","Feral Cat","Feral Bear","Restoration"]);
+ const profiles=["druid-balance","druid-feral-cat","druid-feral-bear","druid-resto"];
+ for(const id of profiles){
+  const p=PROFILES[id],settings=defaults(p);
+  assert.deepEqual(Object.keys(p.races),["Night Elf","High Order Skyborne","Tauren","Windshaper Skyborne"]);
+  assert.equal(gearSlot({slot:"Two-Hand",weapon:"Polearm"},p),"Main Hand");
+  assert.equal(gearSlot({slot:"Two-Hand",weapon:"Sword"},p),null);
+  assert.equal(gearSlot({slot:"Off Hand",weapon:"Held In Off-hand"},p),"Off Hand");
+  assert.equal(gearSlot({slot:"Off Hand",weapon:"Shield"},p),null);
+  const pool=rows.filter(i=>i.classes.includes("Druid")&&gearSlot(i,p));
+  const result=optimize(pool,p,settings,future);
+  const weapon=result.picks[p.slots.indexOf("Main Hand")],off=result.picks[p.slots.indexOf("Off Hand")];
+  const idol=result.picks[p.slots.indexOf("Relic")],rated=score(p,settings,result.picks);
+  assert.ok(weapon,id);
+  assert.ok(!off||weapon.slot!=="Two-Hand",id);
+  assert.ok(p.idolOrder.includes(idol?.id),id);
+  assert.ok(Math.abs(rated.score-result.score)<1e-6,id);
+  assert.equal(JSON.parse(wowSimsExport(p,result.picks)).player.equipment.items[16].id,idol.id);
+ }
+ const [balance,cat,bear,resto]=profiles.map(id=>PROFILES[id]);
+ const bs=defaults(balance),cs=defaults(cat),ts=defaults(bear),rs=defaults(resto);
+ assert.equal(hitCap(balance,bs),13);
+ assert.equal(hitCap(cat,cs),6);
+ assert.equal(hitCap(bear,ts),8);
+ assert.equal(hitCap(resto,rs),0);
+ assert.ok(score(balance,bs,[{stats:{arcanePower:20}}]).score>score(balance,bs,[{stats:{naturePower:20}}]).score);
+ assert.ok(score(cat,cs,cat.slots.map(slot=>slot==="Main Hand"?{slot:"Two-Hand",stats:{dps:40}}:null)).score>0);
+ const skill=parseStats("Equip: Increased Feral Combat +1.");
+ assert.equal(skill.feralSkill,1);
+ assert.ok(score(cat,cs,[{stats:skill}]).score>0);
+ assert.equal(score(balance,bs,[{stats:skill}]).score,0);
+ assert.equal(avoidanceBreakdown(bear,ts,{def:25},true).parry,0);
+ assert.equal(avoidanceBreakdown(bear,ts,{def:25},true).block,0);
+ assert.equal(avoidanceBreakdown(bear,ts,{}).dodge-avoidanceBreakdown(bear,{...ts,talent:0},{}).dodge,10);
+ assert.ok(bearArmor(bear,ts,{def:20})>bearArmor(bear,ts,{}));
+ assert.ok(tankEffectiveHealth(bear,ts,{def:20})>tankEffectiveHealth(bear,ts,{}));
+ assert.equal(score(resto,rs,[{stats:{healing:20,sp:10}}]).healing,20);
+ assert.equal(tierOneAbilityWeights(resto,{},rs).tier2112p5.ep,0);
+});
+
 test("character bar lists supported choices with classic icon identifiers",()=>{
  const groups=characterChoices(f);
- assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Shaman","Hunter"]);
+ assert.deepEqual(groups.class.choices.map(c=>c.value),["Paladin","Warrior","Rogue","Shaman","Hunter","Druid"]);
  assert.equal(groups.class.choices[0].icon,"classicon_paladin");
  assert.equal(groups.spec.choices[0].icon,"spell_holy_auraoflight");
  assert.equal(groups.race.choices.length,3);
@@ -795,7 +840,7 @@ test("faction and race remain synchronized without invalid combinations",()=>{
 test("character choices extend from new implemented profiles",()=>{
  const extra={...p,className:"Rogue",name:"Combat",classIcon:"classicon_rogue",specIcon:"ability_backstab",races:{Orc:{faction:"Horde",hit:0,icon:"achievement_character_orc_male"}}};
  const profiles={...Object.fromEntries(Object.entries(PROFILES).filter(([,v])=>v.className!=="Rogue")),"rogue-combat":extra};
- assert.equal(characterChoices(f,profiles).class.choices.length,5);
+ assert.equal(characterChoices(f,profiles).class.choices.length,characterChoices(f).class.choices.length);
  const next=selectCharacter(f,"class","Rogue",profiles);
  assert.equal(next.profile,"rogue-combat");assert.equal(next.race,"Orc");
  assert.equal(characterChoices({...f,...next},profiles).spec.choices[0].label,"Combat");
@@ -2126,18 +2171,24 @@ test("Tier 1 defaults match every paired WoWSims result including alternate buil
  const report=readFileSync(new URL("./tier-one-wowsims.csv",import.meta.url),"utf8").trim().split(/\r?\n/).slice(1);
  const seen=new Set();
  for(const row of report){
-  const [id,set,pieces,,,,iterations,,off,on,change,margin,unit,raw,ep,version]=row.split(",");
+  const [id,set,pieces,,,reference,iterations,,off,on,change,margin,unit,raw,ep,version]=row.split(",");
   const key="tier"+set+"p"+pieces;
   assert.equal(iterations,version==="1.0.64"?"12000":"10000");
   assert.ok(Math.abs(on-off-change)<1e-6);
   if(+change)assert.ok(Math.abs(change/unit-raw)<1e-4);
-  assert.equal(+ep,version==="1.0.64"?Number(Number(raw).toFixed(2)):+change>+margin&&+unit>0?Math.round(raw*10)/10:0);
   const p=PROFILES[id==="rogue-sub"?"rogue-daggers":id==="warrior-fury_2h"?"warrior-fury":id];
   const f={...defaults(p),rogueMode:id==="rogue-sub"?"sub":"ass",twoHandMode:id==="warrior-fury_2h"};
-  assert.equal(tierOneAbilityWeights(p,{},f)[key].ep,+ep,id+" "+key);
+  let expected=0;
+  if(version==="1.0.64")expected=Number(Number(raw).toFixed(2));
+  else if(+change>+margin&&+unit>0){
+   const refWeight=reference==="Stamina"?defaultStatWeights(p).sta:reference==="AP"?p.weights.ap:1;
+   expected=version==="1.0.70"?Number(Number(raw).toFixed(2))*refWeight:Math.round(raw*10)/10;
+  }
+  assert.ok(Math.abs(Number(ep)-expected)<1e-8,id+" "+key);
+  assert.ok(Math.abs(tierOneAbilityWeights(p,{},f)[key].ep-Number(ep))<1e-8,id+" "+key);
   seen.add(id+" "+key);
  }
- assert.equal(seen.size,70);
+ assert.equal(seen.size,76);
 });
 
 test("Tier 1 ability weights change Autofill at three and five pieces for every profile",async()=>{
@@ -2146,7 +2197,8 @@ test("Tier 1 ability weights change Autofill at three and five pieces for every 
  const now=Date.parse("2026-12-16");
  const sets={"paladin-ret":2106,"paladin-shock":2107,"paladin-holy":2107,"paladin-prot":2108,
   "warrior-arms":2102,"warrior-fury":2102,"warrior-prot":2103,"rogue-swords":2099,"rogue-daggers":2099,
-  "hunter-bm":2101,"hunter-mm":2101,"hunter-surv":2101,"shaman-ele":2111,"shaman-enh":2110,"shaman-resto":2109};
+  "hunter-bm":2101,"hunter-mm":2101,"hunter-surv":2101,"shaman-ele":2111,"shaman-enh":2110,"shaman-resto":2109,
+  "druid-balance":2114,"druid-feral-cat":2115,"druid-feral-bear":2113,"druid-resto":2112};
  for(const id of new Set(tier.map(i=>i.tooltipSetId))){
   const items=tier.filter(i=>i.tooltipSetId===id&&i.tierOneVariant==="dropped");
   const fields=tierOneAbilityWeights({className:items[0].classes[0]});

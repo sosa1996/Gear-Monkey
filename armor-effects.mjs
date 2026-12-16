@@ -87,6 +87,12 @@ export function measuredGain(before,after,control){
  return {dps:Number(delta.toFixed(2)),equivalent:Number((100*delta/(control-before)).toFixed(2))};
 }
 const specialEffects={
+ // WoWSims Forever v1.0.70, paired 10,000-iteration Druid runs.
+ "druid-balance":{2114:{5:measuredGain(852.715170142322,865.780731643557,929.722474370845)}},
+ "druid-feral-cat":{2115:{5:measuredGain(806.6440254876095,819.9210558174059,831.613036510173)}},
+ // The Bear preset scores DPS, damage taken and burst damage together.
+ // Barkskin's gain is expressed in Stamina equivalents, with no DPS label.
+ "druid-feral-bear":{2113:{5:{reference:"sta",equivalent:12.32}}},
  "hunter-bm":{2101:{5:measuredGain(959.767374,976.115506,981.087148)}},
  "hunter-mm":{2101:{5:measuredGain(980.972568,966.516240,1004.870903)}},
  "rogue-swords":{2099:{5:measuredGain(773.716179,781.361766,806.131702)}},

@@ -186,6 +186,47 @@ PROFILES["hunter-surv"]={...hunterBase,hunterSpec:"sv",meleeHunter:true,name:"Su
  expertiseBehind:6.5,expertiseFront:14,expertiseWeight:30,weaponSkillWeight:0,damageEstimate:"Melee auto-attacks before armor; excludes traps and pet",
  weights:{agi:2.5,int:.4,str:1.1,ap:1,rap:0,crit:36,haste:30,dps:17,spirit:.1,sta:.05},
  source:"https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps"};
+const druidSimSource="https://github.com/wowsims/forever/tree/v1.0.70/ui/specs/druid";
+const druidBase={
+ className:"Druid",classIcon:"classicon_druid",role:"dps",level:60,
+ races:Object.fromEntries(["Night Elf","High Order Skyborne","Tauren","Windshaper Skyborne"].map(name=>[
+  name,{...singleWeaponWarrior.races[name],baseAgility:warriorAgility[name]-20}
+ ])),
+ armor:["Cloth","Leather"],slots:PROFILES["paladin-ret"].slots,
+ weapons:["Dagger","Fist Weapon","Mace"],twoHandWeapons:["Mace","Polearm","Staff"],offhandWeapons:["Held In Off-hand"],
+ talent:{name:"Nature's Reach",max:2,hitPerPoint:2},meleeHit:8,spellHit:17,
+ expertiseBehind:0,expertiseFront:0,expertiseWeight:0,weaponSkillWeight:0
+};
+// WoWSims rating coefficients are converted to the planner's percentage units.
+PROFILES["druid-balance"]={...druidBase,name:"Balance",specIcon:"spell_nature_starfall",spellCaster:true,
+ weights:{sp:1,arcanePower:.62,naturePower:.38,int:.23,spirit:.02,mp5:.08,crit:10.08,spellCrit:10.08,haste:10},
+ hitWeight:11.5,idolOrder:[272430],source:druidSimSource
+};
+PROFILES["druid-feral-cat"]={...druidBase,name:"Feral Cat",specIcon:"ability_druid_catform",feralForm:"cat",defaultTalent:1,
+ weights:{str:.598,agi:.677,int:.051,spirit:.021,ap:.245,feralAP:.245,crit:7.424,haste:2.071,dps:2.168,
+  armorPen:.083,feralSkill:4.838,mp5:.072},
+ hitWeight:5.751,expertiseWeight:5.498,expertiseBehind:6.5,expertiseFront:14,
+ idolOrder:[220606,272427,22397,263411],source:druidSimSource
+};
+const bearThreat={str:.459,ap:.209,feralAP:.209,dps:2.923,crit:4.83,haste:1.492,hit:7.335,exp:21.49,
+ armorPen:.073,feralSkill:6.772,overcapHit:0,weaponSkill:0};
+PROFILES["druid-feral-bear"]={...druidBase,name:"Feral Bear",role:"tank",specIcon:"ability_racial_bearform",feralForm:"bear",
+ talent:{name:"Natural Reaction",max:5,hitPerPoint:0,dodgePerPoint:2},
+ weights:{},hitWeight:7.335,expertiseWeight:21.49,expertiseBehind:6.5,expertiseFront:14,
+ baseDefense:300,defenseCap:440,baseAvoidance:{dodge:.9,miss:5},dodgePerAgility:.05,
+ tankPresets:{
+  defensive:{...bearThreat,sta:2.22,armor:.404,agi:.66,def:2.81,overcapDefense:1.62,dodge:5.34},
+  balanced:{...bearThreat,sta:1.111,armor:.202,agi:.440,def:1.871,overcapDefense:1.08,dodge:2.67},
+  offensive:{...bearThreat,sta:.56,armor:.101,agi:.33,def:.936,overcapDefense:.54,dodge:1.34}
+ },
+ idolOrder:[279251,23198,263411,272428],source:druidSimSource
+};
+// WoWSims does not simulate Restoration healing, so use published healing weights.
+PROFILES["druid-resto"]={...druidBase,name:"Restoration",role:"healer",specIcon:"spell_nature_rejuvenation",
+ talent:{name:"Gift of Nature",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,
+ weights:{healing:1,int:1.74,spirit:.99,mp5:2.35,crit:9.8,spellCrit:9.8,haste:12.8,sta:.05,armor:.005},
+ idolOrder:[272429,279250,22398],source:"https://naowh.gg/forever/stat-weights#druid"
+};
 export function rogueModeProfile(p,f){
  if(p.className!=="Rogue"||p.name!=="Daggers"||p.resolvedWeights||f?.rogueMode!=="sub")return p;
  return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
@@ -200,6 +241,8 @@ export function itemPowerBreakdown(p,f,item){
  if(w.sp>0||w.healing>0&&n(s,"sp")>=n(s,"healing"))add("SP",n(s,"sp"));
  if(w.sp>0&&p.className==="Paladin")add("Holy SP",n(s,"holyPower"));
  if(w.naturePower>0)add("Nature SP",n(s,"naturePower"));
+ if(w.arcanePower>0)add("Arcane SP",n(s,"arcanePower"));
+ if(w.feralAP>0)add("Feral AP",n(s,"feralAP"));
  if(w.firePower>0)add("Fire SP",n(s,"firePower"));
  return out;
 }
@@ -210,18 +253,24 @@ export function powerChanges(p,f,before,after){
  const next=new Map(itemPowerBreakdown(p,f,{stats:after||{}}));
  return [...new Set([...old.keys(),...next.keys()])].map(label=>[label,(next.get(label)||0)-(old.get(label)||0)]).filter(([,amount])=>amount!==0);
 }
-// WoWSims Forever: sim/core/base_stats.go, character.go, racials.go,
-// armor_test.go. Unbuffed level-60 physical EHP from health and armor only.
-// No avoidance, block, damage-reduction talents/stances, magic or temporary effects.
-const tankBaseStats={Warrior:{health:1689,sta:110,agi:80},Paladin:{health:1381,sta:100,agi:65}};
+// Unbuffed health and armor from WoWSims Forever's level-60 base stats.
+const tankBaseStats={Warrior:{health:1689,sta:110,agi:80},Paladin:{health:1381,sta:100,agi:65},Druid:{health:1483,sta:70,agi:60}};
 const tankRaceOffsets={Human:[0,0],Orc:[2,-3],Dwarf:[3,-4],"Night Elf":[-1,5],Undead:[1,-2],Tauren:[2,-5],Gnome:[-1,3],Troll:[1,2],"High Order Skyborne":[-1,4],"Windshaper Skyborne":[0,3]};
+export function bearArmor(p,f,stats){
+ const agility=p.races[f.race].baseAgility+n(stats,"agi");
+ const defense=Math.max(0,defenseTotal(p,f,stats)-p.baseDefense);
+ // Dire Bear Form and rank 3 Thick Hide. The armor model treats gear armor
+ // as item armor and keeps the armor from Agility outside the multiplier.
+ return Math.max(0,4.6*(n(stats,"armor")+p.level*3+3*defense)+2*agility);
+}
 export function tankEffectiveHealth(p,f,stats,attackerLevel=63){
  const base=tankBaseStats[p.className];
  if(p.role!=="tank"||!base)return null;
  const [staOffset,agiOffset]=tankRaceOffsets[f.race]||[0,0];
- const sta=Math.max(0,base.sta+staOffset+n(stats,"sta"));
- const health=(base.health+Math.min(20,sta)+15*Math.max(0,sta-20)+n(stats,"health"))*(f.race==="Tauren"?1.05:1);
- const armor=Math.max(0,n(stats,"armor")+2*(base.agi+agiOffset+n(stats,"agi")));
+ const bear=p.feralForm==="bear";
+ const sta=Math.max(0,(base.sta+staOffset+n(stats,"sta"))*(bear?1.2:1));
+ const health=(base.health+(bear?1560:0)+Math.min(20,sta)+15*Math.max(0,sta-20)+n(stats,"health"))*(f.race==="Tauren"?1.05:1);
+ const armor=bear?bearArmor(p,f,stats):Math.max(0,n(stats,"armor")+2*(base.agi+agiOffset+n(stats,"agi")));
  const reduction=Math.min(.75,armor/(armor+400+85*attackerLevel));
  return health/(1-reduction);
 }
@@ -364,7 +413,7 @@ export function allowsWeaponMode(i,p,f){
  return !supportsTwoHandMode(p)||!f.twoHandMode||!["Off Hand","One-Hand","Main Hand"].includes(i.slot);
 }
 export function defaults(profile=PROFILES["paladin-ret"]){
-  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),
+  return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.defaultTalent??profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),
     raidsEnabled:false,raids:Object.keys(RAIDS),includeCraftedTierItems:null,avoidT05:false,avoidT05Bosses:false,avoidBoeWorldEpics:false,craftedMode:"include",avoidRareDungeonEpics:false,types:[...TYPES],armor:[...profile.armor],
     front:profile.role==="tank",quality:2,requiredStat:"",weaponRawStats:false,trinketRawStats:false,customWeights:{},...(profile===PROFILES["rogue-daggers"]?{rogueMode:"ass"}:{}),...(supportsTwoHandMode(profile)?{twoHandMode:profile.twoHandDefault??true}:{}),...(profile.maelstromSpellHit?{maelstromRank:5}:{}),...(profile.hunterSpec==="mm"?{shotOrder:"arcane"}:{}),...(profile.hunterSpec?{hunterTalents:hunterPreset(profile.hunterSpec)}:{})};
 }
@@ -445,8 +494,9 @@ export function avoidanceBreakdown(p,f,stats,shieldEquipped=false){
  const defenseBonus=(defenseTotal(p,f,stats)-(p.baseDefense||0))*.04;
  const base=p.baseAvoidance||{};
  const agility=(p.races[f.race]?.baseAgility||0)+n(stats,"agi");
- const dodge=n(base,"dodge")+n(p.races[f.race],"dodge")+n(stats,"dodge")+agility*(p.dodgePerAgility||0)+defenseBonus;
- const parry=n(base,"parry")+n(stats,"parry")+defenseBonus;
+ const dodge=n(base,"dodge")+n(p.races[f.race],"dodge")+n(stats,"dodge")+agility*(p.dodgePerAgility||0)+defenseBonus+
+  f.talent*(p.talent.dodgePerPoint||0);
+ const parry=p.feralForm==="bear"?0:n(base,"parry")+n(stats,"parry")+defenseBonus;
  const miss=n(base,"miss")+defenseBonus;
  const block=canBlock(p)&&shieldEquipped?n(base,"block")+n(stats,"block")+defenseBonus+f.talent*(p.talent.blockPerPoint||0):0;
  const total=dodge+parry+miss+(f.excludeBlockFromAvoidance?0:block);
@@ -516,6 +566,10 @@ export function guideTrinketRank(i,p,f={}){
  return p.trinketGuide.tiers.findIndex(ids=>ids.includes(i.id))+1;
 }
 export function rankingPreference(i,p,enabled,f={}){
+ if(i.slot==="Relic"&&p.idolOrder){
+  const position=p.idolOrder.indexOf(i.id);
+  return position<0?0:p.idolOrder.length-position;
+ }
  const trinketRank=guideTrinketRank(i,p,f);
  // A higher guide tier takes priority over both trinket slots at lower tiers.
  if(trinketRank)return 3**(trinketRank-1);
@@ -540,8 +594,9 @@ export function compareCandidates(a,b,p,f,enabled,slot,sort="score"){
    return delta||(mainHand&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(b.i.speed||0)-(a.i.speed||0):0)||byName();
   }
   const specialOrder=slot==="Trinket"||enabled&&slot?rankingPreference(b.i,p,enabled,f)-rankingPreference(a.i,p,enabled,f):0;
-  const speedOrder=WEAPON_SLOTS.includes(a.i.slot)&&gearSlot(a.i,p)===gearSlot(b.i,p)&&a.i.speed>0&&b.i.speed>0&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(p.role==="tank"?a.i.speed-b.i.speed:b.i.speed-a.i.speed):0;
-  return specialOrder||delta||priorityOrder||speedOrder||byName();
+  const idolOrder=a.i.slot==="Relic"&&b.i.slot==="Relic"?rankingPreference(b.i,p,false,f)-rankingPreference(a.i,p,false,f):0;
+  const speedOrder=!p.feralForm&&WEAPON_SLOTS.includes(a.i.slot)&&gearSlot(a.i,p)===gearSlot(b.i,p)&&a.i.speed>0&&b.i.speed>0&&!rawStatsOnly(a.i,f)&&!rawStatsOnly(b.i,f)?(p.role==="tank"?a.i.speed-b.i.speed:b.i.speed-a.i.speed):0;
+  return specialOrder||delta||idolOrder||priorityOrder||speedOrder||byName();
  }
  return (b.i.stats[sort]||0)-(a.i.stats[sort]||0)||delta||byName();
 }
@@ -619,8 +674,9 @@ export function tierOneAbilityWeights(p,overrides={},settings={}){
  for(const [id,three,five] of tierOneAbilities[p.className]||[]){
   for(const [pieces,name] of [[3,three],[5,five]]){
    const key="tier"+id+"p"+pieces,measured=calibratedEffect(build,id,pieces,settings);
-   const stat=p.hunterSpec&&!p.meleeHunter?"rap":p.spellCaster?"sp":"ap";
-   const weight=validWeight(overrides?.[stat])?overrides[stat]:p.weights?.[stat]??1;
+   const stat=measured?.reference??(p.hunterSpec&&!p.meleeHunter?"rap":p.spellCaster?"sp":"ap");
+   const weightsForStat=measured?.reference?defaultStatWeights(p,settings.tankPreset):p.weights;
+   const weight=validWeight(overrides?.[stat])?overrides[stat]:weightsForStat?.[stat]??1;
    const value=measured?measured.equivalent*weight:weights[key]??0;
    const custom=validWeight(overrides?.[key])&&overrides[key]!==value;
    abilities[key]={name:pieces+" piece · "+name,ep:custom?overrides[key]:value,custom,dps:measured?.dps??(build==="hunter-surv"&&pieces===3?3.14:undefined)};
@@ -725,7 +781,8 @@ function furyWeaponAdjustment(p,i,slot,f){
 }
 export function base(p,i,weapon=null,slot=null,f){
  i=generalUseItem(i);
- const dpsWeight=p.meleeHunter?(slot==="Main Hand"?p.weights.dps:slot==="Off Hand"?p.weights.dps*.5:0):p.hunterSpec?(slot==="Ranged"?p.weights.dps:0):slot==="Ranged"?0:p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.weights.dps;
+ const dpsWeight=p.feralForm?(slot==="Main Hand"?p.weights.dps:0):
+  p.meleeHunter?(slot==="Main Hand"?p.weights.dps:slot==="Off Hand"?p.weights.dps*.5:0):p.hunterSpec?(slot==="Ranged"?p.weights.dps:0):slot==="Ranged"?0:p.dualWield&&slot==="Off Hand"?p.weights.offhandDps:p.weights.dps;
  const hunterBonus=p.hunterSpec?n(i.stats,"int")*.2*n(f?.hunterTalents,"carefulAim")*(p.meleeHunter?p.weights.ap:p.weights.rap)+
   n(i.stats,"agi")*.03*n(f?.hunterTalents,"lightningReflexes")*p.weights.agi:0;
  // Mortal Strike uses actual weapon damage. Compare its weapon component on a six-second cadence.
@@ -1090,6 +1147,13 @@ export function referenceDamage(p,settings,items){
  const rated=score(p,f,items);
  const setDps=rated.effects.reduce((sum,e)=>sum+(e.dps??0),0);
  if(p.role==="healer")return 0;
+ if(p.className==="Druid"){
+  if(p.feralForm==="bear")return 0;
+  // Balance uses the measured +100 spell power slope. Cat's published
+  // WoWSims weights are already marginal DPS per stat.
+  const slope=p.spellCaster ? .770073 : 1;
+  return (rated.score-rated.abilityEP)*slope+setDps;
+ }
  if(p.meleeHunter){
   const main=items[p.slots.indexOf("Main Hand")];if(!main)return 0;
   const s=rated.stats,t=f.hunterTalents||{},ap=n(s,"ap")+n(s,"str")+n(s,"agi")*(1+.03*n(t,"lightningReflexes"))+n(s,"int")*.2*n(t,"carefulAim");

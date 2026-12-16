@@ -3,12 +3,12 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,tankEffectiveHealth,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
 const $=id=>document.getElementById(id);
-const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",naturePower:"Nature spell damage",firePower:"Fire spell damage",holyPower:"Holy spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
+const statNames={str:"Strength",agi:"Agility",int:"Intellect",ap:"Attack power",rap:"Ranged attack power",arcanePower:"Arcane spell damage",feralAP:"Feral attack power",feralSkill:"Feral Combat skill",armorPen:"Armor penetration",naturePower:"Nature spell damage",firePower:"Fire spell damage",holyPower:"Holy spell damage",boltDamage:"Lightning Bolt bonus damage",boltCrit:"Lightning Bolt crit %",spellCrit:"Spell crit %",shockDamage:"Shock damage %",sp:"Spell power",crit:"Crit %",haste:"Haste %",dps:"Weapon DPS",pen:"Spell piercing",hit:"Hit %",exp:"Expertise %",sta:"Stamina",spirit:"Spirit",weaponSkill:"Matching weapon skill",overcapHit:"Hit after 8%",overcapExp:"Expertise after 6.5%",def:"Defense",overcapDefense:"Defense after 440",armor:"Armor",block:"Block %",dodge:"Dodge %",parry:"Parry %",blockValue:"Block value",mp5:"Mana per 5 sec",healing:"Healing power"};
 const rankA=["Unranked","Private","Corporal","Sergeant","Master Sergeant","Sergeant Major","Knight","Knight-Lieutenant","Knight-Captain","Knight-Champion","Lieutenant Commander","Commander","Marshal","Field Marshal","Grand Marshal"];
 const rankH=["Unranked","Scout","Grunt","Sergeant","Senior Sergeant","First Sergeant","Stone Guard","Blood Guard","Legionnaire","Centurion","Champion","Lieutenant General","General","Warlord","High Warlord"];
 const fmt=x=>(Math.round((Number(x)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -629,7 +629,7 @@ function render(){
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const cap=fury?.ability??hitModeCap(settings);
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
- const talentEffect=p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off hand hit":p.talent.spellHitPerPoint?fmt(bonusSpellHit(p,settings))+"% Holy spell hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
+ const talentEffect=p.talent.dodgePerPoint?fmt(settings.talent*p.talent.dodgePerPoint)+"% dodge":p.talent.effect?fmt(settings.talent)+p.talent.effect:p.talent.offhandHit?fmt(offhandTalentHit(p,settings))+"% off hand hit":p.talent.spellHitPerPoint?fmt(bonusSpellHit(p,settings))+"% Holy spell hit":fmt(settings.talent*p.talent.hitPerPoint)+"% hit";
  if(p.maelstromSpellHit)$("maelstrom-value").textContent=settings.maelstromRank+"/5 · "+p.maelstromSpellHit[settings.maelstromRank]+"% spell hit";
  $("talentVal").textContent=settings.talent+"/"+p.talent.max+" · "+talentEffect;
  $("gearHitNeed").textContent=p.role==="healer"?"Not required for healing":fmt(Math.max(0,cap-otherHit))+"% gear to cap";
@@ -645,7 +645,7 @@ function render(){
   const avoidance=metric("Avoidance",fmt(breakdown.total)+"%","Passive melee vs. level "+p.level);
   const lines=[
    ["Dodge",fmt(breakdown.dodge)+"%"],
-   ["Parry",fmt(breakdown.parry)+"%"],
+   ...(p.feralForm==="bear"?[]:[["Parry",fmt(breakdown.parry)+"%"]]),
    ["Miss",fmt(breakdown.miss)+"%"]
   ];
   if(showBlock)lines.push([shieldEquipped?"Block":"Block (no shield)",fmt(breakdown.block)+"%"],["Gear block value",fmt(breakdown.blockValue)]);
@@ -661,6 +661,7 @@ function render(){
   }
   const totalDefense=defenseTotal(p,settings,s.stats),target=p.defenseCap??440;
    tankMetrics.push(metric("Defense",fmt(totalDefense),(settings.defenseCapMode?(totalDefense>=target?"Cap reached":"Cap: "+fmt(target-totalDefense)+" short"):target+" target")+" · "+fmt(s.stats.def||0)+" gear",settings.defenseCapMode?100*totalDefense/target:undefined),avoidance);
+  if(p.feralForm==="bear")tankMetrics.push(metric("Armor",fmt(bearArmor(p,settings,s.stats)),"Dire Bear Form · Thick Hide"));
  }
  const hitMetric=metric(p.spellCaster?"Spell hit":"Hit",fmt(totalHit)+"%",fmt(hit)+"% gear + "+fmt(otherHit)+"% other · "+fmt(cap)+(fury?"% ability cap":"% base cap"),cap?Math.min(100,totalHit/cap*100):0);
  if(fury){
@@ -743,7 +744,7 @@ function render(){
   const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
   let scoreHint=null;
   if(!locked&&!worn&&!blocked&&Number.isFinite(value)&&planned&&index>=0){
-   const damage=p.role==="healer"?null:referenceDamage(p,settings,planned)-baselineDamage;
+   const damage=p.role==="healer"||p.feralForm==="bear"?null:referenceDamage(p,settings,planned)-baselineDamage;
    const comparison=picks[index]?.name||"empty "+p.slots[index];
    const after=score(p,settings,planned);
    const powers=powerChanges(p,settings,s.stats,after.stats);

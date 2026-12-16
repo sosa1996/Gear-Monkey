@@ -210,6 +210,16 @@ export function generalUseItem(item){
  if(item?.stats&&item.stats.healing===undefined&&/healing done by|Healing Power/i.test(item.tooltip||"")){
   const {healing}=parseStats(item.tooltip);if(healing)item={...item,stats:{...item.stats,healing}};
  }
+ if(item?.stats&&(item.stats.arcanePower===undefined&&/Arcane (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
+    item.stats.feralSkill===undefined&&/Feral Combat(?: Skill)?\s*(?:by|\+)/i.test(item.tooltip||"")||
+    item.stats.feralAP===undefined&&/Feral Attack Power|attack power by\s+[\d.]+\s+in (?:Cat|Bear|Dire Bear)/i.test(item.tooltip||"")||
+    item.stats.armorPen===undefined&&/Armor Penetration|ignore.*armor/i.test(item.tooltip||""))){
+  const parsed=parseStats(item.tooltip),supplement={};
+  for(const key of ["arcanePower","feralAP","feralSkill","armorPen"]){
+   if(parsed[key]!==undefined&&item.stats[key]===undefined)supplement[key]=parsed[key];
+  }
+  if(Object.keys(supplement).length)item={...item,stats:{...item.stats,...supplement}};
+ }
  if(!item?.tooltip || !creatureBonus.test(item.tooltip))return item;
  const original=parseStats(item.tooltip,false), clean=parseStats(item.tooltip);
  const conditional=item.tooltip.split("\n").filter(line=>creatureBonus.test(line)).join("\n");
@@ -233,7 +243,10 @@ export function parseStats(t,filterCreatures=true){
  const patterns={hit:/Improves your chance to hit by\s+([\d.]+)%/i,crit:/Improves your chance to get a critical strike(?: with melee and ranged attacks)? by\s+([\d.]+)%/i,haste:/(?:Increases your attack speed|Increases your haste) by\s+([\d.]+)%/i,exp:/(?:Reduces (?:the )?chance to be (?:Dodged or Parried|dodged and parried)|Increases your expertise) by\s+([\d.]+)%/i,sp:/(?:magical spells and effects by up to\s+([\d.]+)|([+\-−][\d.]+)\s+Spell (?:Power|Damage))/i,dps:/([\d.]+) damage per second/i,pen:/(?:([+\-−][\d.]+)\s+Spell Piercing|(?:Increases your spell piercing|Reduces your target.s magical resistances) by\s+([\d.]+))/i};
  patterns.rap=/(?:([+\-−]\d+(?:\.\d+)?)\s+Ranged Attack Power\b|Increases (?:your )?ranged attack power by\s+(\d+(?:\.\d+)?))/i;
  patterns.spellCrit=/Improves your chance to get a critical strike with spells by\s+([\d.]+)%/i;
- for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"],["holyPower","Holy"]]){
+ patterns.feralAP=/(?:\+([\d.]+)\s+Feral Attack Power|Increases? (?:your )?attack power by\s+([\d.]+)\s+in (?:Cat|Bear|Dire Bear)(?: Form)?\b)/i;
+ patterns.feralSkill=/(?:Increased|Increases (?:your )?)\s*Feral Combat(?: Skill)?\s*(?:by\s+|\+)([\d.]+)/i;
+ patterns.armorPen=/(?:\+([\d.]+)\s+Armor Penetration|Your attacks ignore\s+([\d.]+)\s+of (?:your target's )?armor)/i;
+ for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"],["holyPower","Holy"],["arcanePower","Arcane"]]){
   const bonus=s.match(new RegExp("(?:Increases damage done by "+school+" spells and effects by up to (\\d+)|\\+(\\d+) "+school+" (?:Spell )?Damage\\b)","i"));
   if(bonus)stats[key]=Number(bonus[1]||bonus[2]);
  }
