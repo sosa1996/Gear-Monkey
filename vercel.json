@@ -8,6 +8,22 @@
       "includeFiles": "item cache/**"
     }
   },
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://gear-monkey.github.io/",
+      "permanent": false,
+      "has": [{ "type": "host", "value": "gear-monkey.vercel.app" }],
+      "missing": [{ "type": "query", "key": "stay", "value": "1" }]
+    },
+    {
+      "source": "/index.html",
+      "destination": "https://gear-monkey.github.io/",
+      "permanent": false,
+      "has": [{ "type": "host", "value": "gear-monkey.vercel.app" }],
+      "missing": [{ "type": "query", "key": "stay", "value": "1" }]
+    }
+  ],
   "headers": [
     {
       "source": "/catalog-audit.html",
