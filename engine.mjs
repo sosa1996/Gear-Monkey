@@ -283,6 +283,24 @@ export function rogueModeProfile(p,f){
  return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
 }
 export function healingPower(stats){return Math.max(n(stats,"healing"),n(stats,"sp"));}
+// WoWSims Forever v1.0.71 level-60 class baselines and racial attribute offsets.
+const healerClassStats={
+ Paladin:[70,75,3.5,.0167],Priest:[120,125,.8,.0168],Shaman:[87,100,2.3,.0169],Druid:[100,110,1.8,.0167]
+};
+const healerRaceOffsets={
+ Dwarf:[-1,-1],Gnome:[3,0],Orc:[-3,3],Tauren:[-5,2],Troll:[-4,1],Undead:[-2,5],
+ "High Order Skyborne":[4,-3],"Windshaper Skyborne":[-1,3]
+};
+export function healerMetrics(profile,settings,stats){
+ const [baseIntellect,baseSpirit,baseCrit,critPerIntellect]=healerClassStats[profile.className];
+ const [intellectOffset,spiritOffset]=healerRaceOffsets[settings.race]??[0,0];
+ const human=settings.race==="Human";
+ const intellect=Math.floor(baseIntellect+intellectOffset+n(stats,"int"));
+ const spirit=Math.floor((baseSpirit+spiritOffset+n(stats,"spirit"))*(human?1.1:1));
+ const crit=baseCrit+intellect*critPerIntellect+Number(human)+n(stats,"crit")+n(stats,"spellCrit");
+ const spiritRegen=Math.min(spirit,50)*1.25+Math.max(spirit-50,0)*.625;
+ return {crit,mp5:n(stats,"mp5"),spiritRegen};
+}
 // Passive power on the item, not a conversion of EP into actual combat stats.
 export function itemPowerBreakdown(p,f,item){
  const s=generalUseItem(item)?.stats||{},w=effectiveStatWeights(p,f),out=[];

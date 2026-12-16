@@ -4,7 +4,7 @@ import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} fro
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
+import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
@@ -851,7 +851,16 @@ function render(){
   ["Melee hit",fmt(totalHit)+"%"],["Spell hit ("+settings.maelstromRank+"/5 Maelstrom Weapon)",fmt(totalHit+p.maelstromSpellHit[settings.maelstromRank])+"%"]]);
  const spellSchools=p.spellSchools??["Nature",p.className==="Druid"?"Arcane":"Fire"];
  const schoolPower=spellSchools.map(school=>"+"+fmt(s.stats[school.toLowerCase()+"Power"]||0)+" "+school).join(" / ");
- $("summary").replaceChildren(...(p.role==="healer"?[metric("Healing power",fmt(s.healing),"Effective gear healing"),metric("Mana per 5 sec",fmt(s.stats.mp5||0),"Gear · "+fmt(s.stats.int||0)+" Intellect")]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),schoolPower):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)]),...tankMetrics);
+ const healer=p.role==="healer"?healerMetrics(p,settings,s.stats):null;
+ const healerCard=(label,value,detail,title)=>node("div",{class:"metric"},[
+  node("div",{class:"healer-metric-line"},[node("small",{text:label}),node("strong",{text:fmt(value)})]),
+  node("small",{text:detail,title})
+ ]);
+ const primaryMetrics=healer?[
+  healerCard("Healing power",s.healing,"Crit "+fmt(healer.crit)+"%","Unbuffed level 60 spell crit with equipped gear"),
+  healerCard("MP5",healer.mp5,"Spirit regen "+fmt(healer.spiritRegen),"Mana per 5 sec from Spirit outside the five-second rule")
+ ]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),schoolPower):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)];
+ $("summary").replaceChildren(...primaryMetrics,...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   if(settings.twoHandMode&&name==="Off Hand")return null;
   const i=picks[index],label=(settings.twoHandMode&&name==="Main Hand"?"Two-Hand":name)+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");

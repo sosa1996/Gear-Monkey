@@ -4,7 +4,7 @@ import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
-import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth} from "./engine.mjs";
+import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
@@ -867,6 +867,31 @@ test("Druid roles use eligible weapons and idols, matching stat models and WoWSi
  assert.ok(tankEffectiveHealth(bear,ts,{def:20})>tankEffectiveHealth(bear,ts,{}));
  assert.equal(score(resto,rs,[{stats:{healing:20,sp:10}}]).healing,20);
  assert.equal(tierOneAbilityWeights(resto,{},rs).tier2112p5.ep,0);
+});
+
+test("healer cards include level 60 base stats, racial bonuses, and equipped Intellect and crit",()=>{
+ const cases=[
+  ["paladin-holy","Human",5.669,82.5],
+  ["shaman-resto","Dwarf",3.7534,93.125],
+  ["druid-resto","Night Elf",3.47,100],
+  ["druid-resto","Windshaper Skyborne",3.4533,101.875],
+  ["priest-disc","Human",3.816,116.875],
+  ["priest-holy","Gnome",2.8664,109.375]
+ ];
+ for(const [id,race,crit,spiritRegen] of cases){
+  const metrics=healerMetrics(PROFILES[id],{race},{});
+  assert.ok(Math.abs(metrics.crit-crit)<1e-9,id+" "+race);
+  assert.equal(metrics.spiritRegen,spiritRegen);
+  assert.equal(metrics.mp5,0);
+ }
+ const priest=PROFILES["priest-disc"],settings=defaults(priest);
+ const item={stats:{int:25,spirit:20,crit:1.25,spellCrit:.75,mp5:8,healing:28,sp:9}};
+ const equipped=score(priest,settings,[item]);
+ const metrics=healerMetrics(priest,settings,equipped.stats);
+ assert.equal(equipped.healing,28);
+ assert.ok(Math.abs(metrics.crit-6.236)<1e-9);
+ assert.equal(metrics.spiritRegen,130.625);
+ assert.equal(metrics.mp5,8);
 });
 
 test("Priest specs optimize cloth, trained weapons and wands with different healing and Shadow models",async()=>{
