@@ -187,8 +187,20 @@ export function expandRandomAffixes(item){
   return {...item,id:1000000000000+10795*100+key,baseItemId:10795,randomAffix:suffix,name,stats,tooltip,affixEvidence:"https://www.azebott.com/item/10795-drakeclaw-band"};
  });
 }
+const skaldrenoxDrop=route=>
+ (route.type==="Drop"||route.type==="WorldBoss")&&/\bPrince Skaldrenox\b/i.test((route.label||"")+" "+(route.boss||""));
+function skaldrenoxGatedItem(item){
+ if(!item?.routes?.some(skaldrenoxDrop))return item;
+ return {...item,routes:item.routes.map(route=>{
+  if(!skaldrenoxDrop(route)||route.repFaction==="Cenarion Circle"&&route.rep>=4)return route;
+  // Lords of the Council supplies the Ring of Lordship for the standard summon.
+  return {...route,rep:Math.max(4,route.rep||0),repFaction:"Cenarion Circle",
+   label:route.label+" · Revered with Cenarion Circle for the summon",
+   repEvidence:"https://www.wowhead.com/forever/quest=8341/lords-of-the-council"};
+ })};
+}
 export function generalUseItem(item){
- item=raidGatedItem(item);
+ item=skaldrenoxGatedItem(raidGatedItem(item));
  if(item?.stats&&item.stats.rap===undefined&&/ranged attack power/i.test(item.tooltip||"")){
   const {rap}=parseStats(item.tooltip);if(rap)item={...item,stats:{...item.stats,rap}};
  }
@@ -532,7 +544,7 @@ export function normalizeAll(raw,registry=null,audit=null){
   if(!i.approved&&!i.acquisitionNote)i.acquisitionNote="Acquisition source or its restrictions require verification.";
   result.push(i);
  }
- return [...new Map(result.map(i=>[i.id,raidGatedItem(i)])).values()];
+ return [...new Map(result.map(i=>[i.id,skaldrenoxGatedItem(raidGatedItem(i))])).values()];
 }
 
 // Reviewed Fury fallback from the WoW Forever cache and the guide routes above.

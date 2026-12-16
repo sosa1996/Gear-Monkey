@@ -793,6 +793,10 @@ function hiddenItemHint(item,p){
  }
  if(item.tierOneToken&&!item.tierOneToken.raidTBD&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
  if(!item.approved&&!item.tierOneToken)return "Its acquisition is unverified. Check Research items.";
+ const reputation=item.routes.find(route=>route.repFaction&&route.rep>settings.rep);
+ if(reputation&&item.routes.every(route=>route.rep>settings.rep)){
+  return "This source requires "+REPS[reputation.rep]+" with "+reputation.repFaction+". Raise Maximum reputation to include it.";
+ }
  if(settings.avoidBoeWorldEpics&&item.routes.every(r=>r.boeWorldEpic))return "Turn off Avoid BoE world epics to include this item.";
  if(item.routes.length&&item.routes.every(r=>!settings.types.includes(r.type)&&r.type!=="Raid"))return "Enable the "+[...new Set(item.routes.map(r=>r.type))].join(" or ")+" source filter.";
  if(settings.requiredStat&&!(item.stats[settings.requiredStat]>0))return "Change the required stat filter to Any stat.";

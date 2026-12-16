@@ -9,7 +9,7 @@ import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {guideItems} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
-import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries} from "./catalog.mjs";
+import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,generalUseItem} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
 const item=id=>SEED.find(i=>i.id===id);
 test("two-hander sets, shared world drops and both Shaper's Terrace quest routes",()=>{
@@ -436,6 +436,24 @@ test("reviewed BiS gear survives source deduplication, phase filters and snapsho
 test("offline seed is reviewed Forever data",()=>{assert.ok(SEED.length>0);assert.ok(SEED.every(i=>i.version==="Forever"&&i.approved===true&&i.routes.every(r=>r.verified&&r.evidence)));for(const id of [279260,279256,273909,273910,273911,280925,22385])assert.equal(item(id),undefined);assert.equal(eligibility({...item(12640),version:"Classic"},p,f),false);assert.equal(eligibility({...item(12640),approved:false},p,f),false)});
 test("faction and class quest restrictions",()=>{assert.ok(eligibility(item(270275),p,f));assert.ok(!eligibility(item(19120),p,f));assert.ok(eligibility(item(19120),p,{...f,race:"Undead"}));const q=item(270275);assert.equal(eligibility({...q,routes:[{...q.routes[0],classNames:["Warrior"]}]},p,f),false)});
 test("rank, reputation, tier and talent filters",()=>{assert.ok(!eligibility(item(272578),p,{...f,race:"Undead",rank:2}));assert.ok(eligibility(item(272578),p,{...f,race:"Undead",rank:3}));assert.ok(!eligibility(item(19325),p,f));assert.ok(eligibility(item(19325),p,{...f,rep:5}));assert.ok(!eligibility(item(226975),p,{...f,avoidT05:true}));assert.ok(eligibility(item(22339),p,{...f,avoidT05:true}));assert.ok(!eligibility(item(22339),p,{...f,avoidT05Bosses:true}));assert.equal(hitCap(p,f),5);assert.equal(hitCap(p,{...f,race:"Dwarf"}),4)});
+test("Prince Skaldrenox's summon route requires Revered with Cenarion Circle",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const band=buildOwnedCatalog(await readOwnedCache()).find(i=>i.id===20682);
+ const route=band.routes.find(r=>r.label.includes("Prince Skaldrenox"));
+ assert.equal(route.rep,4);
+ assert.equal(route.repFaction,"Cenarion Circle");
+ assert.match(route.label,/Revered with Cenarion Circle/);
+ const honored={...f,rep:3},revered={...f,rep:4};
+ assert.ok(!eligibility(band,p,honored,future));
+ assert.ok(!optimize([band],p,honored,future).picks.some(Boolean));
+ assert.ok(eligibility(band,p,revered,future));
+ assert.ok(optimize([band],p,revered,future).picks.some(i=>i?.id===band.id));
+ assert.ok(lockedItemAllowed(band,p,honored,future));
+ const old={...band,routes:[{...route,label:"Silithus · Prince Skaldrenox",rep:0,repFaction:""}]};
+ assert.deepEqual(generalUseItem(old).routes,band.routes);
+ const alternate={...route,type:"Vendor",label:"Separate vendor",rep:0,repFaction:""};
+ assert.ok(eligibility(generalUseItem({...old,routes:[...old.routes,alternate]}),p,honored,future));
+});
 test("Bronze Dragonflight signets require AQ40 even with a generic reputation route",()=>{
  const base={...item(12640),id:21204,name:"Signet Ring of the Bronze Dragonflight",slot:"Finger",armor:null,stats:{agi:22,sta:11,hit:1},routes:[{...item(12640).routes[0],type:"Reputation",label:"Brood of Nozdormu",rep:4,raidDependencies:[]}]};
  assert.deepEqual(raidGatedItem(base).routes[0].raidDependencies,[AQ40]);
