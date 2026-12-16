@@ -6580,6 +6580,18 @@
     "speed": 0,
     "routes": [
       {
+        "type": "Vendor",
+        "label": "Pix Xizzix – Booty Bay · 100 Tarnished Undermine Reals",
+        "verified": true,
+        "rank": 0,
+        "rep": 0,
+        "faction": "Both",
+        "raidDependencies": [],
+        "evidence": "https://foreverdb.net/item/272403-valiants-waistguard",
+        "confidence": "forever-vendor-listing",
+        "vendorId": 227853
+      },
+      {
         "type": "Raid",
         "label": "Hyjal Summit · Ancient of Decay",
         "boss": "Ancient of Decay",
@@ -6601,14 +6613,17 @@
     "evidence": [
       "https://www.wowhead.com/forever/item=272403",
       "https://www.wowhead.com/forever/guide/raids/hyjal-summit/rewards-loot-item-levels",
-      "https://github.com/wowsims/forever/blob/master/assets/database/db.json"
+      "https://github.com/wowsims/forever/blob/master/assets/database/db.json",
+      "https://foreverdb.net/item/272403-valiants-waistguard"
     ],
     "itemLevel": 60,
     "requiredLevel": 60,
     "sourceLabels": [
+      "Pix Xizzix – Booty Bay · 100 Tarnished Undermine Reals",
       "Hyjal Summit · Ancient of Decay"
     ],
     "sourceTypes": [
+      "Vendor",
       "Raid"
     ],
     "bossNames": [

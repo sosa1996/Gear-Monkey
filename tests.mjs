@@ -1964,6 +1964,29 @@ test("Wowhead direct discovery parser never executes page JavaScript and validat
  assert.equal(mergeDirectRecords([old],[{...old,iconName:"inv_misc_questionmark"}])[0].iconName,old.iconName);
  });
 
+test("Valiant's Waistguard is available from Pix Xizzix with raids disabled",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const live=buildOwnedCatalog(await readOwnedCache());
+ const offline=mergeReviewedDiscoveries(FURY_SEED);
+ for(const catalog of [live,offline]){
+  const belt=catalog.find(item=>item.id===272403);
+  const [vendor,raid]=belt.routes;
+  assert.equal(vendor.type,"Vendor");
+  assert.match(vendor.label,/Pix Xizzix.*100 Tarnished Undermine Reals/);
+  assert.deepEqual(vendor.raidDependencies,[]);
+  assert.equal(raid.type,"Raid");
+  assert.deepEqual(raid.raidDependencies,["Hyjal Summit"]);
+  for(const id of ["warrior-arms","warrior-fury","warrior-prot"]){
+   const profile=PROFILES[id],filters={...defaults(profile),raidsEnabled:false};
+   assert.ok(eligibility(belt,profile,filters,future),id);
+   assert.equal(optimize([belt],profile,filters,future).picks[profile.slots.indexOf("Waist")]?.id,belt.id,id);
+   const withoutVendors={...filters,types:filters.types.filter(type=>type!=="Vendor")};
+   assert.ok(!eligibility(belt,profile,withoutVendors,future),id);
+   assert.ok(eligibility(belt,profile,{...withoutVendors,raidsEnabled:true,raids:["Hyjal Summit"]},future),id);
+  }
+ }
+});
+
 test("Reviewed Forever discoveries retain the verified item artwork",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const owned=await readOwnedCache(),live=buildOwnedCatalog(owned),snapshot=mergeReviewedDiscoveries([]);
