@@ -6,6 +6,8 @@ Open **Advanced** under **Stat weights** to save the editor values as a named pr
 
 The preview lists supported stats and skipped fields. For external imports, omitted editable stats receive zero weight and Gear Monkey set effects keep their automatic defaults. Imports use the Forever and Classic per-percentage-point convention. Exporting a preset shares its weights, with gear and wishlist data kept in their own features.
 
+Shockadin's defaults use the [WoWSims Forever v1.0.71 Holy Shock preset](https://github.com/wowsims/forever/blob/v1.0.71/ui/specs/paladin/retribution/builds/holy_shock.siml). The reference is a Human Paladin using Seal of Command from behind a single level 63 raid target for 180 ± 5 seconds. Weights use 12,000 paired iterations per condition, seed 847189, and the DPS gain from 100 attack power as the reference. Weapon speed uses matched two-handers at equal DPS. The same rotation estimates the Retribution and Holy Tier 1 bonuses for Shockadin.
+
 ### Wishlist
 
 Use the star on a gear slot or a result in **Gear Finder** to add an item, then click it again to remove that item. Switch to the **Wishlist** tab to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.

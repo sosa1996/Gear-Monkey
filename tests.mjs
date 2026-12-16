@@ -1538,11 +1538,11 @@ test("DEF CAP mode prioritizes 440 Defense for all tank specs while retaining no
  }
  assert.equal(defaults(PROFILES["paladin-ret"]).defenseCapMode,undefined);
 });
-test("Holy spell damage has the same Paladin score and custom weight as general spell power",()=>{
+test("Paladin profiles without a Holy-specific weight score Holy damage as spell power",()=>{
  const holy={...item(12640),stats:{holyPower:21},tooltip:"Equip: Increases damage done by Holy spells and effects by up to 21."};
  const sp={...holy,stats:{sp:21},tooltip:"Equip: +21 Spell Power."};
  const fromTooltip={...holy,stats:{}};
- for(const p of Object.values(PROFILES).filter(p=>p.className==="Paladin"&&p.role!=="healer")){
+ for(const p of Object.values(PROFILES).filter(p=>p.className==="Paladin"&&p.role!=="healer"&&!Object.hasOwn(p.weights,"holyPower"))){
   for(const f of [defaults(p),{...defaults(p),customWeights:{sp:7}}, {...defaults(p),customWeights:{sp:0}}]){
    const expected=score(p,f,[sp]).score;
    assert.equal(score(p,f,[holy]).score,expected);
@@ -1652,7 +1652,7 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.equal(mergeReviewedDiscoveries([{...twin,routes:[{type:"Drop"}]}]).find(i=>i.id===twin.id).routes[0].type,"Raid");
 });
 
- test("Shockadin uses separate DPS weights, spell-only talent hit and weapon speed",()=>{
+ test("Shockadin uses the calibrated raid weights in scoring and Autofill",()=>{
  const p=PROFILES["paladin-shock"],f=defaults(p),ret=PROFILES["paladin-ret"];
  assert.equal(p.role,"dps");assert.equal(f.profile,"paladin-shock");
  assert.equal(characterChoices(f).spec.choices.find(x=>x.value===f.profile).label,"Shockadin");
@@ -1662,18 +1662,26 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.equal(hitCap(p,f),8);assert.equal(spellGearCap(p,f),9);
  assert.equal(spellGearCap(p,{...f,talent:0}),17);
  assert.equal(hitCap(p,{...f,hitMode:"world"}),5);
+ assert.equal(hitValue(p,f,1),68.4);
+ assert.ok(Math.abs(hitValue(p,f,9)-hitValue(p,f,8)-13.4)<1e-9);
  assert.equal(hitValue(p,f,9),hitValue(p,f,17));
- assert.ok(hitValue(p,f,9)>hitValue(p,f,8));
+ assert.equal(hitValue(p,{...f,hitMode:"world"},5),hitValue(p,{...f,hitMode:"world"},9));
  const sample=stats=>({...item(12640),stats});
- assert.ok(score(p,f,[sample({sp:20})]).score>score(p,f,[sample({ap:20})]).score);
- assert.equal(score(p,f,[sample({sp:20})]).score,score(p,f,[sample({holyPower:20})]).score);
- assert.ok(p.weights.sp>ret.weights.sp);
+ assert.equal(score(p,f,[sample({sp:20})]).score,45);
+ assert.ok(Math.abs(score(p,f,[sample({holyPower:20})]).score-37.6)<1e-9);
+ assert.equal(score(p,f,[sample({spellCrit:2})]).score,15.02);
+ assert.equal(score(p,{...f,customWeights:{sp:3}},[sample({sp:20})]).score,60);
+ assert.equal(score(p,{...f,customWeights:{holyPower:3}},[sample({holyPower:20})]).score,60);
+ assert.equal(tierOneAbilityWeights(p).tier2106p5.ep,72.15);
+ assert.equal(tierOneAbilityWeights(p).tier2107p5.ep,0);
+ assert.equal(ret.weights.sp,1.9);
  const main=p.slots.indexOf("Main Hand"),fast=p.slots.map(()=>null),slow=[...fast];
- fast[main]={...sample({dps:40}),slot:"Two-Hand",weapon:"Sword",speed:2};
- slow[main]={...fast[main],speed:4};
- assert.ok(score(p,f,fast).score>score(p,f,slow).score);
+ fast[main]={...sample({dps:40}),slot:"Two-Hand",weapon:"Sword",speed:2.6};
+ slow[main]={...fast[main],id:647,speed:3.9};
+ assert.ok(score(p,f,slow).score>score(p,f,fast).score);
  assert.equal(score(p,{...f,weaponRawStats:true},fast).score,score(p,{...f,weaponRawStats:true},slow).score);
- assert.ok(Number.isFinite(referenceDamage(p,f,fast)));
+ assert.equal(optimize([fast[main],slow[main]],p,f).picks[main]?.id,slow[main].id);
+ assert.ok(referenceDamage(p,f,slow)>referenceDamage(p,f,fast));
  });
 
  test("Rogue mode switch keeps the same released appearance in either mode",()=>{
@@ -2232,7 +2240,7 @@ test("Tier 1 defaults match every paired WoWSims result including alternate buil
  for(const row of report){
   const [id,set,pieces,,,reference,iterations,,off,on,change,margin,unit,raw,ep,version]=row.split(",");
   const key="tier"+set+"p"+pieces;
-  assert.equal(iterations,version==="1.0.64"?"12000":"10000");
+  assert.equal(iterations,["1.0.64","1.0.71"].includes(version)?"12000":"10000");
   assert.ok(Math.abs(on-off-change)<1e-6);
   if(+change)assert.ok(Math.abs(change/unit-raw)<1e-4);
   const p=PROFILES[id==="rogue-sub"?"rogue-daggers":id==="warrior-fury_2h"?"warrior-fury":id];
@@ -2241,7 +2249,7 @@ test("Tier 1 defaults match every paired WoWSims result including alternate buil
   if(version==="1.0.64")expected=Number(Number(raw).toFixed(2));
   else if(+change>+margin&&+unit>0){
    const refWeight=reference==="Stamina"?defaultStatWeights(p).sta:reference==="AP"?p.weights.ap:1;
-   expected=version==="1.0.70"?Number(Number(raw).toFixed(2))*refWeight:Math.round(raw*10)/10;
+   expected=["1.0.70","1.0.71"].includes(version)?Number(Number(raw).toFixed(2))*refWeight:Math.round(raw*10)/10;
   }
   assert.ok(Math.abs(Number(ep)-expected)<1e-8,id+" "+key);
   assert.ok(Math.abs(tierOneAbilityWeights(p,{},f)[key].ep-Number(ep))<1e-8,id+" "+key);

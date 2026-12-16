@@ -87,6 +87,8 @@ export function measuredGain(before,after,control){
  return {dps:Number(delta.toFixed(2)),equivalent:Number((100*delta/(control-before)).toFixed(2))};
 }
 const specialEffects={
+ // WoWSims Forever v1.0.71. The Holy set's shorter Holy Shock cooldown reduced DPS in this rotation.
+ "paladin-shock":{2106:{5:measuredGain(942.6733067698968,955.2351974748996,960.0851290516277)}},
  // WoWSims Forever v1.0.70, paired 10,000-iteration Druid runs.
  "druid-balance":{2114:{5:measuredGain(852.715170142322,865.780731643557,929.722474370845)}},
  "druid-feral-cat":{2115:{5:measuredGain(806.6440254876095,819.9210558174059,831.613036510173)}},

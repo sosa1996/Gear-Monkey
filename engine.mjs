@@ -39,15 +39,13 @@ const protPresets={
  offensive:{...protThreat,sta:.8,def:.5,overcapDefense:.4,agi:.25,block:3,parry:2,dodge:1.8,blockValue:.12,str:.4,int:.1,ap:.2,dps:3,mp5:.15,weaponSkill:4,spirit:0}
 };
 PROFILES["paladin-ret"].role="dps";
-// Holy Shock PvE 23/0/28: Wowhead Ret talent/rotation guides; AP-equivalent
-// Shockadin-specific estimates from SixtySim's Dec 13 benchmark (Strength / 0.41 AP).
-// Below-cap hit and weapon skill retain the guide's conservative Ret defaults.
+// Paired WoWSims Forever v1.0.71 runs of the Holy Shock preset, normalized to 1 AP.
 PROFILES["paladin-shock"]={
  ...PROFILES["paladin-ret"],name:"Shockadin",specIcon:"spell_holy_searinglight",
  talent:{name:"Divine Precision",max:2,hitPerPoint:0,spellHitPerPoint:4},
- weights:{str:2.44,agi:2.49,int:1.71,ap:1,sp:3.85,crit:52.68,spellCrit:52.68,haste:47.56,dps:13.07,mp5:.05,pen:0},
- expertiseWeight:50.49,overcapHitWeight:10.41,fastWeaponPreference:true,
- source:"https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps"
+ weights:{str:2.46,agi:1.80,int:1.61,ap:1,sp:2.25,holyPower:1.88,crit:40.34,spellCrit:7.51,haste:23.83,dps:14.16,mp5:0,pen:.73,armorPen:.219},
+ hitWeight:68.4,overcapHitWeight:13.4,expertiseWeight:48.64,weaponSkillWeight:28.8,weaponSpeedFactor:.30,
+ source:"https://github.com/wowsims/forever/blob/v1.0.71/ui/specs/paladin/retribution/builds/holy_shock.siml"
 };
 PROFILES["paladin-prot"]={
  ...PROFILES["paladin-ret"],name:"Protection",role:"tank",specIcon:"spell_holy_devotionaura",
@@ -665,7 +663,6 @@ const tierOneAbilities={
 const tierOneSimEP={
  "hunter-surv":{tier2101p3:16.3},
  "paladin-prot":{tier2106p5:14.8},
- "paladin-shock":{tier2106p5:73.1},
  "rogue-sub":{tier2099p5:58.2},
  "warrior-fury_2h":{tier2102p5:10.7},
  "warrior-prot":{tier2102p5:25.1}
@@ -794,8 +791,9 @@ export function base(p,i,weapon=null,slot=null,f){
  // Mortal Strike uses actual weapon damage. Compare its weapon component on a six-second cadence.
  const armsWeapon=i.slot==="Two-Hand"&&p.talent?.damagePerPoint;
  const speedAdjustment=armsWeapon&&i.speed&&!rawStatsOnly(i,f)?(i.speed-3.3)/6:0;
- // Bounded speed preference for Seal of Righteousness; not a proc or full simulation.
- const shockSpeed=p.fastWeaponPreference&&i.slot==="Two-Hand"&&i.speed>0&&!rawStatsOnly(i,f)?Math.max(-25,Math.min(25,(3-i.speed)*25))*(p.weights.ap??1):0;
+ // Scale weapon damage for the Seal of Command rotation around the 3.6-second reference weapon.
+ const shockSpeed=p.weaponSpeedFactor&&i.slot==="Two-Hand"&&i.speed>0&&!rawStatsOnly(i,f)?
+  n(i.stats,"dps")*dpsWeight*p.weaponSpeedFactor*(Math.min(4.1,Math.max(2.6,i.speed))-3.6):0;
  const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
  const useSpellWeightForHoly=p.className==="Paladin"&&!Object.hasOwn(p.weights,"holyPower");
  return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(k==="healing"&&p.role==="healer"?healingPower(i.stats):n(i.stats,k)+(k==="sp"&&useSpellWeightForHoly?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
@@ -1148,7 +1146,7 @@ export function optimize(items,p,f,now=Date.now(),fixedItems=[],excludedIds=[]){
 
 // Marginal single-target damage around level-60 WoWSims Forever reference builds.
 // Use default damage weights even when the player chooses custom ranking weights.
-const damagePerAp={"paladin-ret":.20076,"paladin-shock":.170,"warrior-fury":.18481,"rogue-swords":.19328,"rogue-daggers":.13042};
+const damagePerAp={"paladin-ret":.20076,"paladin-shock":.17297,"warrior-fury":.18481,"rogue-swords":.19328,"rogue-daggers":.13042};
 export function referenceDamage(p,settings,items){
  const f={...settings,customWeights:{}};
  const rated=score(p,f,items);
