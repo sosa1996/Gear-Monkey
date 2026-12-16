@@ -19,6 +19,7 @@ const aliases={
  mp5:["mp5","manaPer5","manaPer5Sec"],pen:["spellPen","spellPenetration","spellPiercing"],
  arcanePower:["arcaneDamage","arcaneSpellDamage","arcanePower"],firePower:["fireDamage","fireSpellDamage","firePower"],
  naturePower:["natureDamage","natureSpellDamage","naturePower"],holyPower:["holyDamage","holySpellDamage","holyPower"],
+ shadowPower:["shadowDamage","shadowSpellDamage","shadowPower"],
  armor:["armor","armorBonus","bonusArmor"],armorPen:["armorPenetration","armorPen"],
  def:["defense","defenseRating","defenseSkill","def"],dodge:["dodge","dodgeRating","dodgeChance"],
  parry:["parry","parryRating","parryChance"],block:["block","blockRating","blockChance"],

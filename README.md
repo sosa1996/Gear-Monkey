@@ -8,6 +8,8 @@ The preview lists supported stats and skipped fields. For external imports, omit
 
 Shockadin's defaults use the [WoWSims Forever v1.0.71 Holy Shock preset](https://github.com/wowsims/forever/blob/v1.0.71/ui/specs/paladin/retribution/builds/holy_shock.siml). The reference is a Human Paladin using Seal of Command from behind a single level 63 raid target for 180 ± 5 seconds. Weights use 12,000 paired iterations per condition, seed 847189, and the DPS gain from 100 attack power as the reference. Weapon speed uses matched two-handers at equal DPS. The same rotation estimates the Retribution and Holy Tier 1 bonuses for Shockadin.
 
+Priest defaults use the [WoWSims Forever v1.0.71 Priest presets](https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/priest). Discipline and Holy use the raid-healing weights. Shadow uses the DPS weights with haste at zero and caps raid hit at 12% from gear with five points in Shadow Focus and no other hit bonuses. Tier 1 uses 12,000 paired iterations per condition, seed 847189, with the raid-healing presets in a 10-player group and Shadow on a single level 63 target. Fear Ward and Shackle Undead are editable utility effects and default to zero EP.
+
 ### Wishlist
 
 Use the star on a gear slot or a result in **Gear Finder** to add an item, then click it again to remove that item. Switch to the **Wishlist** tab to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.
@@ -24,7 +26,7 @@ Manual equipment changes support moving or swapping items between matching slots
 
 ### Tier 1 special effects
 
-The [calibration report](tier-one-wowsims.csv) records 76 comparisons, including Balance, Feral Cat and Feral Bear. Autofill and the weight editor share these defaults. Each bonus applies once across crafted and dropped pieces. The 2- and 4-piece passive stats are scored separately.
+The [calibration report](tier-one-wowsims.csv) records paired comparisons for supported builds. Autofill and the weight editor share these defaults. Each bonus applies once across crafted and dropped pieces. The 2- and 4-piece passive stats are scored separately.
 
 Druid damage and tank defaults use [WoWSims Forever v1.0.70 stat weights](https://github.com/wowsims/forever/tree/v1.0.70/ui/specs/druid). Restoration uses [published healing weights](https://naowh.gg/forever/stat-weights#druid) because this WoWSims release has no Restoration healing rotation. Specialist idols have a preference order, separate from EP. The Bear armor preview assumes Dire Bear Form and max-rank Thick Hide.
 

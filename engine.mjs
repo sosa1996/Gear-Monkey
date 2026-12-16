@@ -225,6 +225,26 @@ PROFILES["druid-resto"]={...druidBase,name:"Restoration",role:"healer",specIcon:
  weights:{healing:1,int:1.74,spirit:.99,mp5:2.35,crit:9.8,spellCrit:9.8,haste:12.8,sta:.05,armor:.005},
  idolOrder:[272429,279250,22398],source:"https://naowh.gg/forever/stat-weights#druid"
 };
+const priestSimSource="https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/priest";
+const priestBase={
+ className:"Priest",classIcon:"classicon_priest",level:60,armor:["Cloth"],slots:warrior.slots,
+ races:Object.fromEntries(["Human","Dwarf","Night Elf","Gnome","Undead","Troll"].map(race=>[race,warrior.races[race]])),
+ weapons:["Dagger","Mace"],twoHandWeapons:["Staff"],offhandWeapons:["Held In Off-hand"],rangedWeapons:["Wand"],
+ talent:{name:"",max:0,hitPerPoint:0},meleeHit:0,spellHit:0,hitWeight:0,
+ expertiseBehind:0,expertiseFront:0,expertiseWeight:0,source:priestSimSource
+};
+// The healing presets use raid-healing weights. Gear Monkey uses percentage points for crit and haste.
+PROFILES["priest-disc"]={...priestBase,name:"Discipline",role:"healer",specIcon:"spell_holy_powerwordshield",
+ weights:{healing:1,int:.20,spirit:.10,mp5:.19,crit:6.72,spellCrit:6.72,haste:1}
+};
+PROFILES["priest-holy"]={...priestBase,name:"Holy",role:"healer",specIcon:"spell_holy_guardianspirit",
+ weights:{healing:1,int:.30,spirit:.25,mp5:.60,crit:3.22,spellCrit:3.22,haste:4.8}
+};
+PROFILES["priest-shadow"]={...priestBase,name:"Shadow",role:"dps",specIcon:"spell_shadow_shadowwordpain",
+ spellCaster:true,spellSchools:["Shadow"],spellPowerDps:.55335,spellHit:17,hitWeight:12,
+ talent:{name:"Shadow Focus",max:5,hitPerPoint:1,effect:"% Shadow spell hit"},
+ weights:{sp:1,shadowPower:1,pen:2.49,int:.26,mp5:.01,crit:13.86,spellCrit:13.86,haste:0}
+};
 export function rogueModeProfile(p,f){
  if(p.className!=="Rogue"||p.name!=="Daggers"||p.resolvedWeights||f?.rogueMode!=="sub")return p;
  return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
@@ -242,6 +262,7 @@ export function itemPowerBreakdown(p,f,item){
  if(w.arcanePower>0)add("Arcane SP",n(s,"arcanePower"));
  if(w.feralAP>0)add("Feral AP",n(s,"feralAP"));
  if(w.firePower>0)add("Fire SP",n(s,"firePower"));
+ if(w.shadowPower>0)add("Shadow SP",n(s,"shadowPower"));
  return out;
 }
 // Compare relevant passive power totals after a legal gear swap, including
@@ -340,7 +361,7 @@ export function selectCharacter(settings,field,value,profiles=PROFILES){
 export const MAX_STAT_WEIGHT=10000;
 // Imported scales can weight these already-parsed passive stats even when
 // the selected profile has no built-in weight for them.
-const optionalStatWeights=new Set(["armor","mp5","spirit","naturePower","arcanePower","firePower","holyPower","pen","armorPen"]);
+const optionalStatWeights=new Set(["armor","mp5","spirit","naturePower","arcanePower","firePower","holyPower","shadowPower","pen","armorPen"]);
 export const supportsOptionalStatWeight=key=>optionalStatWeights.has(key);
 export function defaultStatWeights(p,preset){
  if(p.tankPresets)return {...p.tankPresets[tankPreset(p,preset)]};
@@ -720,7 +741,7 @@ function setRules(p,f,items){
  // Legacy records use a key only. Never score both a key and a set ID.
  for(const rule of p.setBonuses||[])if(items.some(i=>i.setKey===rule.key&&!i.tooltipSetId))rules.push(rule);
  for(const rule of weaponSetBonuses){
-  if(p.role==="healer"||rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.className==="Shaman"))continue;
+  if(p.role==="healer"||rule.procDps&&(f.weaponRawStats||p.hunterSpec||p.spellPowerDps||p.className==="Shaman"))continue;
   if(hasSetMembers(items,rule))rules.push(rule);
  }
  return rules;
@@ -1152,6 +1173,7 @@ export function referenceDamage(p,settings,items){
  const rated=score(p,f,items);
  const setDps=rated.effects.reduce((sum,e)=>sum+(e.dps??0),0);
  if(p.role==="healer")return 0;
+ if(p.spellPowerDps)return (rated.score-rated.abilityEP)*p.spellPowerDps+setDps;
  if(p.className==="Druid"){
   if(p.feralForm==="bear")return 0;
   // Balance uses the measured +100 spell power slope. Cat's published

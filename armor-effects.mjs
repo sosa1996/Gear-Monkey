@@ -87,6 +87,10 @@ export function measuredGain(before,after,control){
  return {dps:Number(delta.toFixed(2)),equivalent:Number((100*delta/(control-before)).toFixed(2))};
 }
 const specialEffects={
+ // WoWSims Forever v1.0.71 paired Priest runs. Raid healing gains are healing power equivalents.
+ "priest-disc":{2104:{5:{reference:"healing",equivalent:14.62}}},
+ "priest-holy":{2104:{5:{reference:"healing",equivalent:24.77}}},
+ "priest-shadow":{2105:{5:measuredGain(920.6231385945703,925.6430862699171,978.0466450560111)}},
  // WoWSims Forever v1.0.71. The Holy set's shorter Holy Shock cooldown reduced DPS in this rotation.
  "paladin-shock":{2106:{5:measuredGain(942.6733067698968,955.2351974748996,960.0851290516277)}},
  // WoWSims Forever v1.0.70, paired 10,000-iteration Druid runs.
