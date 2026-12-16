@@ -5,7 +5,7 @@ import {gunzipSync} from "node:zlib";
 import {publishEquipmentIcons,reviewedIconIndex} from "./scripts/publish-equipment-icons.mjs";
 import {readOwnedCache,buildOwnedCatalog} from "./item cache/load.mjs";
 import {catalogAuditReport} from "./scripts/catalog-audit.mjs";
-const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs"];
+const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const iconDir="item cache/icons";
 const iconFiles=(await readdir(iconDir,{withFileTypes:true})).filter(entry=>entry.isFile()&&/^(?:[a-z0-9_]+|item-\d+)\.jpg$|^missing\.svg$/.test(entry.name)).map(entry=>entry.name).sort();
@@ -30,7 +30,7 @@ const uncovered=owned.reviewed.filter(i=>!availableIcons.has("item-"+i.id+".jpg"
 console.log("Reviewed item artwork: "+(owned.reviewed.length-uncovered.length)+"/"+owned.reviewed.length+" available locally");
 if(uncovered.length)console.warn("Reviewed items without local artwork: "+uncovered.map(i=>i.id+" "+i.name).join("; "));
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
-const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker|armor-effects)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
+const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker|armor-effects|weight-presets)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
 await mkdir("dist",{recursive:true});
 await copyFile("favicon.ico","dist/favicon.ico");
 await copyFile("tier-one-wowsims.csv","dist/tier-one-wowsims.csv");

@@ -2,6 +2,7 @@ import {catalogCache,runAutofill,catalogLifetime as refreshInterval} from "./per
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
+import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
@@ -92,6 +93,7 @@ function save(){if(currentId)library.put(currentId,buildData());}
 function activate(id){
  const build=library.get(id);
  if($("set-dialog").open)$("set-dialog").close();
+ if($("weight-preset-dialog").open)$("weight-preset-dialog").close();
  currentId=id;
  wishes=library.wishlist(id);
  currentName=build.name;
@@ -351,6 +353,7 @@ function configure(){
  renderWeightControls();
 }
 function renderWeightControls(){
+ refreshWeightPresetChoices();
  $("show-set-bonus-ep").checked=settings.showSetBonusEP;
  const p=profile(),preset=tankPreset(p,settings.tankPreset),defaults=defaultStatWeights(p,preset),weights=effectiveStatWeights(p,settings);
  $("tank-presets").hidden=!preset;
@@ -380,7 +383,7 @@ function renderWeightControls(){
    node("div",{class:"weight-stepper"},[input,node("div",{class:"weight-arrows"},[arrow(1),arrow(-1)])])
   ]);
  }
- $("weight-fields").replaceChildren(...entries.map(([k,v])=>weightField(k,v,weightName(k),defaults[k])));
+ $("weight-fields").replaceChildren(...entries.map(([k,v])=>weightField(k,v,weightName(k),defaults[k]??0)));
  const abilities=tierOneAbilityWeights(p,settings.customWeights,settings);
  $("ability-fields").replaceChildren(...Object.entries(tierOneAbilityWeights(p,{},settings)).map(([key,ability])=>
   weightField(key,abilities[key].ep,ability.name+" (EP)",ability.ep)));
@@ -390,6 +393,174 @@ function renderWeightControls(){
  $("weight-reset").disabled=!custom;
  $("weight-feedback").textContent=custom?"Custom weights active.":preset?"Preset weights active.":"Default weights active.";
 }
+function selectedWeightPreset(){
+ const id=$("weight-preset-choice").value;
+ return library.weightPresets(settings.profile).find(preset=>preset.id===id);
+}
+function refreshWeightPresetChoices(selected=$("weight-preset-choice").value){
+ const picker=$("weight-preset-choice");
+ const entries=library.weightPresets(settings.profile);
+ options(picker,[["","Choose a preset"],...entries.map(({id,name})=>[id,name])]);
+ picker.value=entries.some(entry=>entry.id===selected)?selected:"";
+ $("weight-preset-load").disabled=$("weight-preset-delete").disabled=!picker.value;
+}
+function weightEditorDraft(){
+ const form=$("weight-form");
+ if(!form.reportValidity())return null;
+ const inputs=[...form.querySelectorAll("[data-weight-key]")];
+ return {tankPreset:settings.tankPreset,weights:Object.fromEntries(inputs
+  .filter(input=>input.dataset.automatic!==input.value)
+  .map(input=>[input.dataset.weightKey,input.valueAsNumber]))};
+}
+function applyWeightPreset(preset){
+ const p=profile();
+ settings.tankPreset=tankPreset(p,preset.tankPreset);
+ settings.customWeights=sanitizeWeightOverrides(p,preset.weights,settings.tankPreset,settings);
+ renderWeightControls();
+ refreshWeightPresetChoices(preset.id);
+ changed();
+ $("weight-feedback").textContent="Applied “"+preset.name+"”.";
+}
+let weightDialogState;
+function openWeightPresetDialog(mode){
+ const selected=selectedWeightPreset();
+ let draft;
+ if(mode==="save"||mode==="export"&&!selected){
+  draft=weightEditorDraft();
+  if(!draft)return;
+ }
+ weightDialogState={mode,profile:settings.profile,selected,draft,imported:null};
+ $("weight-dialog-title").textContent={
+  save:"Save stat weight preset",import:"Import stat weights",export:"Export stat weights",delete:"Delete stat weight preset"
+ }[mode];
+ $("weight-dialog-status").textContent="";
+ $("weight-import-input").hidden=mode!=="import";
+ $("weight-import-preview").hidden=true;
+ $("weight-name-wrap").hidden=mode!=="save";
+ $("weight-preset-export").hidden=mode!=="export";
+ $("weight-delete-message").hidden=mode!=="delete";
+ $("weight-dialog-update").hidden=mode!=="save"||!selected;
+ const submit=$("weight-dialog-submit");
+ submit.hidden=mode==="export";
+ submit.textContent=mode==="import"?"Preview import":mode==="delete"?"Delete preset":"Save as new";
+ $("weight-preset-name").value=mode==="save"?selected?.name||"":"";
+ if(mode==="import"){
+  $("weight-import-text").value="";
+  $("weight-preset-file").value="";
+  $("weight-import-choice-wrap").hidden=true;
+ }
+ if(mode==="export"){
+  $("weight-export-text").value=exportWeightPreset(settings.profile,selected||{...draft,name:(currentName+" weights").slice(0,60)});
+ }
+ if(mode==="delete")$("weight-delete-message").textContent="Delete “"+selected.name+"” from your preset list?";
+ $("weight-preset-dialog").showModal();
+ const target={save:"weight-preset-name",import:"weight-import-text",export:"weight-export-text",delete:"weight-dialog-submit"}[mode];
+ $(target).focus();
+ if(mode==="export")$(target).select();
+}
+function previewWeightImport(index=0){
+ const imported=importWeightPreset($("weight-import-text").value,profile(),settings,index);
+ weightDialogState.imported=imported;
+ $("weight-preset-name").value=imported.name;
+ $("weight-name-wrap").hidden=false;
+ $("weight-import-preview").hidden=false;
+ $("weight-import-choice-wrap").hidden=(imported.choices?.length??0)<2;
+ if(imported.choices){
+  options($("weight-import-choice"),imported.choices.map((name,index)=>[String(index),name]));
+  $("weight-import-choice").value=String(index);
+ }
+ const entries=Object.entries(imported.mapped);
+ $("weight-preview-stats").replaceChildren(...entries.map(([key,value])=>
+  node("span",{text:(statNames[key]||key)+" · "+fmt(value)})));
+ $("weight-import-summary").textContent=imported.source+" · "+entries.length+" supported weights."+
+  (imported.source==="Gear Monkey"?"":" Unlisted stat weights are set to zero.");
+ const skipped=imported.skipped;
+ $("weight-import-skipped").hidden=!skipped.length;
+ $("weight-import-skipped").textContent=skipped.length?"Skipped "+skipped.slice(0,18).join(", ")+
+  (skipped.length>18?" and "+(skipped.length-18)+" more":"")+".":"";
+ $("weight-dialog-submit").textContent="Save and apply";
+ $("weight-dialog-status").textContent="";
+}
+$("weight-preset-choice").addEventListener("change",event=>refreshWeightPresetChoices(event.currentTarget.value));
+$("weight-preset-load").addEventListener("click",()=>{
+ const preset=selectedWeightPreset();
+ if(preset)applyWeightPreset(preset);
+});
+$("weight-preset-save").addEventListener("click",()=>openWeightPresetDialog("save"));
+$("weight-preset-import-open").addEventListener("click",()=>openWeightPresetDialog("import"));
+$("weight-preset-export-open").addEventListener("click",()=>openWeightPresetDialog("export"));
+$("weight-preset-delete").addEventListener("click",()=>openWeightPresetDialog("delete"));
+$("weight-import-text").addEventListener("input",()=>{
+ weightDialogState.imported=null;
+ $("weight-import-preview").hidden=$("weight-name-wrap").hidden=true;
+ $("weight-dialog-submit").textContent="Preview import";
+ $("weight-dialog-status").textContent="";
+});
+$("weight-import-choice").addEventListener("change",event=>{
+ try{previewWeightImport(Number(event.currentTarget.value));}
+ catch(error){$("weight-dialog-status").textContent=error.message;}
+});
+$("weight-preset-file").addEventListener("change",async event=>{
+ const file=event.currentTarget.files?.[0],state=weightDialogState;
+ if(!file)return;
+ try{
+  if(file.size>MAX_WEIGHT_IMPORT_LENGTH*4)throw new Error("The weights file is too large.");
+  const content=await file.text();
+  if(state!==weightDialogState||!$("weight-preset-dialog").open)return;
+  $("weight-import-text").value=content;
+  $("weight-import-text").dispatchEvent(new Event("input"));
+  previewWeightImport();
+ }catch(error){
+  if(state===weightDialogState)$("weight-dialog-status").textContent=error.message;
+ }
+});
+$("weight-preset-form").addEventListener("submit",event=>{
+ event.preventDefault();
+ const state=weightDialogState;
+ if(!state||state.profile!==settings.profile)return;
+ try{
+  if(state.mode==="delete"){
+   library.removeWeightPreset(settings.profile,state.selected.id);
+   refreshWeightPresetChoices("");
+   $("weight-feedback").textContent="Removed “"+state.selected.name+"” from presets.";
+  }else if(state.mode==="import"&&!state.imported){
+   previewWeightImport();
+   $("weight-preset-name").focus();
+   return;
+  }else if(state.mode==="save"||state.mode==="import"){
+   const name=$("weight-preset-name").value.trim();
+   if(!name){$("weight-preset-name").focus();throw new Error("Enter a preset name.");}
+   const overwrite=event.submitter?.id==="weight-dialog-update"?state.selected?.id:undefined;
+   const preset=library.saveWeightPreset(settings.profile,{...(state.imported||state.draft),name},overwrite);
+   if(!preset)throw new Error("The preset is no longer available. Reopen the preset editor.");
+   if(state.mode==="import")applyWeightPreset(preset);
+   else {
+    refreshWeightPresetChoices(preset.id);
+    $("weight-feedback").textContent="Saved preset “"+preset.name+"”.";
+   }
+  }else return;
+  $("weight-preset-dialog").close();
+ }catch(error){$("weight-dialog-status").textContent=error.message;}
+});
+$("weight-export-copy").addEventListener("click",async()=>{
+ const input=$("weight-export-text");
+ try{
+  await navigator.clipboard.writeText(input.value);
+  $("weight-dialog-status").textContent="Weights copied.";
+ }catch{
+  input.focus();input.select();
+  $("weight-dialog-status").textContent="The JSON is selected. Use your browser’s copy command.";
+ }
+});
+$("weight-export-download").addEventListener("click",()=>{
+ const url=URL.createObjectURL(new Blob([$("weight-export-text").value],{type:"application/json"}));
+ const link=node("a",{href:url,download:"gear-monkey-"+settings.profile+"-weights.json"});
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+window.addEventListener("storage",event=>{
+ if(event.key===library.weightPresetsKey(settings.profile))refreshWeightPresetChoices();
+});
 function raidControls(){
  const crafts=$("includeRaidCrafts");
  crafts.checked=includesCraftedTierItems(settings);
@@ -874,9 +1045,9 @@ $("hit-mode").addEventListener("change",()=>{settings.hitMode=$("hit-mode").chec
 $("bonus-defense").addEventListener("change",()=>{settings.bonusDefense=clamp($("bonus-defense").value,0,140);$("bonus-defense").value=settings.bonusDefense;changed();});
 $("weight-form").addEventListener("submit",event=>{
  event.preventDefault();
- if(!$("weight-form").reportValidity())return;
- const values=Object.fromEntries([...$("weight-form").querySelectorAll("[data-weight-key]")].filter(input=>input.dataset.automatic!==input.value).map(input=>[input.dataset.weightKey,input.valueAsNumber]));
- settings.customWeights=sanitizeWeightOverrides(profile(),values,settings.tankPreset,settings);
+ const draft=weightEditorDraft();
+ if(!draft)return;
+ settings.customWeights=sanitizeWeightOverrides(profile(),draft.weights,settings.tankPreset,settings);
  settings.showSetBonusEP=$("show-set-bonus-ep").checked;
  renderWeightControls();changed();
  $("weight-feedback").textContent="Weights applied.";

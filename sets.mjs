@@ -103,8 +103,37 @@ export function setLibrary(storage) {
     write(wishlistKey(id),[...items.values()]);
     return items;
   }
+  const weightPresetsKey=profile=>prefix+"weight-presets:"+profile;
+  function weightPresets(profile){
+    const entries=read(weightPresetsKey(profile));
+    return Array.isArray(entries)?entries.filter(entry=>typeof entry?.id==="string"&&typeof entry.name==="string"&&
+      entry.weights&&typeof entry.weights==="object"&&!Array.isArray(entry.weights)):[];
+  }
+  function saveWeightPreset(profile,preset,replaceId){
+    const entries=weightPresets(profile);
+    const index=replaceId?entries.findIndex(entry=>entry.id===replaceId):-1;
+    if(replaceId&&index<0)return null;
+    const baseName=preset.name.trim().slice(0,60);
+    if(!baseName)return null;
+    const used=new Set(entries.filter((_,j)=>j!==index).map(entry=>entry.name.toLowerCase()));
+    let name=baseName;
+    for(let number=2;used.has(name.toLowerCase());number++){
+      const suffix=" ("+number+")";
+      name=baseName.slice(0,60-suffix.length)+suffix;
+    }
+    const saved={id:replaceId||crypto.randomUUID(),name,tankPreset:preset.tankPreset,weights:preset.weights};
+    if(index<0)entries.push(saved);
+    else entries[index]=saved;
+    write(weightPresetsKey(profile),entries);
+    return saved;
+  }
+  function removeWeightPreset(profile,id){
+    const entries=weightPresets(profile);
+    write(weightPresetsKey(profile),entries.filter(entry=>entry.id!==id));
+  }
   return {
     list, create, remove, wishlist, updateWishlist, wishlistKey,
+    weightPresets,saveWeightPreset,removeWeightPreset,weightPresetsKey,
     hasUnsaved: () => unsaved.size>0,
     get: id => read(prefix + id),
     put(id,build){

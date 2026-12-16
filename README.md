@@ -1,5 +1,11 @@
 # Gear Monkey — WoW Forever
 
+### Stat weight presets
+
+Open **Advanced** under **Stat weights** to save the editor values as a named preset or load a saved preset for the current specialization. **Export** copies or downloads Gear Monkey weights as JSON. **Import** accepts Gear Monkey JSON, a Pawn v1 scale, a Sixty Upgrades Forever or Classic EP link, or a Sixty Upgrades JSON export that includes weight profiles. If a Sixty Upgrades export contains several profiles, choose which one to apply.
+
+The preview lists supported stats and skipped fields. For external imports, omitted editable stats receive zero weight and Gear Monkey set effects keep their automatic defaults. Imports use the Forever and Classic per-percentage-point convention. Exporting a preset shares its weights, with gear and wishlist data kept in their own features.
+
 ### Wishlist
 
 Use the star on a gear slot or a result in **Gear Finder** to add an item, then click it again to remove that item. Switch to the **Wishlist** tab to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.

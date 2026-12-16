@@ -2,6 +2,7 @@ import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatT
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
+import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth} from "./engine.mjs";
 import assert from "node:assert/strict";
@@ -228,6 +229,61 @@ test("Hunter ranged scoring, hand occupancy, saved talents and both combat modes
   }
  }
 });
+test("Pawn v1 imports Forever percentage weights and combined weapon channels",()=>{
+ const fury=PROFILES["warrior-fury"];
+ const pawn='( Pawn: v1: "Fury EP": Class=Warrior, Spec=Fury, Strength=1.2, HitRating=25, CritRating=14, HasteRating=3.5, ExpertiseRating=9, Dps=1, MeleeDps=3, OffHandDps=-2, MasteryRating=2, IsShield=X )';
+ const imported=importWeightPreset(pawn,fury,defaults(fury));
+ assert.equal(imported.name,"Fury EP");
+ assert.deepEqual(imported.mapped,{str:1.2,hit:25,crit:14,haste:3.5,exp:9,dps:4,offhandDps:2});
+ assert.equal(imported.weights.ap,0);
+ assert.deepEqual(imported.skipped,["MasteryRating","IsShield"]);
+ const moonkin=PROFILES["druid-balance"],settings=defaults(moonkin);
+ const spell=importWeightPreset('( Pawn: v1: "Moonkin": SpellDamage=1, SpellHitRating=11, SpellCritRating=8, SpellHasteRating=5, CritRating=0 )',moonkin,settings);
+ assert.deepEqual(spell.mapped,{sp:1,hit:11,crit:8,spellCrit:8,haste:5});
+ assert.throws(()=>importWeightPreset('( Pawn: v1: "Wrong": MasteryRating=2 )',fury,defaults(fury)),/No weights/);
+ assert.throws(()=>importWeightPreset('( Pawn: v1: "Invalid": Strength:1 )',fury,defaults(fury)),/invalid stat line/);
+});
+
+test("Sixty Upgrades imports EP links and lets each points profile use its own values",()=>{
+ const tank=PROFILES["paladin-prot"],settings=defaults(tank);
+ const linked=importWeightPreset("https://sixtyupgrades.com/forever/ep/import?name=Tank+EP&spellDamage=1.3&hit=15&crit=10&expertise=15&armor=0.9",tank,settings);
+ assert.equal(linked.name,"Tank EP");
+ assert.deepEqual(linked.mapped,{sp:1.3,armor:.9,exp:15,hit:15,crit:10});
+ const backup=JSON.stringify({name:"Gear set",items:[{id:7}],stats:{stamina:900},
+  points:[{name:"Threat",stats:{stamina:1,spellDamage:3,hit:15}},{name:"Survival",stats:{stamina:3,armor:1,defense:2}}]});
+ const imported=importWeightPreset(backup,tank,settings,1);
+ assert.deepEqual(imported.choices,["Threat","Survival"]);
+ assert.equal(imported.name,"Survival");
+ assert.deepEqual(imported.mapped,{sta:3,armor:1,def:2});
+ assert.equal(imported.weights.sp,0);
+ const armorWeight=score(tank,{...settings,customWeights:imported.weights},[{stats:{armor:10}}]);
+ assert.equal(armorWeight.score,10);
+ const holy=importWeightPreset("https://sixtyupgrades.com/forever/ep/import?spellDamage=2&holyDamage=3",tank,settings);
+ assert.equal(score(tank,{...settings,customWeights:holy.weights},[{stats:{holyPower:10,sp:5}}]).score,40);
+ assert.throws(()=>importWeightPreset('{"items":[],"stats":{"stamina":900},"points":[]}',tank,settings),/no weight profile/);
+ assert.throws(()=>importWeightPreset("https://example.com/forever/ep/import?strength=2",tank,settings),/Sixty Upgrades/);
+});
+
+test("Gear Monkey weights round-trip and named presets are isolated by specialization",()=>{
+ const rows=new Map(),storage={getItem:key=>rows.get(key),setItem:(key,value)=>rows.set(key,value)};
+ const library=setLibrary(storage),profile="paladin-ret";
+ const values={name:"Raid",tankPreset:null,weights:{str:3,sp:0,tier2106p5:48}};
+ const first=library.saveWeightPreset(profile,values);
+ const second=library.saveWeightPreset(profile,values);
+ assert.equal(second.name,"Raid (2)");
+ assert.equal(library.weightPresets("paladin-prot").length,0);
+ const reloaded=setLibrary(storage);
+ assert.deepEqual(reloaded.weightPresets(profile),[first,second]);
+ const imported=importWeightPreset(exportWeightPreset(profile,first),p,f);
+ assert.deepEqual(imported.weights,values.weights);
+ const tank=PROFILES["paladin-prot"];
+ assert.throws(()=>importWeightPreset(exportWeightPreset(profile,first),tank,defaults(tank)),/Switch to/);
+ reloaded.saveWeightPreset(profile,{...values,weights:{str:7}},first.id);
+ assert.equal(library.weightPresets(profile)[0].weights.str,7);
+ library.removeWeightPreset(profile,first.id);
+ assert.deepEqual(reloaded.weightPresets(profile),[second]);
+});
+
 test("wishlist progress belongs to a saved set, independent of planned gear and shared builds",()=>{
  const rows=new Map(),storage={getItem:k=>rows.get(k),setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
  const sets=setLibrary(storage),profile="paladin-ret",build={settings:{profile},picks:[],locks:[]};
@@ -1047,9 +1103,12 @@ test("tank avoidance totals include base stats and block requires a shield",()=>
  const helm=SEED.find(i=>i.slot==="Head"&&eligibility(i,prot,s,future));
  const armor={...helm,id:997031,stats:{armor:2100}},dodge={...helm,id:997032,stats:{dodge:1}};
  for(const tankPreset of ["defensive","balanced","offensive"]){
-  const f={...s,tankPreset,customWeights:{armor:10}};
+  const f={...s,tankPreset};
   assert.equal(score(prot,f,[armor]).score,0);
   assert.equal(optimize([armor,dodge],prot,f,future).picks[prot.slots.indexOf("Head")],dodge);
+  const custom={...f,customWeights:{armor:10}};
+  assert.equal(score(prot,custom,[armor]).score,21000);
+  assert.equal(optimize([armor,dodge],prot,custom,future).picks[prot.slots.indexOf("Head")],armor);
  }
 });
 test("Protection parses shields, one-hand weapons and defensive stats from Forever tooltips",()=>{

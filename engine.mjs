@@ -239,7 +239,7 @@ export function itemPowerBreakdown(p,f,item){
  if(w.ap>0)add("AP",n(s,"ap"));
  if(w.rap>0)add("Ranged AP",n(s,"rap"));
  if(w.sp>0||w.healing>0&&n(s,"sp")>=n(s,"healing"))add("SP",n(s,"sp"));
- if(w.sp>0&&p.className==="Paladin")add("Holy SP",n(s,"holyPower"));
+ if(w.holyPower>0||w.sp>0&&p.className==="Paladin"&&!Object.hasOwn(w,"holyPower"))add("Holy SP",n(s,"holyPower"));
  if(w.naturePower>0)add("Nature SP",n(s,"naturePower"));
  if(w.arcanePower>0)add("Arcane SP",n(s,"arcanePower"));
  if(w.feralAP>0)add("Feral AP",n(s,"feralAP"));
@@ -340,6 +340,10 @@ export function selectCharacter(settings,field,value,profiles=PROFILES){
 }
 // Manual weights are per build and never mutate the underlying class/spec profile.
 export const MAX_STAT_WEIGHT=10000;
+// Imported scales can weight these already-parsed passive stats even when
+// the selected profile has no built-in weight for them.
+const optionalStatWeights=new Set(["armor","mp5","spirit","naturePower","arcanePower","firePower","holyPower","pen","armorPen"]);
+export const supportsOptionalStatWeight=key=>optionalStatWeights.has(key);
 export function defaultStatWeights(p,preset){
  if(p.tankPresets)return {...p.tankPresets[tankPreset(p,preset)]};
  if(p.role==="healer")return {...p.weights};
@@ -350,7 +354,9 @@ function validWeight(v){return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<
 function statOverrides(p,raw,preset){
  const result={},defaults=defaultStatWeights(p,preset);
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return result;
- for(const [k,v] of Object.entries(raw))if(Object.hasOwn(defaults,k)&&validWeight(v)&&v!==defaults[k])result[k]=v;
+ for(const [k,v] of Object.entries(raw)){
+  if(validWeight(v)&&(Object.hasOwn(defaults,k)?v!==defaults[k]:supportsOptionalStatWeight(k)))result[k]=v;
+ }
  return result;
 }
 export function sanitizeWeightOverrides(p,raw,preset,settings={}){
@@ -791,7 +797,8 @@ export function base(p,i,weapon=null,slot=null,f){
  // Bounded speed preference for Seal of Righteousness; not a proc or full simulation.
  const shockSpeed=p.fastWeaponPreference&&i.slot==="Two-Hand"&&i.speed>0&&!rawStatsOnly(i,f)?Math.max(-25,Math.min(25,(3-i.speed)*25))*(p.weights.ap??1):0;
  const twoHandBonus=armsWeapon?n(i.stats,"dps")*dpsWeight*((1+speedAdjustment)*(1+(f?.talent||0)*p.talent.damagePerPoint)-1):0;
- return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(k==="healing"&&p.role==="healer"?healingPower(i.stats):n(i.stats,k)+(k==="sp"&&p.className==="Paladin"?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
+ const useSpellWeightForHoly=p.className==="Paladin"&&!Object.hasOwn(p.weights,"holyPower");
+ return Object.entries(p.weights).reduce((sum,[k,w])=>sum+(k==="healing"&&p.role==="healer"?healingPower(i.stats):n(i.stats,k)+(k==="sp"&&useSpellWeightForHoly?n(i.stats,"holyPower"):0))*(k==="dps"?dpsWeight:w),0)
   +(!p.dualWield&&weapon?n(i.stats,"skill:"+weapon)*(p.weaponSkillWeight||0):0)
   +n(i.stats,"def")*(p.defenseAfterWeight||0)
   +hunterBonus+twoHandBonus+shockSpeed+furyWeaponAdjustment(p,i,slot,f)

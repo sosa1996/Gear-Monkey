@@ -174,6 +174,20 @@ footer.bottom{padding:12px 15px;border-top:1px solid #78613c}
 .filter-check-help .raw-info{flex:none;width:26px;min-height:26px;padding:0;border:1px solid transparent;background:transparent;box-shadow:none}
 .filter-check-help .raw-info:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 
+.weight-presets{display:grid;gap:7px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.weight-preset-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.weight-preset-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.weight-presets button{padding:6px 9px;font-size:12px}
+#weight-preset-dialog{width:min(37rem,calc(100vw - 24px));max-height:88dvh;margin:auto}
+#weight-preset-form,#weight-import-input,#weight-import-preview,#weight-preset-export{display:grid;gap:9px}
+#weight-preset-form label{margin:0}
+#weight-preset-form input[type=text],#weight-preset-form textarea{width:100%;min-width:0;max-width:100%;padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:3px;font:inherit}
+#weight-preset-form textarea{min-height:112px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+#weight-preset-file{max-width:100%;font-size:12px}
+#weight-preview-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4px 12px;max-height:125px;overflow:auto;padding:8px;border:1px solid var(--line);font-size:12px}
+#weight-import-skipped,#weight-dialog-status{overflow-wrap:anywhere}
+#weight-preset-form .weight-actions button{margin:0;white-space:normal}
+
 /* Gearing options tabs */
 .catalog{min-width:0;--gearing-panel-border:2px;--gearing-tab-frame-outset:0px}
 .gearing-tabs{
@@ -283,7 +297,21 @@ try {
 <section class="filterblock"><h3>Sources</h3><div id="types" class="two"></div><h3>Armor types</h3><div id="armor" class="two"></div><label for="quality">Minimum quality</label><select id="quality"><option value="1">Common +</option><option value="2" selected>Uncommon +</option><option value="3">Rare +</option><option value="4">Epic +</option></select><label for="requiredStat">Must contain stat</label><select id="requiredStat"></select></section>
 <section class="filterblock"><h3>Stat weights</h3><div id="weights" class="weights"></div>
 <details class="weight-advanced"><summary>Advanced<span id="weight-mode"></span></summary>
-<form id="weight-form"><div id="tank-presets" class="tank-presets" role="group" aria-label="Tank weight preset" hidden></div><div id="weight-fields" class="weight-fields"></div>
+<form id="weight-form">
+<div class="weight-presets">
+ <label for="weight-preset-choice">Stat weight presets</label>
+ <div class="weight-preset-picker">
+  <select id="weight-preset-choice"><option value="">Choose a preset</option></select>
+  <button id="weight-preset-load" type="button" disabled>Load</button>
+ </div>
+ <div class="weight-preset-buttons">
+  <button id="weight-preset-save" type="button" aria-haspopup="dialog">Save preset</button>
+  <button id="weight-preset-import-open" type="button" aria-haspopup="dialog">Import</button>
+  <button id="weight-preset-export-open" type="button" aria-haspopup="dialog">Export</button>
+  <button id="weight-preset-delete" type="button" aria-haspopup="dialog" disabled>Delete</button>
+ </div>
+</div>
+<div id="tank-presets" class="tank-presets" role="group" aria-label="Tank weight preset" hidden></div><div id="weight-fields" class="weight-fields"></div>
 <h4>Tier 1 ability bonuses</h4>
 <small>Autofill counts each bonus once. Passive bonuses follow your stat weights and remaining caps. The 3- and 5-piece fields show only the extra EP earned at each step. Measurements use <a href="./tier-one-wowsims.csv" download>paired WoWSims Forever runs</a>. You can override the EP for your encounter.</small>
 <div id="tier-passives"></div>
@@ -327,6 +355,44 @@ try {
  </div>
 </section>
 </main><footer class="bottom"><div class="notice"><strong>Early access catalog.</strong> World of Warcraft: Forever. Refresh imports high level gear from a Wowhead Forever data cache. Test, placeholder and unavailable items are excluded. Only supported acquisition routes can be equipped; research mode shows in-scope gear with unconfirmed sources or level requirements. Passive stats and supported set bonuses are scored. Weapon Raw stats and Trinket Raw stats independently limit ranking to weighted passive stats. Proc uptime and other set bonuses are not fully simulated.</div> Unofficial fan project. Catalog discovery review 14 December 2026. Source: Wowhead item tooltips for Forever and ForeverDB observations in game / auction listings. All game assets belong to their respective owners. <a href="https://www.wowhead.com/forever/" target="_blank" rel="noopener">Wowhead Forever</a> · <a href="https://foreverdb.net/" target="_blank" rel="noopener">ForeverDB</a>.</footer></div><dialog id="autofill-exclusions" class="autofill-exclusions" aria-labelledby="blacklist-title"><div class="dialog-head"><h2 id="blacklist-title">Blacklist</h2><button data-close>Close</button></div><p>Autofill skips these items for the current set.</p><p id="blacklist-empty">No items on the blacklist.</p><ul id="exclusions-list"></ul></dialog>
+<dialog id="weight-preset-dialog" aria-labelledby="weight-dialog-title">
+ <div class="dialog-head"><h2 id="weight-dialog-title">Stat weight preset</h2><button type="button" data-close>Close</button></div>
+ <form id="weight-preset-form">
+  <div id="weight-import-input" hidden>
+   <label for="weight-import-text">Pawn scale, Sixty Upgrades EP link, or JSON export</label>
+   <textarea id="weight-import-text" maxlength="160000" rows="6" spellcheck="false"></textarea>
+   <label for="weight-preset-file">Or choose a file</label>
+   <input id="weight-preset-file" type="file" accept=".json,.txt,application/json,text/plain">
+  </div>
+  <div id="weight-import-preview" hidden>
+   <div id="weight-import-choice-wrap" hidden>
+    <label for="weight-import-choice">Sixty Upgrades weight profile</label>
+    <select id="weight-import-choice"></select>
+   </div>
+   <small id="weight-import-summary"></small>
+   <div id="weight-preview-stats" aria-label="Imported weights"></div>
+   <small id="weight-import-skipped" hidden></small>
+  </div>
+  <div id="weight-name-wrap" hidden>
+   <label for="weight-preset-name">Preset name</label>
+   <input id="weight-preset-name" type="text" maxlength="60" autocomplete="off">
+  </div>
+  <div id="weight-preset-export" hidden>
+   <label for="weight-export-text">Gear Monkey weights JSON</label>
+   <textarea id="weight-export-text" rows="7" readonly spellcheck="false"></textarea>
+   <div class="weight-actions">
+    <button id="weight-export-copy" type="button">Copy</button>
+    <button id="weight-export-download" type="button">Download JSON</button>
+   </div>
+  </div>
+  <p id="weight-delete-message" hidden></p>
+  <small id="weight-dialog-status" role="status"></small>
+  <div class="weight-actions">
+   <button id="weight-dialog-submit" type="submit" class="primary"></button>
+   <button id="weight-dialog-update" type="submit" hidden>Update selected</button>
+  </div>
+ </form>
+</dialog>
 <dialog id="set-dialog" aria-labelledby="set-dialog-title">
  <h2 id="set-dialog-title">New gear set</h2>
  <form id="set-form">
