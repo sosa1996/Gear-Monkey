@@ -43,11 +43,13 @@
 :root:not(.legacy-view) .character-bar { border-width: 10px; }
 :root:not(.legacy-view) .catalog {
   --gearing-panel-border: 14px;
+  --gearing-tab-border: 6px;
+  --gearing-tab-frame-outset: calc(var(--gearing-panel-border) - var(--gearing-tab-border));
 }
 :root:not(.legacy-view) .gearing-tabs button {
-  border-width: var(--gearing-panel-border);
-  padding: 0 8px;
-  line-height: 1;
+  border-width: var(--gearing-tab-border);
+  border-image-width: var(--gearing-panel-border);
+  border-image-outset: var(--gearing-tab-frame-outset);
 }
 :root:not(.legacy-view) :is(.top, .panel, .character-bar)::before,
 :root:not(.legacy-view) :is(.top, .panel, .character-bar)::after { content: none; }
