@@ -8,7 +8,7 @@ import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,he
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
-import {guideItems} from "./guide-data.mjs";
+import {guideItems,pixXizzixRoutes} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,canPlanItem,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,mergeCatalogReview,generalUseItem,parseStats} from "./catalog.mjs";
 const p=PROFILES["paladin-ret"],f=defaults(),future=Date.parse("2027-01-01");
@@ -2009,6 +2009,43 @@ test("Verified dungeon alternatives reach Gear Finder and Autofill with raids of
   assert.ok(canPlanItem(cuffs,profile,filters,future),profileId);
   assert.ok(optimize([cuffs],profile,filters,future).picks.some(pick=>pick?.id===cuffs.id),profileId);
  }
+});
+
+test("All Pix Xizzix gear is available to its classes through Gear Finder and Autofill",async()=>{
+ const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
+ const {createCatalogData,catalogPayload}=await import("./api/catalog.js");
+ const owned=await readOwnedCache(),live=buildOwnedCatalog(owned);
+ const vendorItems=live.filter(item=>pixXizzixRoutes.has(item.id));
+ assert.equal(vendorItems.length,37);
+ assert.equal(vendorItems.filter(item=>item.routes.some(route=>route.label.includes("15 Tarnished Undermine Reals"))).length,2);
+ const data=createCatalogData(owned,live,{});
+ for(const [profileId,profile] of Object.entries(PROFILES)){
+  const {items}=catalogPayload(data,profileId,true);
+  const rows=new Map(items.map(item=>[item.id,item]));
+  const filters={...defaults(profile),raidsEnabled:false,types:["Vendor"]};
+  for(const item of vendorItems){
+   const label=profileId+" / "+item.name;
+   const row=rows.get(item.id);
+   if(!item.classes.includes(profile.className)){
+    assert.equal(row,undefined,label);
+    continue;
+   }
+   const routes=row?.routes.filter(route=>route.type==="Vendor"&&route.label.startsWith("Pix Xizzix"));
+   assert.equal(routes?.length,1,label);
+   assert.equal(routes[0].label,pixXizzixRoutes.get(item.id).label,label);
+   assert.deepEqual(routes[0].raidDependencies,[],label);
+   assert.ok(canPlanItem(row,profile,filters,future),label);
+   assert.ok(optimize([row],profile,filters,future).picks.some(pick=>pick?.id===row.id),label);
+   assert.ok(!canPlanItem(row,profile,{...filters,types:[]},future),label);
+  }
+ }
+ for(const [id,profileId] of [[228175,"paladin-holy"],[228176,"shaman-ele"]]){
+  const relic=live.find(item=>item.id===id),profile=PROFILES[profileId];
+  const filters={...defaults(profile),raidsEnabled:false,types:["Crafted"]};
+  assert.ok(canPlanItem(relic,profile,filters,future),relic.name);
+  assert.ok(optimize([relic],profile,filters,future).picks.some(pick=>pick?.id===id),relic.name);
+ }
+ assert.equal(live.find(item=>item.id===228176).stats.boltCrit,1);
 });
 
 test("Valiant's Waistguard is available from Pix Xizzix with raids disabled",async()=>{

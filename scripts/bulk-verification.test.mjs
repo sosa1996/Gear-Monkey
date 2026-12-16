@@ -289,10 +289,12 @@ test("dungeon sets admit the exact reward with class and faction-specific quest 
 });
 test("reviewed vendors preserve currency costs and seasonal availability in the source",()=>{
  const gear=item(272398,"Caretaker's Cord",{quality:4,itemLevel:60,requiredLevel:60,faction:"Both"});
+ const libram=item(228175,"Libram of Holy Alacrity",{itemLevel:60,requiredLevel:55,faction:"Both"});
  const necklace=item(19303,"Darkmoon Necklace",{itemLevel:55,requiredLevel:50,faction:"Both"});
- const db={item:{272398:[gear.name,4,60,60],19303:[necklace.name,3,50,55]},
-  npc:{227853:["Pix Xizzix"],14846:["Lhara"]},vend:{272398:[227853],19303:[14846]}};
+ const db={item:{272398:[gear.name,4,60,60],228175:[libram.name,3,55,60],19303:[necklace.name,3,50,55]},
+  npc:{227853:["Pix Xizzix"],14846:["Lhara"]},vend:{272398:[227853],228175:[227853],19303:[14846]}};
  assert.match(reviewedVendorSource(gear,db).route.label,/100 Tarnished Undermine Reals/);
+ assert.match(reviewedVendorSource(libram,db).route.label,/15 Tarnished Undermine Reals/);
  assert.match(reviewedVendorSource(necklace,db).route.label,/Darkmoon Faire \(when active\)/);
  db.vend[272398]=[14846];
  assert.equal(reviewedVendorSource(gear,db),null);
