@@ -99,7 +99,7 @@ function activate(id){
  currentName=build.name;
  restore(build);
  slot="";activeIndex=null;search="";$("query").value="";lockNotice="";
- library.activate(settings.profile,id);
+ library.activate(settings.profile,id,PROFILES[settings.profile].className);
 }
 function remembered(pid,race){
  const active=library.last(pid);
@@ -107,6 +107,12 @@ function remembered(pid,race){
  const fresh=defaults(PROFILES[pid]);
  if(race&&Object.hasOwn(PROFILES[pid].races,race))fresh.race=race;
  return library.create({settings:fresh,picks:[]}, "Set 1");
+}
+function rememberedSpec(className){
+ const spec=library.lastSpec(className);
+ if(typeof spec==="string"&&Object.hasOwn(PROFILES,spec)&&PROFILES[spec].className===className)return spec;
+ const visited=Object.keys(PROFILES).filter(id=>PROFILES[id].className===className&&library.last(id));
+ return visited.length===1?visited[0]:undefined;
 }
 function importShared(){
  const shared=readSharedBuild(location.hash);
@@ -234,7 +240,7 @@ function applyCharacter(field,value){
   trigger.focus({preventScroll:true});
   control.open=false;
  }
- const next=selectCharacter(settings,field,value);
+ const next=selectCharacter(settings,field,value,PROFILES,field==="class"?rememberedSpec(value):undefined);
  if(!next||next.profile===settings.profile&&next.race===settings.race)return;
  if(next.profile===settings.profile&&locks.length&&(unresolvedLocks()||locks.some(j=>!lockedItemAllowed(picks[j],PROFILES[next.profile],{...settings,...next})))){
   lockNotice="Unlock incompatible or unresolved items before changing character.";render();return;
@@ -806,7 +812,11 @@ function render(){
  $("gearHitNeed").textContent=p.role==="healer"?"Not required for healing":fmt(Math.max(0,cap-otherHit))+"% gear to cap";
  $("rankVal").textContent="Rank "+settings.rank+" · "+displayText((p.races[settings.race].faction==="Horde"?rankH:rankA)[settings.rank]);
  $("repVal").textContent=REPS[settings.rep];raidControls();
- const metric=(label,value,sub,bar)=>node("div",{class:"metric"},[node("small",{text:label}),node("strong",{text:value}),node("small",{text:sub}),...(bar===undefined?[]:[node("div",{class:"meter"},[node("i",{style:"width:"+Math.min(100,bar)+"%"})])])]);
+ const metric=(label,value,sub,bar,description)=>{
+  const detail=Array.isArray(sub)?node("small",{title:description},sub):node("small",{text:sub});
+  return node("div",{class:"metric"},[node("small",{text:label}),node("strong",{text:value}),detail,
+   ...(bar===undefined?[]:[node("div",{class:"meter"},[node("i",{style:"width:"+Math.min(100,bar)+"%"})])])]);
+ };
  const tankMetrics=[];
  if(p.role==="tank"){
   const canCountBlock=canBlock(p);
@@ -852,13 +862,9 @@ function render(){
  const spellSchools=p.spellSchools??["Nature",p.className==="Druid"?"Arcane":"Fire"];
  const schoolPower=spellSchools.map(school=>"+"+fmt(s.stats[school.toLowerCase()+"Power"]||0)+" "+school).join(" / ");
  const healer=p.role==="healer"?healerMetrics(p,settings,s.stats):null;
- const healerCard=(label,value,detail,title)=>node("div",{class:"metric"},[
-  node("div",{class:"healer-metric-line"},[node("small",{text:label}),node("strong",{text:fmt(value)})]),
-  node("small",{text:detail,title})
- ]);
  const primaryMetrics=healer?[
-  healerCard("Healing power",s.healing,"Crit "+fmt(healer.crit)+"%","Unbuffed level 60 spell crit with equipped gear"),
-  healerCard("MP5",healer.mp5,"Spirit regen "+fmt(healer.spiritRegen),"Mana per 5 sec from Spirit outside the five-second rule")
+  metric("Healing power",fmt(s.healing),["Crit ",node("strong",{text:fmt(healer.crit)+"%"})],undefined,"Unbuffed level 60 spell crit with equipped gear"),
+  metric("MP5",fmt(healer.mp5),["Spirit regen ",node("strong",{text:fmt(healer.spiritRegen)})],undefined,"Mana per 5 sec from Spirit outside the five-second rule")
  ]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),schoolPower):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)];
  $("summary").replaceChildren(...primaryMetrics,...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{

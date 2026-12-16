@@ -385,13 +385,14 @@ export function characterChoices(settings,profiles=PROFILES){
  const factions=[...new Set(races.map(v=>v.description))].map(v=>({value:v,label:v,icon:factionIcons[v]||"inv_misc_questionmark"}));
  return {class:{selected:className,choices:[...classes.values()]},spec:{selected:settings.profile,choices:spec},race:{selected:race,choices:races},faction:{selected:faction,choices:factions}};
 }
-export function selectCharacter(settings,field,value,profiles=PROFILES){
+export function selectCharacter(settings,field,value,profiles=PROFILES,lastSpec){
  const p=profiles[settings.profile];if(!p)return null;
  const oldFaction=p.races[settings.race]?.faction;
  let id=settings.profile,race=settings.race;
  if(field==="class"){
   if(value===p.className)return {profile:id,race};
-  id=Object.keys(profiles).find(k=>profiles[k].className===value);
+  id=typeof lastSpec==="string"&&Object.hasOwn(profiles,lastSpec)&&profiles[lastSpec].className===value?lastSpec:
+   Object.keys(profiles).find(k=>profiles[k].className===value);
  }else if(field==="spec"){
   if(profiles[value]?.className!==p.className)return null;
   id=value;

@@ -1030,6 +1030,22 @@ test("character choices extend from new implemented profiles",()=>{
  assert.equal(next.profile,"rogue-combat");assert.equal(next.race,"Orc");
  assert.equal(characterChoices({...f,...next},profiles).spec.choices[0].label,"Combat");
 });
+test("class switching uses the latest spec per class after reload",()=>{
+ const rows=new Map(),storage={getItem:key=>rows.get(key),setItem:(key,value)=>rows.set(key,value)};
+ const library=setLibrary(storage);
+ for(const spec of ["paladin-holy","mage-fire","paladin-shock","mage-frost"]){
+  const profile=PROFILES[spec];
+  const id=library.create({settings:defaults(profile),picks:[]},"Set 1");
+  library.activate(spec,id,profile.className);
+ }
+ const loaded=setLibrary(storage),mage=defaults(PROFILES["mage-frost"]);
+ assert.equal(selectCharacter(mage,"class","Paladin",PROFILES,loaded.lastSpec("Paladin")).profile,"paladin-shock");
+ assert.equal(selectCharacter(f,"class","Mage",PROFILES,loaded.lastSpec("Mage")).profile,"mage-frost");
+ assert.equal(selectCharacter(f,"class","Mage",PROFILES,loaded.lastSpec("Paladin")).profile,"mage-arcane");
+ assert.equal(selectCharacter(f,"class","Mage",PROFILES,"removed-spec").profile,"mage-arcane");
+ assert.equal(selectCharacter(f,"class","Mage",PROFILES,loaded.lastSpec("Druid")).profile,"mage-arcane");
+ assert.equal(selectCharacter(mage,"spec","mage-fire",PROFILES,loaded.lastSpec("Mage")).profile,"mage-fire");
+});
 test("reset filters preserves selected race and profile",()=>{
  const settings={...f,race:"Undead",avoidT05:true,quality:4,weaponRawStats:true};
  const next=resetGearFilters(settings);

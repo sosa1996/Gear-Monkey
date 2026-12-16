@@ -141,11 +141,13 @@ export function setLibrary(storage) {
       if(list(build.settings.profile).includes(id))write(prefix+id,build);
     },
     last: profile => read(prefix + "active:" + profile),
+    lastSpec: className => read(prefix + "spec:" + className),
     profile: () => read(prefix + "profile"),
     legacy: () => read("gm-build-v1"),
-    activate(profile, id) {
+    activate(profile, id, className) {
       write(prefix + "active:" + profile, id);
       write(prefix + "profile", profile);
+      if(className)write(prefix + "spec:" + className, profile);
     }
   };
 }
