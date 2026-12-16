@@ -1233,9 +1233,14 @@ async function refresh(manual=false){
   }
   if(!current())return;
   if(!cached&&!haveLive)snapshotTimer=setTimeout(fallback,3000);
-  const res=await fetch("/api/catalog?schema="+plannerCatalogSchema+"&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():""),{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+  const staticCatalog=/* STATIC_CATALOG */false;
+  const url=staticCatalog
+   ? "/catalog/"+plannerCatalogSchema+"/"+encodeURIComponent(pid)+".json"
+   : "/api/catalog?schema="+plannerCatalogSchema+"&profile="+encodeURIComponent(pid)+(manual?"&refresh="+Date.now():"");
+  const res=await fetch(url,{cache:manual?"no-store":"default",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
   if(!res.ok)throw new Error("HTTP "+res.status);
   const data=await res.json();if(!current())return;
+  if(staticCatalog)data.checkedAt=new Date().toISOString();
   const next=validLiveItems(data),checkedAt=Date.parse(data.checkedAt)||Date.now();
   haveLive=true;
   installCatalog(pid,next,catalogLabel(data,checkedAt),checkedAt);

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test tests.mjs",
     "build": "node --test tests.mjs && node build.mjs",
+    "build:pages": "node --test tests.mjs && node build.mjs --pages",
     "cache:update": "node scripts/update-item-cache.mjs",
     "cache:icons": "node scripts/cache-item-icons.mjs",
     "verify:bulk": "node --test scripts/bulk-verification.test.mjs && node --max-old-space-size=4096 scripts/bulk-verify.mjs"

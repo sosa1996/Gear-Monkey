@@ -10,11 +10,14 @@ async function normalizedCatalog(force=false){
  inFlight=(async()=>{
   const owned=await readOwnedCache(),audit={};
   const normalized=buildOwnedCatalog(owned,audit);
-  if(!normalized.some(i=>i.approved))throw new Error("No eligible gear records returned");
-  cache={normalized,audit,profiles:new Map(),rawCount:owned.raw.length,loadedAt:Date.now(),upstreamUpdatedAt:owned.manifest.upstream.updatedAt,lastWowheadScan:owned.direct.lastCompleteScan};
+  cache=createCatalogData(owned,normalized,audit);
   return cache;
  })();
  try{return await inFlight;}finally{inFlight=null;}
+}
+export function createCatalogData(owned,normalized,audit){
+ if(!normalized.some(i=>i.approved))throw new Error("No eligible gear records returned");
+ return {normalized,audit,profiles:new Map(),rawCount:owned.raw.length,loadedAt:Date.now(),upstreamUpdatedAt:owned.manifest.upstream.updatedAt,lastWowheadScan:owned.direct.lastCompleteScan};
 }
 function plannerItem(i){
  const {evidence,wowheadUrl,sourceVerification,guideSources,routes,updatedAt,levelScope,iconEvidence,iconFileDataIdEvidence,...item}=i;
@@ -37,6 +40,12 @@ function profileCatalog(data,pid,compact){
  data.profiles.set(key,result);
  return result;
 }
+export function catalogPayload(data,pid,compact){
+ const catalog=profileCatalog(data,pid,compact);
+ return {version:"Forever",checkedAt:new Date(data.loadedAt).toISOString(),rawCount:data.rawCount,
+  dataOrigin:"repository-owned-cache",upstreamUpdatedAt:data.upstreamUpdatedAt,lastWowheadScan:data.lastWowheadScan,
+  ...(compact?{}:{audit:data.audit}),...catalog};
+}
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store");
  if(req.method!=="GET"){
@@ -48,12 +57,10 @@ export default async function handler(req,res){
  try{
   const data=await normalizedCatalog(!!req.query?.refresh);
   const compact=req.query?.schema===String(plannerCatalogSchema);
-  const catalog=profileCatalog(data,pid,compact);
+  const catalog=catalogPayload(data,pid,compact);
   // The CDN only gets the remaining lifetime of this in-memory catalog.
   const remaining=Math.max(0,Math.floor((ttl-(Date.now()-data.loadedAt))/1000));
   res.setHeader("Cache-Control",req.query?.refresh?"no-store":`public, max-age=0, s-maxage=${remaining}`);
-  res.status(200).json({version:"Forever",checkedAt:new Date(data.loadedAt).toISOString(),rawCount:data.rawCount,
-   dataOrigin:"repository-owned-cache",upstreamUpdatedAt:data.upstreamUpdatedAt,lastWowheadScan:data.lastWowheadScan,
-   ...(compact?{}:{audit:data.audit}),...catalog});
+  res.status(200).json(catalog);
  }catch(err){console.error("Catalog refresh",err);res.setHeader("Cache-Control","no-store");res.status(503).json({error:"Forever data refresh unavailable. Try refreshing again."})}
 }

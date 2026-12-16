@@ -1,0 +1,58 @@
+name: Publish Gear Monkey to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Refresh Forever item cache, Bulk item verification]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gear-monkey-pages
+
+jobs:
+  publish:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run build:pages
+      - name: Publish the built site
+        env:
+          PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PAGES_DEPLOY_KEY" ]]; then
+            echo "::error::PAGES_DEPLOY_KEY is required to update the public site repository."
+            exit 1
+          fi
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
+          printf '%s\n' "$PAGES_DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_dir/known_hosts"
+          site_repo="$RUNNER_TEMP/gear-monkey-pages"
+          git clone --depth=1 --branch main git@github.com:gear-monkey/gear-monkey.github.io.git "$site_repo"
+          mkdir -p "$site_repo/site"
+          rsync -a --delete dist-pages/ "$site_repo/site/"
+          git -C "$site_repo" add -- site/
+          if git -C "$site_repo" diff --cached --quiet; then
+            echo 'The public site is already current.'
+            exit 0
+          fi
+          git -C "$site_repo" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish Gear Monkey'
+          git -C "$site_repo" push origin HEAD:main
