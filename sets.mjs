@@ -66,22 +66,45 @@ export function setLibrary(storage) {
   function remove(profile,id){
     const ids=list(profile),index=ids.indexOf(id);
     if(index<0||read(prefix+id)?.settings?.profile!==profile)return undefined;
-    const key=prefix+id;
-    try {
-      storage?.removeItem(key);
-      unsaved.delete(key);
-    } catch {
-      unsaved.add(key);
+    for(const key of [prefix+id,wishlistKey(id)]){
+      try {
+        storage?.removeItem(key);
+        unsaved.delete(key);
+      } catch {
+        unsaved.add(key);
+      }
+      memory.delete(key);
     }
-    memory.delete(key);
     ids.splice(index,1);
     const next=ids[index]??ids[index-1]??null;
     write(prefix+"list:"+profile,ids);
     if(read(prefix+"active:"+profile)===id)write(prefix+"active:"+profile,next);
     return next;
   }
+  // Keep personal progress out of share links, optimizer inputs and build autosaves.
+  const wishlistKey=id=>prefix+"wishlist:"+id;
+  function wishlist(id){
+    const entries=read(wishlistKey(id)),items=new Map();
+    if(Array.isArray(entries))for(const item of entries){
+      if(Number.isSafeInteger(item?.id)&&item.id>0&&typeof item.name==="string"){
+        items.set(item.id,{id:item.id,name:item.name,acquired:item.acquired===true});
+      }
+    }
+    return items;
+  }
+  function updateWishlist(profile,id,{add=[],remove,itemId,acquired}){
+    const items=wishlist(id);
+    if(!list(profile).includes(id))return items;
+    for(const item of add){
+      if(item&&!items.has(item.id))items.set(item.id,{id:item.id,name:item.name,acquired:false});
+    }
+    if(items.has(itemId)&&typeof acquired==="boolean")items.get(itemId).acquired=acquired;
+    if(remove!=null)items.delete(remove);
+    write(wishlistKey(id),[...items.values()]);
+    return items;
+  }
   return {
-    list, create, remove,
+    list, create, remove, wishlist, updateWishlist, wishlistKey,
     hasUnsaved: () => unsaved.size>0,
     get: id => read(prefix + id),
     put(id,build){

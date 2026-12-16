@@ -31,6 +31,7 @@ function loadSnapshot(){
 const options=(e,arr)=>e.replaceChildren(...arr.map(([v,t])=>node("option",{value:v,text:t})));
 let catalog=SEED.flatMap(expandRandomAffixes).map(generalUseItem),settings=defaults(),picks=[],status="Reviewed snapshot · "+REVIEWED_AT,refreshing=false,slot="",activeIndex=null,search="",sort="score",visibleLimit=100,research=false,pendingIds=null,locks=[],lockNotice="";
 const autoFillExclusions=new Map();
+let wishes=new Map();
 function profile(){return rogueModeProfile(PROFILES[settings.profile],settings)}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
 let storage;
@@ -90,7 +91,9 @@ function save(){if(currentId)library.put(currentId,buildData());}
 function activate(id){
  const build=library.get(id);
  if($("set-dialog").open)$("set-dialog").close();
+ if($("wishlist").open)$("wishlist").close();
  currentId=id;
+ wishes=library.wishlist(id);
  currentName=build.name;
  restore(build);
  slot="";activeIndex=null;search="";$("query").value="";lockNotice="";
@@ -162,7 +165,7 @@ $("set-form").addEventListener("submit",event=>{
 $("set-delete").addEventListener("click",()=>{
  const last=library.list(settings.profile).length===1;
  $("set-dialog-title").textContent="Delete gear set?";
- $("set-confirm-message").textContent="“"+currentName+"” will be permanently deleted."+
+ $("set-confirm-message").textContent="“"+currentName+"”"+(wishes.size?" and its wishlist":"")+" will be permanently deleted."+
   (last?" This is your only set for this spec. You’ll start with an empty set.":"");
  $("set-form").hidden=true;
  $("set-confirm").hidden=false;
@@ -497,12 +500,89 @@ function itemLink(i,icon=false,eager=false){
  if(icon)a.append(itemArtwork(i,eager));else a.textContent=displayText(i.name);
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
-function sourceText(i){
+function sourceText(i,allSources=false){
  if(i.tierOneVariant==="dropped")return i.routes.find(r=>r.type==="Raid")?.raidDependencies?.[0]||"TBD";
- const sources=i.routes.filter(r=>eligible({...i,routes:[r]})).map(r=>r.label);
+ const sources=i.routes.filter(r=>allSources||eligible({...i,routes:[r]})).map(r=>r.label);
  if(i.tierOneVariant==="crafted")return ["Crafted",sources[0]?.split(" · ")[0]].filter(Boolean).join(" · ");
  return sources.join(" / ");
 }
+function updateWishButton(button){
+ const entry=wishes.get(Number(button.dataset.wishId));
+ const state=entry?.acquired?"acquired":entry?"needed":"new";
+ const symbol=entry?.acquired?"✓":entry?"★":"☆";
+ const action=entry?"View in wishlist":"Add to wishlist";
+ button.dataset.state=state;
+ button.textContent=symbol+(button.classList.contains("wish-compact")?"":entry?.acquired?" Acquired":entry?" Listed":" Wishlist");
+ button.title=action+(entry?.acquired?" (acquired)":"");
+ button.setAttribute("aria-label",button.title+" · "+button.dataset.wishName);
+}
+function wishButton(item,compact=false){
+ const button=node("button",{type:"button",class:"wish-button"+(compact?" wish-compact":""),
+  "data-wish-id":item.id,"data-wish-name":item.name,onClick:event=>{
+   event.stopPropagation();
+   if(wishes.has(item.id))openWishlist(item.id);
+   else changeWishlist({add:[item]});
+  }});
+ updateWishButton(button);
+ return button;
+}
+function changeWishlist(change){
+ wishes=library.updateWishlist(settings.profile,currentId,change);
+ for(const button of document.querySelectorAll(".wish-button"))updateWishButton(button);
+ renderWishlist();
+}
+function openWishlist(id){
+ hideTip();
+ $("wish-filter").value="all";
+ $("wishlist").showModal();
+ renderWishlist();
+ $("wish-list").scrollTop=0;
+ if(id)$("wish-check-"+id)?.focus();
+}
+function renderWishlist(){
+ const entries=[...wishes.values()],done=entries.filter(i=>i.acquired).length;
+ $("wish-count").textContent=entries.length?done+"/"+entries.length:"";
+ if(!$("wishlist").open)return;
+ const list=$("wish-list"),filter=$("wish-filter").value;
+ const focusIndex=[...list.children].findIndex(row=>row.contains(document.activeElement));
+ const visible=entries.filter(i=>filter==="all"||i.acquired===(filter==="acquired"));
+ $("wish-set").textContent=currentName+" · "+profile().name;
+ $("wish-summary").textContent=done+" of "+entries.length+" acquired";
+ $("wish-progress").max=entries.length||1;
+ $("wish-progress").value=done;
+ $("wish-gear").disabled=!picks.some(i=>i&&!wishes.has(i.id));
+ $("wish-storage").textContent=library.hasUnsaved()?"Browser storage unavailable. Changes may be lost when you close this tab.":"Saved for this gear set in this browser. Shared links omit your wishlist.";
+ $("wish-empty").hidden=visible.length>0;
+ $("wish-empty").textContent=!entries.length?"Use ☆ on a gear slot or gearing option to start your wishlist.":filter==="needed"?"All items acquired!":"No items marked acquired yet.";
+ const byId=new Map(catalog.map(i=>[i.id,i]));
+ list.replaceChildren(...visible.map(({id,name,acquired})=>{
+  const item=byId.get(id);
+  const source=item&&(sourceText(item,true)||item.sourceLabels?.join(" / ")||"Source pending");
+  const info=item?[node("a",{class:"itemname q"+item.quality,href:"https://www.wowhead.com/forever/item="+(item.baseItemId||id),target:"_blank",rel:"noopener noreferrer",text:item.name}),
+   node("div",{class:"source",text:[item.slot,source].filter(Boolean).join(" · ")})]:
+   [node("span",{text:name}),node("div",{class:"source",text:"Item #"+id+" · Outside current catalog"})];
+  const toggle=node("button",{type:"button",id:"wish-check-"+id,class:"wish-check","aria-pressed":acquired,
+   "aria-label":"Acquired · "+name,text:acquired?"✓ Acquired":"Mark acquired",title:acquired?"Mark as still needed":"Mark acquired",
+   onClick:()=>changeWishlist({itemId:id,acquired:!acquired})});
+  const remove=node("button",{type:"button",class:"wish-remove","aria-label":"Remove from wishlist · "+name,title:"Remove from wishlist",text:"×",
+   onClick:()=>changeWishlist({remove:id})});
+  return node("li",{},[item?itemArtwork(item):node("span",{class:"emptyIcon",text:"?"}),node("div",{},info),node("div",{class:"wish-actions"},[toggle,remove])]);
+ }));
+ if(focusIndex>=0)(list.children[Math.min(focusIndex,visible.length-1)]?.querySelector(".wish-check")||$("wish-filter")).focus();
+}
+$("open-wishlist").addEventListener("click",()=>openWishlist());
+$("wish-filter").addEventListener("change",renderWishlist);
+$("wish-gear").addEventListener("click",()=>{
+ $("wish-filter").value="all";
+ changeWishlist({add:picks});
+});
+window.addEventListener("storage",event=>{
+ if(event.key===library.wishlistKey(currentId)){
+  wishes=library.wishlist(currentId);
+  for(const button of document.querySelectorAll(".wish-button"))updateWishButton(button);
+  renderWishlist();
+ }
+});
 function attachMetricTooltip(card,id,lines){
  card.classList.add("metric-with-tooltip");
  card.tabIndex=0;
@@ -583,7 +663,7 @@ function render(){
   const locked=isLocked(index);
   const active=activeIndex===index;
   const waiting=!i&&refreshing&&Number.isSafeInteger(pendingIds?.[index]);
-  const actions=[];
+  const actions=i?[wishButton(i,true)]:[];
   if(i||locked){
    const lockLabel=(locked?"Unlock ":"Lock ")+label;
    actions.push(node("button",{type:"button",class:"slot-lock"+(locked?" is-locked":""),text:locked?"🔒":"🔓","data-slot-lock":"","aria-pressed":locked,"aria-label":lockLabel,title:locked?"Unlock "+label+" to allow changes":"Lock "+label+" — keep this item during Autofill"}));
@@ -655,7 +735,7 @@ function render(){
   const equipOnRow=b.disabled?null:event=>{
    if(!event.target.closest("a, button"))b.click();
   };
-  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-ep":scoreHint,tabindex:scoreHint?0:null,"aria-label":scoreHint,text:locked?"Locked":worn?"Worn":blocked?(research?(unavailable?"Unavailable":"Source unverified"):"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
+  return node("div",{class:"itemrow"+(equipOnRow?" equippable":""),"data-item-slot":slot||gearSlot(i,p),onClick:equipOnRow},[itemLink(i,true),node("div",{},[itemLink(i),wishButton(i),source,...(research&&i.guideSources?.length?[node("a",{href:i.guideSources[0],target:"_blank",rel:"noopener noreferrer",text:"BiS guide"})]:[]),gearStatLine(i),...(setChange?[node("div",{class:"source",text:setChange})]:[]),...(procDps>0?[node("div",{class:"source",text:fmt(procDps)+" estimated proc DPS ("+p.slots[index]+")",title:"Single-target reference rotation, before mitigation."})]:[]),...(rawStatsOnly(i,settings)?[node("div",{class:"source",text:"Raw stats only"})]:[])]),node("div",{},[node("div",{class:"score","data-ep":scoreHint,tabindex:scoreHint?0:null,"aria-label":scoreHint,text:locked?"Locked":worn?"Worn":blocked?(research?(unavailable?"Unavailable":"Source unverified"):"Restricted"):Number.isFinite(value)?fmt(value)+" EP":"Restricted"}),b,...(research?[]:[exclusionButton]),...(blocked?[node("div",{class:"source",text:why})]:[])])]);
  }):[node("div",{class:"blank",text:"No items match these filters. Try widening your source, faction, quality or reputation limits."})]));
  if(!evaluated.length&&search){
   const exact=catalog.find(i=>searchText(i.name)===search&&i.classes.includes(p.className)&&gearSlot(i,p));
@@ -665,6 +745,7 @@ function render(){
  $("autofill").disabled=autofilling||unresolvedLocks();
  $("autofill").textContent=autofilling?"Optimizing gear…":"✦ Autofill best gear";$("clear").disabled=unresolvedLocks();
  renderAutoFillExclusions();
+ renderWishlist();
  $("unlock-all").disabled=locks.length===0;
  $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Autofill.");
  save();

@@ -228,6 +228,40 @@ test("Hunter ranged scoring, hand occupancy, saved talents and both combat modes
   }
  }
 });
+test("wishlist progress belongs to a saved set, independent of planned gear and shared builds",()=>{
+ const rows=new Map(),storage={getItem:k=>rows.get(k),setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
+ const sets=setLibrary(storage),profile="paladin-ret",build={settings:{profile},picks:[],locks:[]};
+ const a=sets.create(build,"Raid"),b=sets.create(build,"Dungeon");
+ const item={id:280925,name:"Justice Gauntlets"},variant={...item,id:1234};
+ assert.equal(sets.wishlist(a).size,0);
+ sets.updateWishlist(profile,a,{add:[item,null,item]});
+ const other=setLibrary(storage);
+ other.updateWishlist(profile,a,{itemId:item.id,acquired:true});
+ sets.put(a,{...build,name:"Renamed"});
+ const merged=sets.updateWishlist(profile,a,{add:[item,variant]});
+ assert.equal(merged.size,2);
+ assert.equal(merged.get(item.id).acquired,true);
+ assert.equal(merged.get(variant.id).acquired,false);
+ assert.equal(other.wishlist(b).size,0);
+ assert.deepEqual(other.get(a),{...build,name:"Renamed"});
+ assert.equal(other.updateWishlist(profile,a,{itemId:item.id,acquired:false}).get(item.id).acquired,false);
+ assert.equal(sets.updateWishlist(profile,a,{remove:item.id}).size,1);
+ sets.remove(profile,a);
+ other.updateWishlist(profile,a,{add:[item]});
+ assert.equal(rows.has(sets.wishlistKey(a)),false);
+});
+
+test("wishlist handles missing storage and rejects malformed saved entries",()=>{
+ const build={settings:{profile:"paladin-ret"},picks:[]};
+ const lib=setLibrary(null),id=lib.create(build,"Temporary");
+ lib.updateWishlist("paladin-ret",id,{add:[{id:42,name:"Ring"}]});
+ assert.equal(lib.wishlist(id).size,1);
+ assert.equal(lib.hasUnsaved(),true);
+ const data=[null,{id:"1",name:"bad"},{id:-1,name:"bad"},{id:7,name:"Hat",acquired:"false"}];
+ const restored=setLibrary({getItem:()=>JSON.stringify(data)}).wishlist("example");
+ assert.deepEqual([...restored.values()],[{id:7,name:"Hat",acquired:false}]);
+});
+
 test("a specialization retains multiple independent sets and shared snapshots round-trip",()=>{
  const records=new Map();
  const storage={getItem:key=>records.get(key),setItem:(key,value)=>records.set(key,value)};
