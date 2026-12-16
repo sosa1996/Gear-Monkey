@@ -34,13 +34,18 @@
   pointer-events: none;
 }
 
-:root:not(.legacy-view) :is(.top, .panel, .character-bar) {
+:root:not(.legacy-view) :is(.top, .panel, .character-bar, .gearing-tabs > :where(button)) {
   border: 14px solid #573323;
   border-image: url("./frame.webp") 13.5% / 1 / 0 round;
   border-radius: 0;
 }
 :root:not(.legacy-view) .top { border-width: 20px; }
 :root:not(.legacy-view) .character-bar { border-width: 10px; }
+:root:not(.legacy-view) .catalog {
+  --gearing-panel-border: 14px;
+  --gearing-tab-overlap: 5px;
+}
+:root:not(.legacy-view) .gearing-tabs button { border-width: 6px; }
 :root:not(.legacy-view) :is(.top, .panel, .character-bar)::before,
 :root:not(.legacy-view) :is(.top, .panel, .character-bar)::after { content: none; }
 :root:not(.legacy-view) .top .logo {
@@ -55,6 +60,7 @@
 @media (max-width: 700px) {
   :root:not(.legacy-view) .top { border-width: 13px; }
   :root:not(.legacy-view) .panel { border-width: 9px; }
+  :root:not(.legacy-view) .catalog { --gearing-panel-border: 9px; }
   :root:not(.legacy-view) .character-bar { border-width: 8px; }
   :root:not(.legacy-view) .top .logo { width: 56px; height: 48px; }
   :root:not(.legacy-view) .top .logo .mascot { height: calc(100% + 12px); }
