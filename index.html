@@ -171,22 +171,27 @@ footer.bottom{padding:12px 15px;border-top:1px solid #78613c}
 #share-dialog .share-status{display:block;min-height:1.5em;overflow-wrap:anywhere;color:var(--muted)}
 #share-dialog #wowsims-export-panel{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 
-/* Wishlist */
-.catalog>.panelhead{flex-wrap:wrap}
-#open-wishlist,.wish-button{color:var(--gold)}
+/* Gearing options tabs */
+.gearing-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 12px 0;border-bottom:1px solid var(--line)}
+.gearing-tabs button{min-height:42px;padding:8px;border-radius:4px 4px 0 0;white-space:normal}
+.gearing-tabs button[aria-selected=true]{color:var(--gold);background:var(--panel);border:1px solid var(--line);border-bottom:3px solid var(--gold)}
+#wish-count{margin-inline-start:3px;color:var(--muted);font-size:.85em;font-variant-numeric:tabular-nums}
+#wish-count:empty{display:none}
+.finder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}
+.finder-toolbar button{flex:none}
+.wish-button{color:var(--gold)}
 .itemrow .wish-button{display:inline-flex;align-items:center;gap:4px;margin:0 0 0 6px;padding:3px 6px;vertical-align:middle;line-height:1.2}
 .slot .wish-button{font-size:17px;line-height:1}
 .wish-button[data-state=needed]{border-color:var(--gold)}
 .wish-button[data-state=acquired],.wish-check[aria-pressed=true]{color:var(--green);border-color:var(--green)}
-#wishlist{width:min(40rem,calc(100vw - 24px));margin:auto;max-height:90dvh;padding:18px}
-#wishlist[open]{display:flex;flex-direction:column;gap:12px}
+#wishlist{display:flex;flex-direction:column;gap:12px}
 #wishlist button,#wishlist select{position:static;margin:0;min-height:34px;width:auto;font-size:13px}
 #wish-set,#wish-storage,#wish-empty{color:var(--muted);overflow-wrap:anywhere}
-#wish-set{font-size:14px;margin-top:-6px}
+#wish-set{font-size:14px}
 .wish-tools,.wish-progress{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 #wish-progress{flex:1;min-width:60px;height:12px;accent-color:var(--green)}
 #wish-summary{color:var(--gold);font-size:13px}
-#wish-list{list-style:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain}
+#wish-list{list-style:none;margin:0;padding:0}
 #wish-list li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 4px;border-top:1px solid var(--line)}
 #wish-list .itemname{white-space:normal;overflow-wrap:anywhere}
 #wish-list .source{overflow-wrap:anywhere}
@@ -195,9 +200,7 @@ footer.bottom{padding:12px 15px;border-top:1px solid #78613c}
 #wishlist .wish-remove:hover{color:#ffb2a8;border-color:#d58176}
 #wish-empty{margin:0;padding:16px 0;text-align:center}
 @media(max-width:540px){
- .options-title h2{flex-basis:100%}
  .itemrow .wish-button{min-height:30px;margin:4px 2px 2px 0;padding:4px 7px}
- #wishlist{padding:12px}
  #wish-list li{grid-template-columns:34px minmax(0,1fr)}
  .wish-actions{grid-column:2;justify-content:space-between}
  #wishlist .wish-tools>*{flex:1 1 115px;min-width:0;white-space:normal;padding:6px;font-size:12px}
@@ -255,20 +258,33 @@ try {
 </form></details></section>
 </div></aside>
 <section class="panel"><div class="panelhead"><h2>Gear Set</h2><div class="gear-header-actions"><span id="two-hand-wrap" hidden><button id="two-hand-mode" type="button" aria-label="2H · Two hander mode" aria-pressed="false" aria-describedby="two-hand-help">2H</button><span id="two-hand-help" class="raw-help" role="tooltip">Two hander mode. Turn on to use only two handed weapons. Turn off to show the off hand slot.</span></span><span id="rogue-mode-wrap" hidden><button id="rogue-mode" type="button" aria-label="Assassination active. Switch to Subtlety." aria-describedby="rogue-mode-help">Ass</button><span id="rogue-mode-help" class="raw-help" role="tooltip">Switches between Assassination and Subtlety specs.</span></span><span id="def-cap-wrap" hidden><button id="def-cap-mode" type="button" aria-label="Defense cap mode" aria-pressed="false" aria-describedby="def-cap-help">DEF CAP</button><span id="def-cap-help" class="raw-help" role="tooltip">Prioritize 440 total Defense, including talents and other bonus Defense. If the cap is unavailable, prioritize getting as close as possible. Once capped, use the usual stat weights.</span></span><select id="gear-set-choice" aria-label="Gear set"></select><button type="button" id="set-new">New set</button><button type="button" id="set-edit">Edit</button><button id="unlock-all" type="button">Unlock all</button><button id="clear" title="Clear unlocked slots">Clear</button></div></div><div class="body"><div id="summary" class="summary"></div><div id="lock-note" class="lock-note" role="status"></div><div id="gear" class="gear"></div><section id="gear-set-bonuses" class="gear-set-bonuses" aria-labelledby="gear-set-bonuses-label" hidden><h3 id="gear-set-bonuses-label">Active set bonuses</h3><div id="gear-set-bonuses-list"></div></section><div class="bottom">Choose an equipment slot in Gearing options. Lock a slot to keep its item during Autofill. Not a DPS simulation.</div></div></section>
-<section class="panel catalog"><div class="panelhead"><div class="options-title"><h2 id="browser-title">Gearing options</h2><button id="open-wishlist" type="button" aria-haspopup="dialog">★ Wishlist <span id="wish-count"></span></button><button id="open-blacklist" type="button">Blacklist</button></div><small id="count"></small></div><div id="status" class="status" role="status"></div><div class="body catalogcontrols"><div class="wide"><label for="query">Search gear</label><input id="query" type="search" placeholder="Name, dungeon, quest, source…"></div><div><label for="slot">Equipment slot</label><select id="slot"></select></div><div><label for="sort">Sort by</label><select id="sort"><option value="score">Upgrade score</option><option value="hit">Hit %</option><option value="exp">Expertise %</option><option value="str">Strength</option><option value="sp">Spell power</option><option value="dps">Weapon DPS</option><option value="name">Name</option></select></div></div><div class="body"><label class="check"><input id="research" type="checkbox"> Research items with unverified acquisition</label></div><div id="results" class="results"></div><div class="body"><button id="more" hidden>Show 100 more items</button></div></section>
-</main><footer class="bottom"><div class="notice"><strong>Early access catalog.</strong> World of Warcraft: Forever. Refresh imports high level gear from a Wowhead Forever data cache. Test, placeholder and unavailable items are excluded. Only supported acquisition routes can be equipped; research mode shows in-scope gear with unconfirmed sources or level requirements. Passive stats and supported set bonuses are scored. Weapon Raw stats and Trinket Raw stats independently limit ranking to weighted passive stats. Proc uptime and other set bonuses are not fully simulated.</div> Unofficial fan project. Catalog discovery review 14 December 2026. Source: Wowhead item tooltips for Forever and ForeverDB observations in game / auction listings. All game assets belong to their respective owners. <a href="https://www.wowhead.com/forever/" target="_blank" rel="noopener">Wowhead Forever</a> · <a href="https://foreverdb.net/" target="_blank" rel="noopener">ForeverDB</a>.</footer></div><dialog id="autofill-exclusions" class="autofill-exclusions" aria-labelledby="blacklist-title"><div class="dialog-head"><h2 id="blacklist-title">Blacklist</h2><button data-close>Close</button></div><p>Autofill skips these items for the current set.</p><p id="blacklist-empty">No items on the blacklist.</p><ul id="exclusions-list"></ul></dialog>
-<dialog id="wishlist" aria-labelledby="wish-title">
- <div class="dialog-head"><h2 id="wish-title">Wishlist</h2><button type="button" data-close>Close</button></div>
- <div id="wish-set"></div>
- <div class="wish-progress"><progress id="wish-progress" aria-label="Acquired items" max="1" value="0"></progress><span id="wish-summary" role="status"></span></div>
- <div class="wish-tools">
-  <select id="wish-filter" aria-label="Filter wishlist"><option value="all">All items</option><option value="needed">Still needed</option><option value="acquired">Acquired</option></select>
-  <button id="wish-gear" type="button">Add current gear</button>
+<section class="panel catalog" aria-labelledby="browser-title">
+ <div class="panelhead"><h2 id="browser-title">Gearing options</h2></div>
+ <div id="gearing-tabs" class="gearing-tabs" role="tablist" aria-labelledby="browser-title">
+  <button id="gear-finder-tab" type="button" role="tab" aria-controls="gear-finder" aria-selected="true">Gear Finder</button>
+  <button id="wishlist-tab" type="button" role="tab" aria-controls="wishlist" aria-selected="false" tabindex="-1">Wishlist <span id="wish-count" aria-hidden="true"></span></button>
  </div>
- <ul id="wish-list"></ul>
- <p id="wish-empty"></p>
- <small id="wish-storage"></small>
-</dialog>
+ <div id="gear-finder" role="tabpanel" aria-labelledby="gear-finder-tab" tabindex="0">
+  <div class="finder-toolbar"><small id="count"></small><button id="open-blacklist" type="button" aria-haspopup="dialog">Blacklist</button></div>
+  <div id="status" class="status" role="status"></div>
+  <div class="body catalogcontrols"><div class="wide"><label for="query">Search gear</label><input id="query" type="search" placeholder="Name, dungeon, quest, source…"></div><div><label for="slot">Equipment slot</label><select id="slot"></select></div><div><label for="sort">Sort by</label><select id="sort"><option value="score">Upgrade score</option><option value="hit">Hit %</option><option value="exp">Expertise %</option><option value="str">Strength</option><option value="sp">Spell power</option><option value="dps">Weapon DPS</option><option value="name">Name</option></select></div></div>
+  <div class="body"><label class="check"><input id="research" type="checkbox"> Research items with unverified acquisition</label></div>
+  <div id="results" class="results"></div>
+  <div class="body"><button id="more" hidden>Show 100 more items</button></div>
+ </div>
+ <div id="wishlist" class="body" role="tabpanel" aria-labelledby="wishlist-tab" tabindex="0" hidden>
+  <div id="wish-set"></div>
+  <div class="wish-progress"><progress id="wish-progress" aria-label="Acquired items" max="1" value="0"></progress><span id="wish-summary" role="status"></span></div>
+  <div class="wish-tools">
+   <select id="wish-filter" aria-label="Filter wishlist"><option value="all">All items</option><option value="needed">Still needed</option><option value="acquired">Acquired</option></select>
+   <button id="wish-gear" type="button">Add current gear</button>
+  </div>
+  <ul id="wish-list"></ul>
+  <p id="wish-empty"></p>
+  <small id="wish-storage"></small>
+ </div>
+</section>
+</main><footer class="bottom"><div class="notice"><strong>Early access catalog.</strong> World of Warcraft: Forever. Refresh imports high level gear from a Wowhead Forever data cache. Test, placeholder and unavailable items are excluded. Only supported acquisition routes can be equipped; research mode shows in-scope gear with unconfirmed sources or level requirements. Passive stats and supported set bonuses are scored. Weapon Raw stats and Trinket Raw stats independently limit ranking to weighted passive stats. Proc uptime and other set bonuses are not fully simulated.</div> Unofficial fan project. Catalog discovery review 14 December 2026. Source: Wowhead item tooltips for Forever and ForeverDB observations in game / auction listings. All game assets belong to their respective owners. <a href="https://www.wowhead.com/forever/" target="_blank" rel="noopener">Wowhead Forever</a> · <a href="https://foreverdb.net/" target="_blank" rel="noopener">ForeverDB</a>.</footer></div><dialog id="autofill-exclusions" class="autofill-exclusions" aria-labelledby="blacklist-title"><div class="dialog-head"><h2 id="blacklist-title">Blacklist</h2><button data-close>Close</button></div><p>Autofill skips these items for the current set.</p><p id="blacklist-empty">No items on the blacklist.</p><ul id="exclusions-list"></ul></dialog>
 <dialog id="set-dialog" aria-labelledby="set-dialog-title">
  <h2 id="set-dialog-title">New gear set</h2>
  <form id="set-form">

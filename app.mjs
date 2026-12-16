@@ -91,7 +91,6 @@ function save(){if(currentId)library.put(currentId,buildData());}
 function activate(id){
  const build=library.get(id);
  if($("set-dialog").open)$("set-dialog").close();
- if($("wishlist").open)$("wishlist").close();
  currentId=id;
  wishes=library.wishlist(id);
  currentName=build.name;
@@ -159,7 +158,7 @@ $("set-form").addEventListener("submit",event=>{
  event.preventDefault();
  const name=setName.value.trim();if(!name)return;
  setDialog.close();
- if(editingSet){currentName=name;save();showSets();return;}
+ if(editingSet){currentName=name;save();showSets();renderWishlist();return;}
  switchSet(library.create({settings:{...settings},picks:[]},name));
 });
 $("set-delete").addEventListener("click",()=>{
@@ -531,18 +530,26 @@ function changeWishlist(change){
  for(const button of document.querySelectorAll(".wish-button"))updateWishButton(button);
  renderWishlist();
 }
-function openWishlist(id){
+const gearingTabs=[$("gear-finder-tab"),$("wishlist-tab")];
+function selectGearingTab(selected){
  hideTip();
+ for(const tab of gearingTabs){
+  const active=tab===selected;
+  tab.setAttribute("aria-selected",String(active));
+  tab.tabIndex=active?0:-1;
+  $(tab.getAttribute("aria-controls")).hidden=!active;
+ }
+ if(selected===$("wishlist-tab"))renderWishlist();
+}
+function openWishlist(id){
  $("wish-filter").value="all";
- $("wishlist").showModal();
- renderWishlist();
- $("wish-list").scrollTop=0;
- if(id)$("wish-check-"+id)?.focus();
+ selectGearingTab($("wishlist-tab"));
+ $("wish-check-"+id)?.focus();
 }
 function renderWishlist(){
  const entries=[...wishes.values()],done=entries.filter(i=>i.acquired).length;
  $("wish-count").textContent=entries.length?done+"/"+entries.length:"";
- if(!$("wishlist").open)return;
+ if($("wishlist").hidden)return;
  const list=$("wish-list"),filter=$("wish-filter").value;
  const focusIndex=[...list.children].findIndex(row=>row.contains(document.activeElement));
  const visible=entries.filter(i=>filter==="all"||i.acquired===(filter==="acquired"));
@@ -570,7 +577,22 @@ function renderWishlist(){
  }));
  if(focusIndex>=0)(list.children[Math.min(focusIndex,visible.length-1)]?.querySelector(".wish-check")||$("wish-filter")).focus();
 }
-$("open-wishlist").addEventListener("click",()=>openWishlist());
+for(const tab of gearingTabs){
+ tab.addEventListener("click",()=>selectGearingTab(tab));
+ tab.addEventListener("keydown",event=>{
+  const index=gearingTabs.indexOf(tab);
+  const next={
+   ArrowLeft:(index-1+gearingTabs.length)%gearingTabs.length,
+   ArrowRight:(index+1)%gearingTabs.length,
+   Home:0,
+   End:gearingTabs.length-1
+  }[event.key];
+  if(!Number.isInteger(next))return;
+  event.preventDefault();
+  selectGearingTab(gearingTabs[next]);
+  gearingTabs[next].focus();
+ });
+}
 $("wish-filter").addEventListener("change",renderWishlist);
 $("wish-gear").addEventListener("click",()=>{
  $("wish-filter").value="all";
@@ -782,6 +804,7 @@ let searchTimer;
 function changed(){clearTimeout(searchTimer);visibleLimit=100;hideTip();render()}
 function setSlotFilter(next){
  slot=next.slot;activeIndex=next.activeIndex;
+ if($("gear-finder").hidden)selectGearingTab($("gear-finder-tab"));
  changed();$("results").scrollTop=0;
 }
 const characterPickers=document.querySelectorAll(".character-picker");
