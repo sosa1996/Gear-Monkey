@@ -211,12 +211,13 @@ export function generalUseItem(item){
   const {healing}=parseStats(item.tooltip);if(healing)item={...item,stats:{...item.stats,healing}};
  }
  if(item?.stats&&(item.stats.arcanePower===undefined&&/Arcane (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
+    item.stats.frostPower===undefined&&/Frost (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
     item.stats.shadowPower===undefined&&/Shadow (?:spells|(?:Spell )?Damage)/i.test(item.tooltip||"")||
     item.stats.feralSkill===undefined&&/Feral Combat(?: Skill)?\s*(?:by|\+)/i.test(item.tooltip||"")||
     item.stats.feralAP===undefined&&/Feral Attack Power|attack power by\s+[\d.]+\s+in (?:Cat|Bear|Dire Bear)/i.test(item.tooltip||"")||
     item.stats.armorPen===undefined&&/Armor Penetration|ignore.*armor/i.test(item.tooltip||""))){
   const parsed=parseStats(item.tooltip),supplement={};
-  for(const key of ["arcanePower","shadowPower","feralAP","feralSkill","armorPen"]){
+  for(const key of ["arcanePower","frostPower","shadowPower","feralAP","feralSkill","armorPen"]){
    if(parsed[key]!==undefined&&item.stats[key]===undefined)supplement[key]=parsed[key];
   }
   if(Object.keys(supplement).length)item={...item,stats:{...item.stats,...supplement}};
@@ -247,7 +248,7 @@ export function parseStats(t,filterCreatures=true){
  patterns.feralAP=/(?:\+([\d.]+)\s+Feral Attack Power|Increases? (?:your )?attack power by\s+([\d.]+)\s+in (?:Cat|Bear|Dire Bear)(?: Form)?\b)/i;
  patterns.feralSkill=/(?:Increased|Increases (?:your )?)\s*Feral Combat(?: Skill)?\s*(?:by\s+|\+)([\d.]+)/i;
  patterns.armorPen=/(?:\+([\d.]+)\s+Armor Penetration|Your attacks ignore\s+([\d.]+)\s+of (?:your target's )?armor)/i;
- for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"],["holyPower","Holy"],["arcanePower","Arcane"],["shadowPower","Shadow"]]){
+ for(const [key,school] of [["naturePower","Nature"],["firePower","Fire"],["frostPower","Frost"],["holyPower","Holy"],["arcanePower","Arcane"],["shadowPower","Shadow"]]){
   const bonus=s.match(new RegExp("(?:Increases damage done by "+school+" spells and effects by up to (\\d+)|\\+(\\d+) "+school+" (?:Spell )?Damage\\b)","i"));
   if(bonus)stats[key]=Number(bonus[1]||bonus[2]);
  }

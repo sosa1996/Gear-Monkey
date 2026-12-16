@@ -12,6 +12,8 @@ Priest defaults use the [WoWSims Forever v1.0.71 Priest presets](https://github.
 
 Warlock defaults use the [WoWSims Forever v1.0.71 Warlock presets](https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/warlock/dps): Wrack Affliction, Fire Brand Demonology, and Destruction. The weights and Tier 1 effects use 8,000 paired iterations per condition, seed 847189, on a 180 ± 5 second fight against a single level 63 raid enemy. EP uses the DPS gain from 100 spell power as its reference. Suppression starts at each rotation's preset rank and can be edited.
 
+Mage defaults use the Arcane, Fire, and Frost Incin rotations from the [WoWSims Forever v1.0.71 Mage presets](https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/mage/dps). Default weights and Manaflare Tier 1 effects use 8,000 paired iterations per condition, seed 847189, with a Gnome in pre-raid gear against a single level 63 raid enemy for 180 ± 5 seconds. EP uses the DPS gain from 100 spell power as its reference. Precision grants 6% spell hit at maximum rank.
+
 ### Wishlist
 
 Use the star on a gear slot or a result in **Gear Finder** to add an item, then click it again to remove that item. Switch to the **Wishlist** tab to add your current gear, track acquired items, filter by progress or remove entries. The same item ID appears once, even if equipped twice. Crafted and dropped versions with different IDs have independent progress.

@@ -18,6 +18,7 @@ const aliases={
  sp:["spellDamage","spellPower","sp"],healing:["healing","healingPower","bonusHealing"],
  mp5:["mp5","manaPer5","manaPer5Sec"],pen:["spellPen","spellPenetration","spellPiercing"],
  arcanePower:["arcaneDamage","arcaneSpellDamage","arcanePower"],firePower:["fireDamage","fireSpellDamage","firePower"],
+ frostPower:["frostDamage","frostSpellDamage","frostPower"],
  naturePower:["natureDamage","natureSpellDamage","naturePower"],holyPower:["holyDamage","holySpellDamage","holyPower"],
  shadowPower:["shadowDamage","shadowSpellDamage","shadowPower"],
  armor:["armor","armorBonus","bonusArmor"],armorPen:["armorPenetration","armorPen"],

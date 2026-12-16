@@ -87,6 +87,10 @@ export function measuredGain(before,after,control){
  return {dps:Number(delta.toFixed(2)),equivalent:Number((100*delta/(control-before)).toFixed(2))};
 }
 const specialEffects={
+ // WoWSims Forever v1.0.71 paired Manaflare comparisons.
+ "mage-arcane":{2098:{5:measuredGain(836.1248848858387,852.8987901812211,891.5757152460189)}},
+ "mage-fire":{2098:{5:measuredGain(957.4321769485583,966.0511480048766,1027.7771219208145)}},
+ "mage-frost":{2098:{5:measuredGain(890.5095865709591,925.964620331296,958.7108852387457)}},
  // WoWSims Forever v1.0.71 paired Life Tap comparisons.
  "warlock-aff":{2100:{5:measuredGain(993.2804264585563,994.6714941802983,1081.299491729434)}},
  "warlock-demo":{2100:{5:measuredGain(994.206292648951,999.4391644598024,1075.8992245795898)}},

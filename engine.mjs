@@ -263,6 +263,21 @@ PROFILES["warlock-demo"]={...warlockBase,name:"Demonology",specIcon:"spell_shado
 PROFILES["warlock-destro"]={...warlockBase,name:"Destruction",specIcon:"spell_shadow_rainoffire",spellSchools:["Fire","Shadow"],
  spellPowerDps:.75788,hitWeight:12.63,weights:{sp:1,firePower:.67,shadowPower:.35,int:.35,spirit:.13,pen:2.67,crit:10,spellCrit:10,haste:5.72,mp5:.28}
 };
+const mageBase={
+ ...clothCaster,className:"Mage",classIcon:"classicon_mage",role:"dps",spellCaster:true,spellHit:17,
+ source:"https://github.com/wowsims/forever/tree/v1.0.71/ui/specs/mage/dps",
+ races:Object.fromEntries(["Human","Gnome","High Order Skyborne","Orc","Undead","Troll"].map(race=>[race,warrior.races[race]])),
+ weapons:["Dagger","Sword"],talent:{name:"Precision",max:3,hitPerPoint:2}
+};
+PROFILES["mage-arcane"]={...mageBase,name:"Arcane",specIcon:"spell_arcane_blast",spellSchools:["Arcane","Fire"],
+ spellPowerDps:.54870,hitWeight:16.10,weights:{sp:1,arcanePower:.89,firePower:.11,int:.97,spirit:.19,pen:2.72,crit:9.10,spellCrit:9.10,haste:9.97,mp5:.25}
+};
+PROFILES["mage-fire"]={...mageBase,name:"Fire",specIcon:"spell_fire_firebolt02",spellSchools:["Fire","Arcane"],
+ spellPowerDps:.69454,hitWeight:17.82,weights:{sp:1,firePower:.87,arcanePower:.13,int:.37,spirit:.04,pen:2.18,crit:12.05,spellCrit:12.05,haste:1.03,mp5:.07}
+};
+PROFILES["mage-frost"]={...mageBase,name:"Frost",specIcon:"spell_frost_frostbolt02",spellSchools:["Frost"],
+ spellPowerDps:.69741,hitWeight:14.02,weights:{sp:1,frostPower:1,int:.46,spirit:.24,pen:2.10,crit:9.67,spellCrit:9.67,haste:9.06,mp5:.50}
+};
 export function rogueModeProfile(p,f){
  if(p.className!=="Rogue"||p.name!=="Daggers"||p.resolvedWeights||f?.rogueMode!=="sub")return p;
  return {...p,overcapHitWeight:24,weights:{...p.weights,crit:30,haste:30},source:"https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps"};
@@ -280,6 +295,7 @@ export function itemPowerBreakdown(p,f,item){
  if(w.arcanePower>0)add("Arcane SP",n(s,"arcanePower"));
  if(w.feralAP>0)add("Feral AP",n(s,"feralAP"));
  if(w.firePower>0)add("Fire SP",n(s,"firePower"));
+ if(w.frostPower>0)add("Frost SP",n(s,"frostPower"));
  if(w.shadowPower>0)add("Shadow SP",n(s,"shadowPower"));
  return out;
 }
@@ -379,7 +395,7 @@ export function selectCharacter(settings,field,value,profiles=PROFILES){
 export const MAX_STAT_WEIGHT=10000;
 // Imported scales can weight these already-parsed passive stats even when
 // the selected profile has no built-in weight for them.
-const optionalStatWeights=new Set(["armor","mp5","spirit","naturePower","arcanePower","firePower","holyPower","shadowPower","pen","armorPen"]);
+const optionalStatWeights=new Set(["armor","mp5","spirit","naturePower","arcanePower","firePower","frostPower","holyPower","shadowPower","pen","armorPen"]);
 export const supportsOptionalStatWeight=key=>optionalStatWeights.has(key);
 export function defaultStatWeights(p,preset){
  if(p.tankPresets)return {...p.tankPresets[tankPreset(p,preset)]};
