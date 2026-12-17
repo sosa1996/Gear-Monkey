@@ -888,7 +888,8 @@ function render(){
   metric("Healing power",fmt(s.healing),["Crit ",node("strong",{text:fmt(healer.crit)+"%"})],undefined,"Unbuffed level 60 spell crit with equipped gear"),
   metric("MP5",fmt(healer.mp5),["Spirit regen ",node("strong",{text:fmt(healer.spiritRegen)})],undefined,"Mana per 5 sec from Spirit outside the five-second rule")
  ]:[hitMetric,p.spellCaster?metric("Spell power",fmt(s.stats.sp||0),schoolPower):p.hunterSpec&&!p.meleeHunter?metric("Ranged attack power",fmt(hunterRangedAP(p,settings,s.stats)),"Gear, base stats and talents"):metric("Expertise",fmt(expertise)+"%",fmt(exp)+"% cap",exp?expertise/exp*100:0)];
- $("summary").replaceChildren(...primaryMetrics,...tankMetrics);
+ $("summary-primary").replaceChildren(...primaryMetrics);
+ $("summary-tank").replaceChildren(...tankMetrics);
  $("gear").replaceChildren(...p.slots.map((name,index)=>{
   if(settings.twoHandMode&&name==="Off Hand")return null;
   const i=picks[index],label=(settings.twoHandMode&&name==="Main Hand"?"Two-Hand":name)+(p.slots.filter(x=>x===name).length>1?" "+(p.slots.slice(0,index+1).filter(x=>x===name).length):"");
