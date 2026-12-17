@@ -1,6 +1,8 @@
 import {wowSimsItems} from "./sets.mjs";
 import {wowSimsRelease} from "./simulation-release.mjs";
 import {simulationResultCache} from "./simulation-cache.mjs";
+import {applySimConfig} from "./simulation-config.mjs";
+import {collectSimDetails} from "./simulation-details.mjs";
 
 export const simulationVersion=wowSimsRelease.version;
 export const simulationTargetErrorPct=0.1;
@@ -13,13 +15,16 @@ const races={
  "High Order Skyborne":"RaceHighOrderSkyborne","Windshaper Skyborne":"RaceWindshaperSkyborne"
 };
 
-export function simulationInput(settings,profile,picks,pendingIds){
+export function simPresetId(settings){
+ return settings.profile==="rogue-daggers"&&settings.rogueMode==="sub"?"rogue-sub":settings.profile;
+}
+
+export function simulationInput(settings,profile,picks,pendingIds,custom){
  if(settings.profile==="druid-resto"){
   throw new Error("WoWSims has a gear planner for Restoration Druid. Its healing simulator is unavailable.");
  }
- const preset=settings.profile==="rogue-daggers"&&settings.rogueMode==="sub"?"rogue-sub":settings.profile;
  return {
-  preset,role:profile.role,race:races[settings.race],
+  preset:simPresetId(settings),role:profile.role,race:races[settings.race],custom,
   items:wowSimsItems(profile,picks,pendingIds),
   names:Object.fromEntries(picks.filter(Boolean).map(item=>[item.baseItemId??item.id,item.name]))
  };
@@ -39,6 +44,7 @@ export function simulationRequest(input,presets,database,iterations){
  if(randomSuffixes.length!==suffixIds.size)throw new Error("This WoWSims build is missing an equipped item's random suffix.");
 
  const {raid,encounter}=structuredClone(preset);
+ applySimConfig(raid,encounter,input.custom);
  const player=raid.parties[0].players[0];
  // Only the active set supplies gear. The preset supplies talents, rotation and raid setup.
  player.race=input.race;
@@ -74,7 +80,7 @@ export function simulationSummary(result,request,role){
   role==="tank"?[["TPS",player.threat?.avg],["Damage taken / sec",player.dtps?.avg],dpsMetric]:[dpsMetric];
  if(metrics.some(([,value])=>!Number.isFinite(value)))throw new Error("WoWSims returned incomplete results.");
  return {
-  metrics,iterations:completed,duration:result.avgIterationDuration||request.encounter.duration,
+  metrics,details:result.details??collectSimDetails(result),iterations:completed,duration:result.avgIterationDuration||request.encounter.duration,
   ...(precision?{precision:{errorPct,targetErrorPct:precision.targetErrorPct,reachedTarget}}:{}),
   targets:request.encounter.targets.length
  };
@@ -86,6 +92,22 @@ let activeCacheBuild=simulationCacheBuild;
 const resultCache=new Map();
 const diskResults=simulationResultCache();
 
+function currentWorkerUrl(){
+ const url=new URL("simulation-worker.mjs",import.meta.url);
+ url.searchParams.set("retry",Date.now());
+ return url;
+}
+
+export async function runSimulationTrace(input,signal,expected){
+ const traceInput={...input,trace:true,expected:{version:expected.version,cacheBuild:expected.cacheBuild}};
+ try{return await runWorker(workerUrl,traceInput,signal,()=>{});}
+ catch(error){
+  if(!(error instanceof SimulationStartupError))throw error;
+  signal.throwIfAborted();
+  return runWorker(currentWorkerUrl(),traceInput,signal,()=>{});
+ }
+}
+
 function rememberResult(key,result){
  if(resultCache.size>=32)resultCache.delete(resultCache.keys().next().value);
  resultCache.set(key,result);
@@ -93,7 +115,7 @@ function rememberResult(key,result){
 
 export async function runSetSimulation(input,{signal,onRunning,onRetry,onProgress}){
  signal.throwIfAborted();
- const key=JSON.stringify([input.preset,input.role,input.race,input.items]);
+ const key=JSON.stringify([input.preset,input.role,input.race,input.items,input.custom]);
  const cached=resultCache.get(key)??await diskResults.read(activeCacheBuild,key);
  signal.throwIfAborted();
  if(cached){
@@ -107,8 +129,7 @@ export async function runSetSimulation(input,{signal,onRunning,onRetry,onProgres
   if(!(error instanceof SimulationStartupError))throw error;
   signal.throwIfAborted();
   // A tab can outlive its deployed bundle. The stable entry loads the current worker.
-  const currentWorker=new URL("simulation-worker.mjs",import.meta.url);
-  currentWorker.searchParams.set("retry",Date.now());
+  const currentWorker=currentWorkerUrl();
   onRetry?.();
   result=await runWorker(currentWorker,input,signal,onRunning,onProgress);
   workerUrl=currentWorker;

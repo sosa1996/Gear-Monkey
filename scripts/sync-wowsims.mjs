@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { wowSimsRelease } from "../simulation-release.mjs";
+import { simAdvancedData,talentClasses } from "./wowsims-advanced-data.mjs";
 
 const assets = new URL("../assets/wowsims/", import.meta.url);
 const sourceFile = new URL("../simulation-release.mjs", import.meta.url);
@@ -125,6 +126,9 @@ const candidate = {
  engineSha256:createHash("sha256").update(engineZip).digest("hex")
 };
 const database = simDatabase(core,leftovers);
+const trees = Object.fromEntries(await Promise.all(talentClasses.map(async className=>
+ [className,await json(raw+"wowsims/forever/"+live.commit+"/ui/sim/talents/trees/"+className+".json")])));
+const advanced = simAdvancedData(core,trees);
 await verifyEngine(runtime,engine,database);
 console.log("Checked WoWSims "+version+" from "+live.commit+".");
 if(verifyOnly)process.exit(0);
@@ -132,6 +136,7 @@ if(verifyOnly)process.exit(0);
 await Promise.all([
  writeFile(new URL("engine-"+version+".wasm.gz",assets),engineZip),
  writeFile(new URL("sim-data-"+version+".json.gz",assets),gzipSync(JSON.stringify(database),{level:9})),
+ writeFile(new URL("sim-advanced-"+version+".json.gz",assets),gzipSync(JSON.stringify(advanced),{level:9})),
  writeFile(new URL("wasm_exec-"+version+".js",assets),runtime),
  writeFile(new URL("LICENSE-WoWSims.txt",assets),mit),
  writeFile(new URL("LICENSE-Go.txt",assets),goLicense)
@@ -142,6 +147,7 @@ if(version!==wowSimsRelease.version){
  await Promise.all([
   unlink(new URL("engine-"+wowSimsRelease.version+".wasm.gz",assets)),
   unlink(new URL("sim-data-"+wowSimsRelease.version+".json.gz",assets)),
+  unlink(new URL("sim-advanced-"+wowSimsRelease.version+".json.gz",assets)),
   unlink(new URL("wasm_exec-"+wowSimsRelease.version+".js",assets))
  ]);
 }

@@ -1,7 +1,7 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
-import {runSetSimulation,simulationInput,simulationTargetErrorPct} from "./simulation.mjs";
+import {runSetSimulation,runSimulationTrace,simPresetId,simulationInput,simulationTargetErrorPct} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
@@ -1051,6 +1051,7 @@ function render(){
   activeSimulation=null;
   $("sim-results").hidden=true;
   $("sim-set").textContent="Sim DPS";
+  simAdvanced?.refresh();
  }
  save();
  if(library.hasUnsaved())$("lock-note").textContent+=" Browser storage unavailable. Copy your share link before closing this tab.";
@@ -1187,10 +1188,42 @@ $("autofill").addEventListener("click",async()=>{
  }catch(err){lockNotice=err.message;}
  finally{autofilling=false;render();}
 });
+let simAdvanced;
+$("sim-advanced-dialog").addEventListener("close",()=>$("sim-advanced").focus({preventScroll:true}));
+function savedSimOptions(){return library.simOptions(currentId,simPresetId(settings));}
 function simulationSetKey(){
  return JSON.stringify([currentId,settings.profile,settings.race,settings.rogueMode,
-  pendingIds||picks.map(item=>item?.id??null)]);
+  pendingIds||picks.map(item=>item?.id??null),savedSimOptions()]);
 }
+$("sim-advanced").addEventListener("click",async()=>{
+ const button=$("sim-advanced");
+ button.disabled=true;
+ try{
+  if(!simAdvanced){
+   const {createSimAdvanced}=await import("./simulation-advanced.mjs");
+   simAdvanced=createSimAdvanced($("sim-advanced-dialog"),{
+    current:()=>({id:currentId,spec:simPresetId(settings),className:profile().className.toLowerCase(),options:savedSimOptions()}),
+    presets:spec=>library.simPresets(spec),
+    savePreset:(spec,name,options)=>library.saveSimPreset(spec,name,options),
+    save:(context,options)=>{
+     if(context.id!==currentId||context.spec!==simPresetId(settings))return false;
+     const saved=library.saveSimOptions(settings.profile,currentId,context.spec,options);
+     if(saved)render();
+     return saved;
+    },
+    result:()=>({result:activeSimulation?.result,running:activeSimulation?.running,progress:activeSimulation?.progress,error:activeSimulation?.error}),
+    trace:(result,signal)=>{
+     if(activeSimulation?.result!==result||!activeSimulation.resultInput)throw new Error("Run Sim DPS for the current set first.");
+     return runSimulationTrace(activeSimulation.resultInput,signal,result);
+    },
+    run:()=>$("sim-set").click()
+   });
+  }
+  button.disabled=false;
+  if(profile().role!=="healer")await simAdvanced.open();
+ }catch(error){$("sim-link-feedback").textContent=error.message;}
+ finally{button.disabled=false;}
+});
 const simNumber=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 function showSimMetrics(entries=[]){
  $("sim-metrics").replaceChildren(...entries.map(([label,value,deviation])=>{
@@ -1207,22 +1240,25 @@ $("sim-set").addEventListener("click",async()=>{
   activeSimulation.controller.abort();
   showSimMetrics(activeSimulation.result?.metrics);
   feedback.textContent="Simulation canceled.";
+  activeSimulation.error=feedback.textContent;
   return;
  }
- const sim={key:simulationSetKey(),controller:new AbortController(),running:true,result:activeSimulation?.result};
+ const sim={key:simulationSetKey(),controller:new AbortController(),running:true,result:activeSimulation?.result,resultInput:activeSimulation?.resultInput};
  activeSimulation=sim;
  $("sim-results").hidden=false;
  showSimMetrics(sim.result?.metrics);
  try{
-  const input=simulationInput(settings,profile(),picks,pendingIds);
+  const input=simulationInput(settings,profile(),picks,pendingIds,savedSimOptions());
   const percent=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
   button.textContent="Cancel sim";
   feedback.textContent="Loading WoWSims…";
+  simAdvanced?.refresh();
   const result=await runSetSimulation(input,{
    signal:sim.controller.signal,
    onRetry:()=>{feedback.textContent="Refreshing WoWSims…";},
    onProgress:({iterations,errorPct,averageDps})=>{
     if(activeSimulation===sim&&!sim.controller.signal.aborted){
+     sim.progress={iterations,errorPct,averageDps};
      if(Number.isFinite(averageDps)){
       const estimate=$("sim-metrics").querySelector("[data-running-dps]");
       if(estimate)estimate.textContent=simNumber.format(averageDps);
@@ -1231,6 +1267,7 @@ $("sim-set").addEventListener("click",async()=>{
       ]));
      }
      feedback.textContent=fmt(iterations)+" iterations · ±"+percent.format(errorPct)+"% so far · Target ±"+percent.format(simulationTargetErrorPct)+"%";
+     simAdvanced?.progress();
     }
    },
    onRunning:()=>{
@@ -1239,6 +1276,7 @@ $("sim-set").addEventListener("click",async()=>{
   });
   if(activeSimulation!==sim||sim.controller.signal.aborted)return;
   sim.result=result;
+  sim.resultInput=input;
   showSimMetrics(result.metrics);
   const scenario=input.role==="healer"?"Healing targets":result.targets+" enemy target"+(result.targets===1?"":"s");
   const precision=result.precision;
@@ -1246,10 +1284,10 @@ $("sim-set").addEventListener("click",async()=>{
   const accuracy=precision?" · ±"+percent.format(precision.errorPct)+"% on average "+precisionMetric+(precision.reachedTarget?"":" (iteration limit reached)"):"";
   feedback.textContent=simNumber.format(result.iterations)+" iterations"+accuracy+" · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version+(result.cached?" · Cached result":"");
  }catch(err){
-  if(activeSimulation===sim&&!sim.controller.signal.aborted){showSimMetrics(sim.result?.metrics);feedback.textContent=err.message;}
+  if(activeSimulation===sim&&!sim.controller.signal.aborted){showSimMetrics(sim.result?.metrics);sim.error=err.message;feedback.textContent=err.message;}
  }finally{
   sim.running=false;
-  if(activeSimulation===sim)button.textContent="Sim DPS";
+  if(activeSimulation===sim){button.textContent="Sim DPS";simAdvanced?.refresh();}
  }
 });
 async function openWowSims(event,feedback){

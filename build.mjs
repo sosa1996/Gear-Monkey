@@ -11,7 +11,7 @@ import {plannerCatalogSchema} from "./performance.mjs";
 import {wowSimsRelease} from "./simulation-release.mjs";
 const pages=process.argv.includes("--pages");
 const output=pages?"dist-pages":"dist";
-const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-release.mjs"];
+const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-config.mjs","simulation-details.mjs","simulation-advanced.mjs","simulation-release.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const simulatorDigest=createHash("sha256");
 for(const [name,source] of Object.entries(sources))if(name.startsWith("simulation"))simulatorDigest.update(source);
@@ -56,7 +56,9 @@ const uncovered=owned.reviewed.filter(i=>!availableIcons.has("item-"+i.id+".jpg"
 console.log("Reviewed item artwork: "+(owned.reviewed.length-uncovered.length)+"/"+owned.reviewed.length+" available locally");
 if(uncovered.length)console.warn("Reviewed items without local artwork: "+uncovered.map(i=>i.id+" "+i.name).join("; "));
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
-const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker|armor-effects|weight-presets|simulation|simulation-worker|simulation-precision|simulation-cache|simulation-release)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
+const entryFiles=new Set(names);
+const rewrite=source=>source.replace(/(["'])\.\/([a-z-]+)\.mjs\1/g,(original,quote,name)=>
+ entryFiles.has(name+".mjs")?quote+"./"+name+"."+version+".mjs"+quote:original);
 await copyFile("favicon.ico",output+"/favicon.ico");
 await cp("downranking",output+"/downranking",{recursive:true});
 await copyFile("tier-one-wowsims.csv",output+"/tier-one-wowsims.csv");

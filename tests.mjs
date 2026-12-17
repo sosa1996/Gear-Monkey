@@ -5,6 +5,8 @@ import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowS
 import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
 import {simulationResultCache} from "./simulation-cache.mjs";
+import {defaultSimConfig,simTalentIssue} from "./simulation-config.mjs";
+import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
@@ -1841,11 +1843,30 @@ test("WoWSims precision stops between the iteration floor and cap and combines r
  assert.ok(capped.errorPct>0.01);
 });
 
+test("Advanced WoWSims choices are saved per set and presets are scoped to a spec",()=>{
+ const library=setLibrary(null),build={settings:{profile:"paladin-ret"},picks:[]};
+ const first=library.create(build,"First"),second=library.create(build,"Second");
+ const options={duration:24,variation:4,count:2,enemyType:"MobTypeUndead"};
+ assert.equal(library.saveSimOptions("paladin-ret",first,"paladin-ret",options),true);
+ assert.deepEqual(library.simOptions(first,"paladin-ret"),options);
+ assert.equal(library.simOptions(second,"paladin-ret"),undefined);
+ assert.deepEqual(library.saveSimPreset("paladin-ret","Undead",options),{name:"Undead",options});
+ assert.deepEqual(library.simPresets("paladin-prot"),[]);
+ assert.equal(library.simPresets("paladin-ret").length,1);
+ library.remove("paladin-ret",first);
+ assert.equal(library.simOptions(first,"paladin-ret"),undefined);
+ assert.equal(library.saveSimOptions("paladin-ret",first,"paladin-ret",options),false);
+});
+
 test("The inline WoWSims engine uses the active gear and produces real damage, tank and healing results",async()=>{
  const asset=(name,ext)=>gunzipSync(readFileSync(new URL("./assets/wowsims/"+name+"-"+simulationVersion+ext+".gz",import.meta.url)));
  const presets=JSON.parse(gunzipSync(readFileSync(new URL("./assets/wowsims/sim-presets.json.gz",import.meta.url))));
  const database=JSON.parse(asset("sim-data",".json"));
+ const editor=JSON.parse(asset("sim-advanced",".json"));
  for(const id of Object.keys(PROFILES))if(id!=="druid-resto")assert.ok(presets[id],id);
+ for(const [id,preset] of Object.entries(presets)){
+  assert.equal(simTalentIssue(editor.talents[id.split("-")[0]],defaultSimConfig(preset).talents),"",id);
+ }
  assert.ok(presets["rogue-sub"]);
  assert.throws(()=>simulationInput(defaults(PROFILES["druid-resto"]),PROFILES["druid-resto"],[]),/healing simulator is unavailable/);
  assert.throws(()=>simulationInput(defaults(p),p,[]),/Equip at least one/);
@@ -1901,6 +1922,27 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  assert.ok(Math.abs(parallel.metrics[0][1]-native.metrics[0][1])<1e-8);
  assert.ok(Math.abs(parallel.metrics[0][2]-native.metrics[0][2])<1e-8);
  assert.ok(Math.abs(parallel.precision.errorPct-native.precision.errorPct)<1e-8);
+ const custom=defaultSimConfig(presets["paladin-ret"]);
+ Object.assign(custom,{duration:24,variation:4,count:2,enemyType:"MobTypeUndead"});
+ custom.consumables={foodId:13933,flaskId:13510};
+ custom.talents=custom.talents.slice(0,-1);
+ custom.rotation.priorityList.reverse();
+ const modified=simulationRequest({...input,custom},presets,database,1);
+ assert.equal(modified.encounter.duration,24);
+ assert.equal(modified.encounter.durationVariation,4);
+ assert.deepEqual(modified.encounter.targets.map(target=>target.mobType),["MobTypeUndead","MobTypeUndead"]);
+ const player=modified.raid.parties[0].players[0];
+ assert.equal(player.consumables.foodId,13933);
+ assert.equal(player.talentsString,custom.talents);
+ assert.deepEqual(player.rotation,custom.rotation);
+ modified.simOptions.debug=true;
+ const actual=simulate(modified),summary=simulationSummary(actual,modified,input.role);
+ assert.ok(summary.duration>=20&&summary.duration<=28);
+ assert.ok(summary.details.damage.length&&summary.details.casts.length&&summary.details.buffs.length);
+ const totalDamage=summary.details.damage.reduce((sum,row)=>sum+row.values[0],0);
+ assert.ok(Math.abs(totalDamage-summary.metrics[0][1]*summary.duration)<1e-6);
+ assert.equal(new Set(summary.details.debuffs.map(row=>row.unit)).size,2);
+ assert.ok(simTimeline(actual.logs).length>0);
 });
 
 test("reusing the current set baseline preserves candidate plans and scores",()=>{
