@@ -40,6 +40,12 @@ export function savedEnchants(value,count){
  return value.slice(0,count).map(id=>enchantsById.has(id)?id:null);
 }
 
+export function enchantLabel(enchant,{short=false,disambiguate=false}={}){
+ const {name,description}=enchant;
+ if(description&&description!==name&&(disambiguate||/\barcanum\b/i.test(name)))return name+" · "+description;
+ return short&&description?description:name;
+}
+
 const statKeys=["str","agi","sta","int","healing","sp","arcanePower","firePower","frostPower","holyPower","naturePower","shadowPower",
  "pen","spirit","ap","rap","feralAP","hit","crit","haste","armorPen","exp","def","block","blockValue","dodge","parry",
  "armor","armor","health","mana","mp5","arcaneRes","fireRes","frostRes","natureRes","shadowRes",null,"armor","hp5"];

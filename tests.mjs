@@ -9,7 +9,7 @@ import {simulationResultCache} from "./simulation-cache.mjs";
 import {defaultSimConfig,simTalentIssue,checkSimRotation,simConsumeFields,simConsumeOptions} from "./simulation-config.mjs";
 import {tooltipText} from "./simulation-tooltip-text.mjs";
 import {orderSimConsumables} from "./simulation-consumable-order.mjs";
-import {enchantOptions,savedEnchants,selectedEnchant} from "./enchants.mjs";
+import {enchantLabel,enchantOptions,savedEnchants,selectedEnchant} from "./enchants.mjs";
 import {rotationSchemaIssue} from "./simulation-rotation-editor.mjs";
 import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
@@ -1772,6 +1772,9 @@ test("Permanent enchants fit the correct items and affect gear ranking and expor
  const warrior=PROFILES["warrior-fury"],f=defaults(warrior),hunter=PROFILES["hunter-bm"],mage=PROFILES["mage-fire"];
  const head=byId.get(12640),oneHand=byId.get(12791),twoHand=byId.get(12592),shield=byId.get(1168),bow=byId.get(18323);
  assert.ok(selectedEnchant(head,warrior,2583));
+ assert.equal(enchantLabel(selectedEnchant(head,warrior,2544)),"Arcanum of Focus · Healing and Spell Damage +8");
+ assert.equal(enchantLabel(selectedEnchant(head,warrior,2545),{short:true}),"Arcanum of Protection · Dodge +1%");
+ assert.equal(enchantLabel(selectedEnchant(oneHand,warrior,1900)),"Enchant Weapon - Crusader");
  assert.equal(selectedEnchant(head,mage,2583),undefined);
  assert.equal(selectedEnchant(oneHand,warrior,34),undefined);
  assert.ok(selectedEnchant(twoHand,warrior,34));
