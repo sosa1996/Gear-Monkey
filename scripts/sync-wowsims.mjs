@@ -4,6 +4,7 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { wowSimsRelease } from "../simulation-release.mjs";
 import { simAdvancedData,talentClasses } from "./wowsims-advanced-data.mjs";
+import { aplProtos } from "./wowsims-apl-schema.mjs";
 
 const assets = new URL("../assets/wowsims/", import.meta.url);
 const sourceFile = new URL("../simulation-release.mjs", import.meta.url);
@@ -128,7 +129,8 @@ const candidate = {
 const database = simDatabase(core,leftovers);
 const trees = Object.fromEntries(await Promise.all(talentClasses.map(async className=>
  [className,await json(raw+"wowsims/forever/"+live.commit+"/ui/sim/talents/trees/"+className+".json")])));
-const advanced = simAdvancedData(core,trees);
+const protos = await Promise.all(aplProtos.map(async file=>(await request(raw+"wowsims/forever/"+live.commit+"/proto/"+file+".proto")).text()));
+const advanced = simAdvancedData(core,trees,protos,leftovers.items);
 await verifyEngine(runtime,engine,database);
 console.log("Checked WoWSims "+version+" from "+live.commit+".");
 if(verifyOnly)process.exit(0);

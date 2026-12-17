@@ -5,7 +5,8 @@ import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowS
 import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
 import {simulationResultCache} from "./simulation-cache.mjs";
-import {defaultSimConfig,simTalentIssue} from "./simulation-config.mjs";
+import {defaultSimConfig,simTalentIssue,checkSimRotation,simConsumeFields,simConsumeOptions} from "./simulation-config.mjs";
+import {rotationSchemaIssue} from "./simulation-rotation-editor.mjs";
 import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
@@ -1865,8 +1866,16 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  const editor=JSON.parse(asset("sim-advanced",".json"));
  for(const id of Object.keys(PROFILES))if(id!=="druid-resto")assert.ok(presets[id],id);
  for(const [id,preset] of Object.entries(presets)){
-  assert.equal(simTalentIssue(editor.talents[id.split("-")[0]],defaultSimConfig(preset).talents),"",id);
+  const defaults=defaultSimConfig(preset),trees=editor.talents[id.split("-")[0]];
+  assert.equal(simTalentIssue(trees,defaults.talents),"",id);
+  assert.ok(trees.every(tree=>tree.talents.every(talent=>[0,1,2,3].includes(talent.col)&&editor.spellIcons[talent.spellId])),id);
+  assert.equal(rotationSchemaIssue(editor.apl,defaults.rotation),"",id);
  }
+ const invalid={type:"TypeAPL",priorityList:[{action:{castSpell:{spellId:{spellId:10314}},wait:{}}}]};
+ assert.match(rotationSchemaIssue(editor.apl,invalid),/one action/);
+ assert.throws(()=>checkSimRotation({type:"TypeAPL",priorityList:[{action:{}}]}),/enabled rotation entry/);
+ const foodField=simConsumeFields.find(([key])=>key==="foodId");
+ assert.ok(simConsumeOptions(editor.consumables,foodField,2).some(item=>item.id===13933&&editor.itemIcons[item.id]));
  assert.ok(presets["rogue-sub"]);
  assert.throws(()=>simulationInput(defaults(PROFILES["druid-resto"]),PROFILES["druid-resto"],[]),/healing simulator is unavailable/);
  assert.throws(()=>simulationInput(defaults(p),p,[]),/Equip at least one/);

@@ -1,7 +1,7 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
-import {runSetSimulation,runSimulationTrace,simPresetId,simulationInput,simulationTargetErrorPct} from "./simulation.mjs";
+import {runSetSimulation,runSimulationSpellbook,runSimulationTrace,simPresetId,simulationInput,simulationTargetErrorPct} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
@@ -1202,7 +1202,12 @@ $("sim-advanced").addEventListener("click",async()=>{
   if(!simAdvanced){
    const {createSimAdvanced}=await import("./simulation-advanced.mjs");
    simAdvanced=createSimAdvanced($("sim-advanced-dialog"),{
-    current:()=>({id:currentId,spec:simPresetId(settings),className:profile().className.toLowerCase(),options:savedSimOptions()}),
+    current:()=>{
+     const slots=profile().slots;
+     const itemId=slot=>{const item=picks[slots.indexOf(slot)];return item?.baseItemId??item?.id;};
+     return {id:currentId,spec:simPresetId(settings),className:profile().className.toLowerCase(),race:settings.race,
+      equipment:{main:itemId("Main Hand"),off:itemId("Off Hand")},options:savedSimOptions()};
+    },
     presets:spec=>library.simPresets(spec),
     savePreset:(spec,name,options)=>library.saveSimPreset(spec,name,options),
     save:(context,options)=>{
@@ -1216,6 +1221,7 @@ $("sim-advanced").addEventListener("click",async()=>{
      if(activeSimulation?.result!==result||!activeSimulation.resultInput)throw new Error("Run Sim DPS for the current set first.");
      return runSimulationTrace(activeSimulation.resultInput,signal,result);
     },
+    spellbook:(options,signal)=>runSimulationSpellbook(simulationInput(settings,profile(),picks,pendingIds,options,true),signal),
     run:()=>$("sim-set").click()
    });
   }

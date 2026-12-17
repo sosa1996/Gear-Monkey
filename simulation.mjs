@@ -19,13 +19,13 @@ export function simPresetId(settings){
  return settings.profile==="rogue-daggers"&&settings.rogueMode==="sub"?"rogue-sub":settings.profile;
 }
 
-export function simulationInput(settings,profile,picks,pendingIds,custom){
+export function simulationInput(settings,profile,picks,pendingIds,custom,allowEmpty=false){
  if(settings.profile==="druid-resto"){
   throw new Error("WoWSims has a gear planner for Restoration Druid. Its healing simulator is unavailable.");
  }
  return {
   preset:simPresetId(settings),role:profile.role,race:races[settings.race],custom,
-  items:wowSimsItems(profile,picks,pendingIds),
+  items:wowSimsItems(profile,picks,pendingIds,allowEmpty),
   names:Object.fromEntries(picks.filter(Boolean).map(item=>[item.baseItemId??item.id,item.name]))
  };
 }
@@ -99,12 +99,17 @@ function currentWorkerUrl(){
 }
 
 export async function runSimulationTrace(input,signal,expected){
- const traceInput={...input,trace:true,expected:{version:expected.version,cacheBuild:expected.cacheBuild}};
- try{return await runWorker(workerUrl,traceInput,signal,()=>{});}
+ return runSimulatorTool({...input,trace:true,expected:{version:expected.version,cacheBuild:expected.cacheBuild}},signal);
+}
+
+export function runSimulationSpellbook(input,signal){return runSimulatorTool({...input,spellbook:true},signal);}
+
+async function runSimulatorTool(input,signal){
+ try{return await runWorker(workerUrl,input,signal,()=>{});}
  catch(error){
   if(!(error instanceof SimulationStartupError))throw error;
   signal.throwIfAborted();
-  return runWorker(currentWorkerUrl(),traceInput,signal,()=>{});
+  return runWorker(currentWorkerUrl(),input,signal,()=>{});
  }
 }
 
