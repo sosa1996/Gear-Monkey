@@ -1010,7 +1010,7 @@ function render(){
   activeSimulation.controller.abort();
   activeSimulation=null;
   $("sim-results").hidden=true;
-  $("sim-set").textContent="Sim current set";
+  $("sim-set").textContent="Sim DPS";
  }
  save();
  if(library.hasUnsaved())$("lock-note").textContent+=" Browser storage unavailable. Copy your share link before closing this tab.";
@@ -1174,10 +1174,10 @@ $("sim-set").addEventListener("click",async()=>{
   });
   if(activeSimulation!==sim||sim.controller.signal.aborted)return;
   const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
-  metrics.replaceChildren(...result.metrics.map(([label,value,margin])=>{
+  metrics.replaceChildren(...result.metrics.map(([label,value,deviation])=>{
    const amount=node("dd",{text:number.format(value)});
-   if(margin!=null)amount.append(" ",node("span",{
-    class:"sim-margin",title:"95% confidence margin for the average DPS",text:"± "+number.format(margin)
+   if(deviation!=null)amount.append(" ",node("span",{
+    class:"sim-deviation",title:"DPS standard deviation across simulated fights",text:"± "+number.format(Math.round(deviation))
    }));
    return node("div",{},[node("dt",{text:label}),amount]);
   }));
@@ -1187,10 +1187,11 @@ $("sim-set").addEventListener("click",async()=>{
   if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent=err.message;
  }finally{
   sim.running=false;
-  if(activeSimulation===sim)button.textContent="Sim current set";
+  if(activeSimulation===sim)button.textContent="Sim DPS";
  }
 });
-async function openWowSims(feedback){
+async function openWowSims(event,feedback){
+ event.preventDefault();
  feedback.replaceChildren();
  let tab;
  try{
@@ -1205,8 +1206,8 @@ async function openWowSims(feedback){
   feedback.textContent=error.message;
  }
 }
-$("open-wowsims-card").addEventListener("click",()=>openWowSims($("sim-link-feedback")));
-$("open-wowsims-share").addEventListener("click",()=>openWowSims($("share-feedback")));
+$("open-wowsims-card").addEventListener("click",event=>openWowSims(event,$("sim-link-feedback")));
+$("open-wowsims-share").addEventListener("click",event=>openWowSims(event,$("share-feedback")));
 $("share").addEventListener("click",async()=>{
  const url=buildLink(location.href,buildData());
  $("share-link").value=url;

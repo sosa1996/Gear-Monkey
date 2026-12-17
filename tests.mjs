@@ -1780,8 +1780,10 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
   assert.ok(summary.metrics[0][1]>0,id);
   if(profile.role!=="healer"){
    const damage=summary.metrics.find(([label])=>label==="DPS");
+   const player=result.raidMetrics.parties[0].players[0];
    assert.ok(damage[2]>0,id);
-   assert.equal(damage[2],1.96*result.raidMetrics.dps.stdev/Math.sqrt(result.iterationsDone),id);
+   assert.equal(damage[1],player.dps.avg,id);
+   assert.equal(damage[2],player.dps.stdev,id);
   }
  }
 });
