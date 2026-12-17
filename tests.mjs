@@ -14,7 +14,7 @@ import {rotationSchemaIssue} from "./simulation-rotation-editor.mjs";
 import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
-import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
+import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics,rankEnchantOptions,defenseGearTarget} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {gunzipSync,inflateSync} from "node:zlib";
@@ -1821,6 +1821,39 @@ test("Enchant selection excludes later-stage and quest-only effects and keeps re
  assert.equal(selectedEnchant(weapon,warrior,2443).evidence,"https://www.wowhead.com/forever/item=17725");
  assert.ok(selectedEnchant(bow,hunter,8720));
  assert.ok(enchantOptions(weapon,warrior).every(enchant=>enchant.icon));
+});
+
+test("Enchant order uses set EP, current weights and hand-specific proc estimates",()=>{
+ const fury=PROFILES["warrior-fury"],settings=defaults(fury);
+ const blade={id:990137,name:"Test blade",slot:"One-Hand",weapon:"Sword",speed:2.6,stats:{ap:30,dps:45}};
+ const main=fury.slots.indexOf("Main Hand"),off=fury.slots.indexOf("Off Hand"),gear=fury.slots.map((_,i)=>i===main||i===off?blade:null);
+ const options=enchantOptions(blade,fury);
+ const mainRank=rankEnchantOptions(fury,settings,gear,main,options),offRank=rankEnchantOptions(fury,settings,gear,off,options);
+ const effect=(list,id)=>list.find(entry=>entry.enchant.effectId===id);
+ assert.equal(mainRank[0].enchant.effectId,1900);
+ assert.ok(effect(mainRank,1900).ep>effect(offRank,1900).ep);
+ assert.ok(effect(mainRank,1900).effect.guide.includes("/warrior/fury/"));
+ assert.equal(effect(mainRank,912).ep,0);
+ const againstDemon=rankEnchantOptions(fury,{...settings,enchantEnemyType:"MobTypeDemon"},gear,main,options);
+ assert.ok(effect(againstDemon,912).ep>0);
+ assert.ok(mainRank.every((entry,index)=>index===0||entry.ep<=mainRank[index-1].ep));
+
+ const prot=PROFILES["warrior-prot"],tank=defaults(prot),wrist=prot.slots.indexOf("Wrist");
+ const bracer={id:990138,name:"Test bracer",slot:"Wrist",stats:{}};
+ const armor=prot.slots.map((slot,i)=>i===wrist?bracer:null);
+ const deflection=enchantOptions(bracer,prot).filter(row=>row.effectId===8214);
+ const beforeCap=rankEnchantOptions(prot,tank,armor,wrist,deflection)[0].ep;
+ armor[prot.slots.indexOf("Chest")]={id:990139,name:"Defense chest",slot:"Chest",stats:{def:defenseGearTarget(prot,tank)}};
+ const atCap=rankEnchantOptions(prot,tank,armor,wrist,deflection)[0].ep;
+ assert.ok(beforeCap>atCap);
+
+ const druid=PROFILES["druid-resto"],healer=defaults(druid),staffSlot=druid.slots.indexOf("Main Hand");
+ const staff={...blade,slot:"Two-Hand",weapon:"Staff",stats:{spirit:200}};
+ const equipped=druid.slots.map((_,i)=>i===staffSlot?staff:null);
+ const insight=enchantOptions(staff,druid).filter(row=>row.effectId===8216);
+ const recommended=rankEnchantOptions(druid,healer,equipped,staffSlot,insight)[0];
+ assert.ok(recommended.effect.points>0&&recommended.effect.guide.includes("/druid/restoration/"));
+ assert.equal(rankEnchantOptions(druid,{...healer,customWeights:{spirit:0}},equipped,staffSlot,insight)[0].ep,0);
 });
 
 test("WoWSims gear export uses canonical slots and game IDs with verified random suffixes",()=>{

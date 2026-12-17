@@ -6,7 +6,7 @@ import {rogueProcDps} from "./rogue-procs.mjs";
 import {enchantLabel,enchantOptions,savedEnchants,selectedEnchant,withEnchant} from "./enchants.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,createEquipPlanner,catalogProfileId,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS,worldEpicExcluded} from "./engine.mjs";
+import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,createEquipPlanner,catalogProfileId,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS,worldEpicExcluded,rankEnchantOptions} from "./engine.mjs";
 import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed,isDarkmoonCard} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
@@ -248,20 +248,24 @@ function openEnchant(index){
  $("enchant-slots").replaceChildren(...[...slots.values()].map(slot=>slot.button));
  $("enchant-feedback").textContent="";
  selectEnchantSlot(index);
- hideTip();enchantDialog.showModal();focusEnchantChoice();
+ hideTip();enchantDialog.showModal();focusEnchantChoice(true);
  slots.get(index).button.scrollIntoView({block:"nearest",inline:"nearest"});
 }
 function draftEnchantId(index,slot){
  return enchantDraft.changes.has(index)?enchantDraft.changes.get(index):slot.current;
 }
-function focusEnchantChoice(){
- const input=enchantList.querySelector("input:checked");
+function focusEnchantChoice(top=false){
+ const checked=enchantList.querySelector("input:checked");
+ const input=!top&&checked?.value?checked:enchantList.querySelector("input");
  if(!input)return;
- positionEnchantChoice();
+ if(top)enchantList.scrollTop=0;
+ else positionEnchantChoice();
  input.focus({preventScroll:true});
 }
 function positionEnchantChoice(){
- const selected=enchantList.querySelector("input:checked")?.closest(".enchant-option");
+ const input=enchantList.querySelector("input:checked");
+ if(!input?.value)return;
+ const selected=input.closest(".enchant-option");
  const row=selected?.getBoundingClientRect(),bounds=enchantList.getBoundingClientRect();
  if(!row||!bounds.height)return;
  if(row.top<bounds.top)enchantList.scrollTop+=row.top-bounds.top;
@@ -270,24 +274,31 @@ function positionEnchantChoice(){
 function selectEnchantSlot(index){
  const slot=enchantDraft.slots.get(index);
  enchantDraft.index=index;
- const sorted=[...slot.choices.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.description.localeCompare(b.description));
+ const context=gearScoringSettings(),enchants=[...(context.enchants??[])];
+ for(const [j,id] of enchantDraft.changes)enchants[j]=id;
+ const ranked=rankEnchantOptions(profile(),{...context,enchants,enchantEnemyType:savedSimOptions()?.enemyType},picks,index,[...slot.choices.values()]);
+ slot.ranked=new Map(ranked.map(entry=>[entry.enchant.effectId,entry]));
  const nameCounts=new Map();
- for(const {name} of sorted)nameCounts.set(name,(nameCounts.get(name)??0)+1);
+ for(const {enchant:{name}} of ranked)nameCounts.set(name,(nameCounts.get(name)??0)+1);
  const active=draftEnchantId(index,slot);
- const row=enchant=>{
+ const row=entry=>{
+  const enchant=entry?.enchant;
   const id=enchant?.effectId??null;
   const title=enchant?enchantLabel(enchant,{disambiguate:nameCounts.get(enchant.name)>1}):"No enchant";
   const description=enchant&&title===enchant.name&&enchant.description!==title?enchant.description:"";
-  return node("label",{class:"itemrow enchant-option","data-enchant-id":id??""},[
+  const estimate=entry?.effect.points>0;
+  const points=entry?fmt(entry.ep)+" EP":"";
+  return node("label",{class:"itemrow enchant-option","data-enchant-id":id??"","data-enchant-ep":entry?.ep},[
    enchant?itemArtwork(enchant,true):node("span",{class:"enchant-option-empty","aria-hidden":"true",text:"−"}),
    node("span",{class:"enchant-option-info"},[node("strong",{class:"itemname",text:title}),
     ...(description?[node("small",{class:"source",text:description})]:[])]),
+   node("span",{class:"enchant-option-ep"+(entry?.ep>0?" positive":""),text:(estimate?"≈ ":"")+points,
+    title:estimate?"Includes estimated proc EP":null}),
    node("input",{type:"radio",name:"enchant-option",value:id??"",checked:id===active?true:null})
   ]);
  };
- enchantList.replaceChildren(row(null),...sorted.map(row));
+ enchantList.replaceChildren(...ranked.map(row),row(null));
  enchantList.scrollTop=0;
- positionEnchantChoice();
  $("enchant-item").replaceChildren(itemArtwork(slot.item,true),node("div",{},[
   node("small",{class:"source",text:slot.label}),node("strong",{class:"itemname q"+slot.item.quality,text:slot.item.name})
  ]));
@@ -296,13 +307,16 @@ function selectEnchantSlot(index){
 }
 function showEnchantPreview(){
  const {index,slots}=enchantDraft,slot=slots.get(index);
- const enchant=slot.choices.get(draftEnchantId(index,slot));
+ const ranked=slot.ranked.get(draftEnchantId(index,slot)),enchant=ranked?.enchant;
  $("enchant-effect").textContent=enchant?.description??"No enchant";
  $("enchant-description").textContent=enchant?.detail&&enchant.detail!==enchant.description?enchant.detail:"";
  const source=enchant?.sources?.join(" · ")??"";
  $("enchant-source").replaceChildren(enchant?.evidence?
   node("a",{href:enchant.evidence,target:"_blank",rel:"noopener noreferrer",text:source}):document.createTextNode(source));
- $("enchant-proc-note").hidden=!enchant?.procKind;
+ const note=$("enchant-proc-note");
+ note.hidden=!ranked?.effect.detail;
+ note.replaceChildren(document.createTextNode(ranked?.effect.detail??""));
+ if(ranked?.effect.guide)note.append(" ",node("a",{href:ranked.effect.guide,target:"_blank",rel:"noopener noreferrer",text:"Wowhead spec guide"}));
 }
 function updateEnchantSlots(){
  for(const [index,slot] of enchantDraft.slots){
