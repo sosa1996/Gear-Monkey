@@ -19,7 +19,7 @@ for(const enchant of enchantData){
 
 function applies(enchant,item,profile){
  const {enchantType:type}=enchant;
- return (!enchant.classAllowlist?.length||enchant.classAllowlist.includes(classIds[profile.className]))&&
+ return enchant.available===true&&(!enchant.classAllowlist?.length||enchant.classAllowlist.includes(classIds[profile.className]))&&
   (type!==1||item.slot==="Two-Hand")&&(type!==4||item.weapon==="Staff")&&
   (type===2)===(item.weapon==="Shield")&&(type===5)===(item.weapon==="Held In Off-hand")&&
   (enchant.type!==14||scopeWeapons.has(item.weapon));
@@ -40,10 +40,10 @@ export function savedEnchants(value,count){
  return value.slice(0,count).map(id=>enchantsById.has(id)?id:null);
 }
 
-export function enchantLabel(enchant,{short=false,disambiguate=false}={}){
+export function enchantLabel(enchant,{disambiguate=false}={}){
  const {name,description}=enchant;
  if(description&&description!==name&&(disambiguate||/\barcanum\b/i.test(name)))return name+" · "+description;
- return short&&description?description:name;
+ return name;
 }
 
 const statKeys=["str","agi","sta","int","healing","sp","arcanePower","firePower","frostPower","holyPower","naturePower","shadowPower",

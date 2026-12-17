@@ -1771,33 +1771,31 @@ test("Permanent enchants fit the correct items and affect gear ranking and expor
  const byId=new Map(rows.map(item=>[item.id,item]));
  const warrior=PROFILES["warrior-fury"],f=defaults(warrior),hunter=PROFILES["hunter-bm"],mage=PROFILES["mage-fire"];
  const head=byId.get(12640),oneHand=byId.get(12791),twoHand=byId.get(12592),shield=byId.get(1168),bow=byId.get(18323);
- assert.ok(selectedEnchant(head,warrior,2583));
  assert.equal(enchantLabel(selectedEnchant(head,warrior,2544)),"Arcanum of Focus · Healing and Spell Damage +8");
- assert.equal(enchantLabel(selectedEnchant(head,warrior,2545),{short:true}),"Arcanum of Protection · Dodge +1%");
+ assert.equal(enchantLabel(selectedEnchant(head,warrior,2545)),"Arcanum of Protection · Dodge +1%");
  assert.equal(enchantLabel(selectedEnchant(oneHand,warrior,1900)),"Enchant Weapon - Crusader");
  assert.equal(selectedEnchant(head,mage,2583),undefined);
  assert.equal(selectedEnchant(oneHand,warrior,34),undefined);
  assert.ok(selectedEnchant(twoHand,warrior,34));
  assert.ok(selectedEnchant(shield,warrior,66));
  assert.equal(selectedEnchant(shield,warrior,1900),undefined);
- assert.ok(selectedEnchant(bow,hunter,2523));
+ assert.ok(selectedEnchant(bow,hunter,8720));
  assert.equal(enchantOptions({slot:"Ranged",weapon:"Wand"},mage).length,0);
  assert.ok(selectedEnchant({slot:"Off Hand",weapon:"Held In Off-hand"},mage,7659));
  assert.equal(selectedEnchant(shield,mage,7659),undefined);
 
  const main=warrior.slots.indexOf("Main Hand"),headSlot=warrior.slots.indexOf("Head");
  const picks=warrior.slots.map((_,index)=>index===headSlot?head:index===main?oneHand:null);
- const enchants=warrior.slots.map((_,index)=>index===headSlot?2583:index===main?1897:null);
+ const enchants=warrior.slots.map((_,index)=>index===headSlot?2544:index===main?1897:null);
  const settings={...f,enchants},plain=score(warrior,f,picks),rated=score(warrior,settings,picks);
- assert.equal(rated.stats.sta-(plain.stats.sta??0),10);
- assert.equal(rated.stats.def-(plain.stats.def??0),7);
+ assert.equal(rated.stats.sp-(plain.stats.sp??0),8);
  assert.ok(Math.abs(rated.stats.dps-plain.stats.dps-5/oneHand.speed)<1e-8);
  assert.ok(rated.score>plain.score);
  assert.equal(planEquip(oneHand,warrior,settings,[head],main,future).picks[main].id,oneHand.id);
  const optimized=optimize([head,oneHand],warrior,settings,future);
  assert.ok(Math.abs(optimized.score-score(warrior,settings,optimized.picks).score)<1e-8);
  const json=JSON.parse(wowSimsExport(warrior,picks,null,enchants));
- assert.equal(json.player.equipment.items[0].enchant,2583);
+ assert.equal(json.player.equipment.items[0].enchant,2544);
  assert.equal(json.player.equipment.items[14].enchant,1897);
  const link=new URL(await wowSimsLink("warrior-fury",warrior,picks,null,enchants));
  const encoded=inflateSync(Buffer.from(decodeURIComponent(link.hash.slice(1)),"base64"));
@@ -1810,6 +1808,19 @@ test("Permanent enchants fit the correct items and affect gear ranking and expor
  const healGear=healer.slots.map((_,index)=>index===staffSlot?staff:null);
  const healSettings=defaults(healer),enchantedHeal={...healSettings,enchants:healer.slots.map((_,index)=>index===staffSlot?2504:null)};
  assert.equal(score(healer,enchantedHeal,healGear).healing-score(healer,healSettings,healGear).healing,30);
+});
+
+test("Enchant selection excludes later-stage and quest-only effects and keeps reviewed live recipes",()=>{
+ const warrior=PROFILES["warrior-fury"],hunter=PROFILES["hunter-bm"],mage=PROFILES["mage-fire"];
+ const weapon={slot:"Main Hand",weapon:"Sword"},head={slot:"Head"},hands={slot:"Hands"},bow={slot:"Ranged",weapon:"Bow"};
+ for(const [item,profile,id] of [[head,warrior,2583],[weapon,warrior,7940],[weapon,warrior,8726],[hands,mage,2614],[bow,hunter,2523]]){
+  assert.equal(selectedEnchant(item,profile,id),undefined);
+  assert.ok(!enchantOptions(item,profile).some(enchant=>enchant.effectId===id));
+ }
+ assert.equal(selectedEnchant(weapon,warrior,2505).evidence,"https://www.wowhead.com/forever/item=18260");
+ assert.equal(selectedEnchant(weapon,warrior,2443).evidence,"https://www.wowhead.com/forever/item=17725");
+ assert.ok(selectedEnchant(bow,hunter,8720));
+ assert.ok(enchantOptions(weapon,warrior).every(enchant=>enchant.icon));
 });
 
 test("WoWSims gear export uses canonical slots and game IDs with verified random suffixes",()=>{

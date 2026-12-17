@@ -216,7 +216,7 @@ $("open-blacklist").addEventListener("click",()=>$("autofill-exclusions").showMo
 function unresolvedLocks(){return !!pendingIds&&locks.some(j=>!picks[j]);}
 function isLocked(j){return locks.includes(j);}
 function fixedItems(){return picks.map((i,j)=>isLocked(j)?i:null);}
-const enchantDialog=$("enchant-dialog"),enchantSelect=$("enchant-choice");
+const enchantDialog=$("enchant-dialog"),enchantList=$("enchant-choice");
 let enchantDraft;
 function gearSlotLabel(p,index){
  const name=p.slots[index],number=p.slots.slice(0,index+1).filter(slot=>slot===name).length;
@@ -248,11 +248,24 @@ function openEnchant(index){
  $("enchant-slots").replaceChildren(...[...slots.values()].map(slot=>slot.button));
  $("enchant-feedback").textContent="";
  selectEnchantSlot(index);
- hideTip();enchantDialog.showModal();enchantSelect.focus();
+ hideTip();enchantDialog.showModal();focusEnchantChoice();
  slots.get(index).button.scrollIntoView({block:"nearest",inline:"nearest"});
 }
 function draftEnchantId(index,slot){
  return enchantDraft.changes.has(index)?enchantDraft.changes.get(index):slot.current;
+}
+function focusEnchantChoice(){
+ const input=enchantList.querySelector("input:checked");
+ if(!input)return;
+ positionEnchantChoice();
+ input.focus({preventScroll:true});
+}
+function positionEnchantChoice(){
+ const selected=enchantList.querySelector("input:checked")?.closest(".enchant-option");
+ const row=selected?.getBoundingClientRect(),bounds=enchantList.getBoundingClientRect();
+ if(!row||!bounds.height)return;
+ if(row.top<bounds.top)enchantList.scrollTop+=row.top-bounds.top;
+ else if(row.bottom>bounds.bottom)enchantList.scrollTop+=row.bottom-bounds.bottom;
 }
 function selectEnchantSlot(index){
  const slot=enchantDraft.slots.get(index);
@@ -260,10 +273,21 @@ function selectEnchantSlot(index){
  const sorted=[...slot.choices.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.description.localeCompare(b.description));
  const nameCounts=new Map();
  for(const {name} of sorted)nameCounts.set(name,(nameCounts.get(name)??0)+1);
- options(enchantSelect,[["","No enchant"],...sorted.map(enchant=>[
-  String(enchant.effectId),enchantLabel(enchant,{disambiguate:nameCounts.get(enchant.name)>1})
- ])]);
- enchantSelect.value=String(draftEnchantId(index,slot)??"");
+ const active=draftEnchantId(index,slot);
+ const row=enchant=>{
+  const id=enchant?.effectId??null;
+  const title=enchant?enchantLabel(enchant,{disambiguate:nameCounts.get(enchant.name)>1}):"No enchant";
+  const description=enchant&&title===enchant.name&&enchant.description!==title?enchant.description:"";
+  return node("label",{class:"itemrow enchant-option","data-enchant-id":id??""},[
+   enchant?itemArtwork(enchant,true):node("span",{class:"enchant-option-empty","aria-hidden":"true",text:"−"}),
+   node("span",{class:"enchant-option-info"},[node("strong",{class:"itemname",text:title}),
+    ...(description?[node("small",{class:"source",text:description})]:[])]),
+   node("input",{type:"radio",name:"enchant-option",value:id??"",checked:id===active?true:null})
+  ]);
+ };
+ enchantList.replaceChildren(row(null),...sorted.map(row));
+ enchantList.scrollTop=0;
+ positionEnchantChoice();
  $("enchant-item").replaceChildren(itemArtwork(slot.item,true),node("div",{},[
   node("small",{class:"source",text:slot.label}),node("strong",{class:"itemname q"+slot.item.quality,text:slot.item.name})
  ]));
@@ -271,10 +295,13 @@ function selectEnchantSlot(index){
  updateEnchantSlots();
 }
 function showEnchantPreview(){
- const enchant=enchantDraft.slots.get(enchantDraft.index).choices.get(Number(enchantSelect.value));
+ const {index,slots}=enchantDraft,slot=slots.get(index);
+ const enchant=slot.choices.get(draftEnchantId(index,slot));
  $("enchant-effect").textContent=enchant?.description??"No enchant";
  $("enchant-description").textContent=enchant?.detail&&enchant.detail!==enchant.description?enchant.detail:"";
- $("enchant-source").textContent=enchant?.sources?.join(" · ")??"";
+ const source=enchant?.sources?.join(" · ")??"";
+ $("enchant-source").replaceChildren(enchant?.evidence?
+  node("a",{href:enchant.evidence,target:"_blank",rel:"noopener noreferrer",text:source}):document.createTextNode(source));
  $("enchant-proc-note").hidden=!enchant?.procKind;
 }
 function updateEnchantSlots(){
@@ -287,8 +314,8 @@ function updateEnchantSlots(){
  }
  $("enchant-apply").disabled=!enchantDraft.changes.size;
 }
-enchantSelect.addEventListener("change",()=>{
- const {index,slots,changes}=enchantDraft,next=Number(enchantSelect.value)||null;
+enchantList.addEventListener("change",event=>{
+ const {index,slots,changes}=enchantDraft,next=Number(event.target.value)||null;
  if(next===slots.get(index).current)changes.delete(index);
  else changes.set(index,next);
  $("enchant-feedback").textContent="";
@@ -313,7 +340,7 @@ $("enchant-form").addEventListener("submit",event=>{
  updateEnchantSlots();
  $("enchant-feedback").textContent="Enchants saved.";
  render();
- enchantSelect.focus({preventScroll:true});
+ focusEnchantChoice();
 });
 enchantDialog.addEventListener("close",()=>{
  if(enchantDialog.open)return;
@@ -1054,8 +1081,8 @@ function render(){
   const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(withEnchant(i,p,settings.enchants?.[index]),statNames,fmt,true);
   const enchant=selectedEnchant(i,p,settings.enchants?.[index]);
   const enchantButton=i&&enchantOptions(i,p).length?node("button",{
-   type:"button",class:"slot-enchant"+(enchant?" applied":""),text:enchant?enchantLabel(enchant,{short:true}):"Add enchant",
-   title:enchant?enchantLabel(enchant):"Add enchant","aria-label":(enchant?"Edit enchant for ":"Add enchant to ")+label,
+   type:"button",class:"slot-enchant"+(enchant?" applied":""),text:enchant?.description??"Add enchant",
+   title:enchant?.description??"Add enchant","aria-label":(enchant?"Edit enchant for ":"Add enchant to ")+label,
    onClick:event=>{event.stopPropagation();openEnchant(index);}
   }):null;
   return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(enchantButton?[enchantButton]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
