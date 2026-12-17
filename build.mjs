@@ -1,5 +1,5 @@
 import {mergeReviewedDiscoveries} from "./catalog.mjs";
-import {copyFile,mkdir,readFile,writeFile,readdir} from "node:fs/promises";
+import {copyFile,cp,mkdir,readFile,writeFile,readdir} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
 import {publishEquipmentIcons,reviewedIconIndex} from "./scripts/publish-equipment-icons.mjs";
@@ -50,6 +50,7 @@ if(uncovered.length)console.warn("Reviewed items without local artwork: "+uncove
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
 const rewrite=source=>source.replace(/(["'])\.\/(app|engine|catalog|ui|guide-data|rogue-procs|sets|hunter-talents|performance|optimizer-worker|armor-effects|weight-presets|simulation|simulation-worker|simulation-release)\.mjs\1/g,(_,quote,name)=>quote+"./"+name+"."+version+".mjs"+quote);
 await copyFile("favicon.ico",output+"/favicon.ico");
+await cp("downranking",output+"/downranking",{recursive:true});
 await copyFile("tier-one-wowsims.csv",output+"/tier-one-wowsims.csv");
 await mkdir(output+"/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){

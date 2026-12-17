@@ -823,6 +823,36 @@ function renderAutoFillExclusions(){
  ));
 }
 let rankingCache=null,activeSimulation=null;
+const downrankingDialog=$("downranking-dialog"),downrankingFrame=$("downranking-frame");
+let downrankingStats=null,downrankingProfile=null,lastDownrankingUpdate=null;
+function syncDownranking(){
+ if(!downrankingStats||!downrankingDialog.open)return;
+ const {profile:spec,...stats}=downrankingStats;
+ const update=JSON.stringify(downrankingStats);
+ if(update===lastDownrankingUpdate)return;
+ lastDownrankingUpdate=update;
+ if(spec!==downrankingProfile){
+  downrankingProfile=spec;
+  downrankingFrame.setAttribute("aria-busy","true");
+  $("downranking-loading").hidden=false;
+  downrankingFrame.src="./downranking/?spec="+encodeURIComponent(spec)+"#"+new URLSearchParams(stats);
+ }else if(downrankingFrame.getAttribute("aria-busy")==="false"){
+  downrankingFrame.contentWindow.postMessage({type:"gear-monkey:healer-stats",...stats},location.origin);
+ }
+}
+window.addEventListener("message",event=>{
+ if(event.source!==downrankingFrame.contentWindow||event.origin!==location.origin||
+    event.data?.type!=="gear-monkey:downranking-ready"||event.data.spec!==downrankingProfile)return;
+ downrankingFrame.setAttribute("aria-busy","false");
+ $("downranking-loading").hidden=true;
+ lastDownrankingUpdate=null;
+ syncDownranking();
+});
+$("open-downranking").addEventListener("click",()=>{
+ if(!downrankingStats)return;
+ downrankingDialog.showModal();
+ syncDownranking();
+});
 function render(){
  hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
@@ -884,6 +914,16 @@ function render(){
  const spellSchools=p.spellSchools??["Nature",p.className==="Druid"?"Arcane":"Fire"];
  const schoolPower=spellSchools.map(school=>"+"+fmt(s.stats[school.toLowerCase()+"Power"]||0)+" "+school).join(" / ");
  const healer=p.role==="healer"?healerMetrics(p,settings,s.stats):null;
+ $("sim-card").hidden=!!healer;
+ $("downranking-card").hidden=!healer;
+ const waitingForGear=refreshing&&pendingIds?.some((id,index)=>id&&!picks[index]);
+ $("open-downranking").disabled=!!waitingForGear;
+ downrankingStats=healer?{
+  profile:settings.profile,class:p.className.toLowerCase(),level:p.level,
+  healing:Math.round(s.healing*100)/100,crit:Math.round(healer.crit*100)/100
+ }:null;
+ if(!downrankingStats&&downrankingDialog.open)downrankingDialog.close();
+ else if(!waitingForGear)syncDownranking();
  const primaryMetrics=healer?[
   metric("Healing power",fmt(s.healing),["Crit ",node("strong",{text:fmt(healer.crit)+"%"})],undefined,"Unbuffed level 60 spell crit with equipped gear"),
   metric("MP5",fmt(healer.mp5),["Spirit regen ",node("strong",{text:fmt(healer.spiritRegen)})],undefined,"Mana per 5 sec from Spirit outside the five-second rule")
