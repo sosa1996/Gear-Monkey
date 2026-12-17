@@ -1746,7 +1746,8 @@ test("Open in WoWSims includes the current set in a gear-only import link",async
 
 test("The inline WoWSims engine uses the active gear and produces real damage, tank and healing results",async()=>{
  const asset=(name,ext)=>gunzipSync(readFileSync(new URL("./assets/wowsims/"+name+"-"+simulationVersion+ext+".gz",import.meta.url)));
- const presets=JSON.parse(asset("sim-presets",".json")),database=JSON.parse(asset("sim-data",".json"));
+ const presets=JSON.parse(gunzipSync(readFileSync(new URL("./assets/wowsims/sim-presets.json.gz",import.meta.url))));
+ const database=JSON.parse(asset("sim-data",".json"));
  for(const id of Object.keys(PROFILES))if(id!=="druid-resto")assert.ok(presets[id],id);
  assert.ok(presets["rogue-sub"]);
  assert.throws(()=>simulationInput(defaults(PROFILES["druid-resto"]),PROFILES["druid-resto"],[]),/healing simulator is unavailable/);
@@ -1755,7 +1756,7 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  const absent=simulationInput(defaults(p),p,[{id:123456789,name:"Unmodeled Helm"}]);
  assert.throws(()=>simulationRequest(absent,presets,database),/Unmodeled Helm/);
 
- await import("./assets/wowsims/wasm_exec.js");
+ await import("./assets/wowsims/wasm_exec-"+simulationVersion+".js");
  const go=new globalThis.Go(),ready=Promise.withResolvers();
  globalThis.wasmready=ready.resolve;
  const {instance}=await WebAssembly.instantiate(asset("engine",".wasm"),go.importObject);

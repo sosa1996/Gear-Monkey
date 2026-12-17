@@ -1,0 +1,68 @@
+name: Refresh WoWSims engine
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '29 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-wowsims
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.live.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check WoWSims and validate any new engine
+        run: node scripts/sync-wowsims.mjs
+      - name: Test the updated bundle
+        id: bundle
+        run: |
+          git add -- simulation-release.mjs assets/wowsims/
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            npm test
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save the tested engine
+        if: steps.bundle.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh the WoWSims browser engine'
+          git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/main
+      - name: Check whether the tested engine still needs publication
+        id: live
+        run: |
+          endpoint="https://gear-monkey.github.io/simulation-release.mjs?revision=$(git rev-parse HEAD)"
+          if curl --fail --silent --show-error --max-time 20 "$endpoint" -o "$RUNNER_TEMP/wowsims-live.mjs" &&
+            cmp -s simulation-release.mjs "$RUNNER_TEMP/wowsims-live.mjs"; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "The tested WoWSims engine is already live." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+  publish:
+    needs: refresh
+    if: needs.refresh.outputs.publish == 'true'
+    uses: ./.github/workflows/publish-pages.yml
+    secrets:
+      PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}

@@ -1,6 +1,7 @@
 import {wowSimsItems} from "./sets.mjs";
+import {wowSimsRelease} from "./simulation-release.mjs";
 
-export const simulationVersion="v1.0.81";
+export const simulationVersion=wowSimsRelease.version;
 export const simulationIterations=300;
 const races={
  Human:"RaceHuman",Dwarf:"RaceDwarf","Night Elf":"RaceNightElf",Gnome:"RaceGnome",Orc:"RaceOrc",
