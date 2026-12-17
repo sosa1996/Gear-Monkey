@@ -1,4 +1,4 @@
-import {simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
+import {simulationCacheBuild,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
 
 const workerUrl=new URL(import.meta.url);
@@ -64,9 +64,10 @@ async function simulateSet({data:input}){
   const request=simulationRequest(input,presets,database);
   startup=true;
   const module=await WebAssembly.compile(await (await asset("engine")).arrayBuffer());
-  const count=Math.min(8,Math.floor((self.navigator.hardwareConcurrency??1)/2));
+  const count=Math.min(12,Math.floor((self.navigator.hardwareConcurrency??1)*0.75));
   // Use the native full run for healing or health-based encounters, which can need a presim.
-  if(count>1&&input.role!=="healer"&&!request.encounter.useHealth){
+  const incremental=input.role!=="healer"&&!request.encounter.useHealth;
+  if(count>1&&incremental){
    const url=new URL(workerUrl);
    url.searchParams.set("block","1");
    try{
@@ -77,11 +78,12 @@ async function simulateSet({data:input}){
   if(workers.length===0)await startEngine(module);
   startup=false;
   self.postMessage({running:true});
-  const resultData=workers.length?await runPrecisionBlocks(request,
-   workers.map(worker=>(offset,iterations)=>sendToWorker(worker,{offset,iterations})),
-   progress=>self.postMessage({progress})):simulate(request);
+  const blocks=workers.length?workers.map(worker=>(offset,iterations)=>sendToWorker(worker,{offset,iterations})):
+   [(offset,iterations)=>simulationBlock(request,offset,iterations,simulate)];
+  const resultData=incremental?
+   await runPrecisionBlocks(request,blocks,progress=>self.postMessage({progress})):simulate(request);
   const result=simulationSummary(resultData,request,input.role);
-  self.postMessage({result:{...result,version:simulationVersion}});
+  self.postMessage({result:{...result,version:simulationVersion,cacheBuild:simulationCacheBuild}});
  }catch(error){
   self.postMessage({error:error.message||"WoWSims could not run this set.",startup});
  }finally{

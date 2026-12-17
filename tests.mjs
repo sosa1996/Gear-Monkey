@@ -4,6 +4,7 @@ import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowSimsLink} from "./sets.mjs";
 import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
+import {simulationResultCache} from "./simulation-cache.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
@@ -1808,14 +1809,32 @@ test("Identical WoWSims runs reuse a completed precision result in the browser s
  assert.equal(workers,2);
 });
 
+test("An exact WoWSims result survives reopening the planner and is isolated by simulator build and gear",async()=>{
+ const data=new Map();
+ const store={open:async()=>({
+  match:async key=>data.get(key)?.clone(),put:async(key,response)=>data.set(key,response),
+  keys:async()=>[...data.keys()],delete:async key=>data.delete(key)
+ })};
+ const base="https://gear-monkey.test/__gm_sim_result";
+ const result={cacheBuild:"build-a",version:"v1.0.81",iterations:1500,metrics:[["DPS",500,30]],precision:{errorPct:0.099}};
+ await simulationResultCache(store,base).write("build-a","gear-a",result);
+ const reopened=simulationResultCache(store,base);
+ assert.deepEqual(await reopened.read("build-a","gear-a"),result);
+ assert.equal(await reopened.read("build-a","gear-b"),null);
+ assert.equal(await reopened.read("build-b","gear-a"),null);
+});
+
 test("WoWSims precision stops between the iteration floor and cap and combines rounds in seed order",async()=>{
  const request={simOptions:{iterations:4000,precision:{targetErrorPct:0.1,metric:"PrecisionMetricDps"}}};
  const completed=[];
- const simulate=async(offset,iterations)=>({iterations,duration:180,metrics:{dps:{n:iterations,avg:100,sumSq:iterations*(100**2+1)}}});
- const result=await runPrecisionBlocks(request,[simulate,simulate,simulate],progress=>completed.push(progress.iterations));
+ const simulate=async(offset,iterations)=>{
+  if(offset===0)await new Promise(resolve=>setImmediate(resolve));
+  return {iterations,duration:180,metrics:{dps:{n:iterations,avg:100,sumSq:iterations*(100**2+1)}}};
+ };
+ const result=await runPrecisionBlocks(request,[simulate,simulate,simulate],progress=>completed.push([progress.iterations,progress.averageDps]));
  assert.equal(result.iterationsDone,1000);
  assert.ok(result.errorPct<0.1);
- assert.deepEqual(completed,[300,600,900]);
+ assert.deepEqual(completed,[[100,100],[300,100],[600,100],[900,100]]);
  request.simOptions.precision.targetErrorPct=0.01;
  const capped=await runPrecisionBlocks(request,[simulate,simulate,simulate]);
  assert.equal(capped.iterationsDone,4000);

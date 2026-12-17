@@ -1,8 +1,10 @@
 import {wowSimsItems} from "./sets.mjs";
 import {wowSimsRelease} from "./simulation-release.mjs";
+import {simulationResultCache} from "./simulation-cache.mjs";
 
 export const simulationVersion=wowSimsRelease.version;
 export const simulationTargetErrorPct=0.1;
+export const simulationCacheBuild=/* SIMULATION_CACHE_BUILD */null;
 const simulationMaxIterations=100_000;
 const precisionMetrics={tank:"PrecisionMetricTps",healer:"PrecisionMetricHps"};
 const races={
@@ -80,13 +82,24 @@ export function simulationSummary(result,request,role){
 
 class SimulationStartupError extends Error {}
 let workerUrl=new URL("./simulation-worker.mjs",import.meta.url);
+let activeCacheBuild=simulationCacheBuild;
 const resultCache=new Map();
+const diskResults=simulationResultCache();
+
+function rememberResult(key,result){
+ if(resultCache.size>=32)resultCache.delete(resultCache.keys().next().value);
+ resultCache.set(key,result);
+}
 
 export async function runSetSimulation(input,{signal,onRunning,onRetry,onProgress}){
  signal.throwIfAborted();
  const key=JSON.stringify([input.preset,input.role,input.race,input.items]);
- const cached=resultCache.get(key);
- if(cached)return {...cached,cached:true};
+ const cached=resultCache.get(key)??await diskResults.read(activeCacheBuild,key);
+ signal.throwIfAborted();
+ if(cached){
+  if(!resultCache.has(key))rememberResult(key,cached);
+  return {...cached,cached:true};
+ }
  let result;
  try{
   result=await runWorker(workerUrl,input,signal,onRunning,onProgress);
@@ -102,8 +115,10 @@ export async function runSetSimulation(input,{signal,onRunning,onRetry,onProgres
   resultCache.clear();
  }
  if(result.precision){
-  if(resultCache.size>=32)resultCache.delete(resultCache.keys().next().value);
-  resultCache.set(key,result);
+  if(result.cacheBuild!==activeCacheBuild)resultCache.clear();
+  activeCacheBuild=result.cacheBuild;
+  rememberResult(key,result);
+  await diskResults.write(activeCacheBuild,key,result);
  }
  return result;
 }

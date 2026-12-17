@@ -1191,17 +1191,28 @@ function simulationSetKey(){
  return JSON.stringify([currentId,settings.profile,settings.race,settings.rogueMode,
   pendingIds||picks.map(item=>item?.id??null)]);
 }
+const simNumber=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
+function showSimMetrics(entries=[]){
+ $("sim-metrics").replaceChildren(...entries.map(([label,value,deviation])=>{
+  const amount=node("dd",{text:simNumber.format(value)});
+  if(deviation!=null)amount.append(" ",node("span",{
+   class:"sim-deviation",title:"DPS standard deviation across simulated fights",text:"± "+simNumber.format(Math.round(deviation))
+  }));
+  return node("div",{},[node("dt",{text:label}),amount]);
+ }));
+}
 $("sim-set").addEventListener("click",async()=>{
- const button=$("sim-set"),feedback=$("sim-feedback"),metrics=$("sim-metrics");
+ const button=$("sim-set"),feedback=$("sim-feedback");
  if(activeSimulation?.running){
   activeSimulation.controller.abort();
+  showSimMetrics(activeSimulation.result?.metrics);
   feedback.textContent="Simulation canceled.";
   return;
  }
- const sim={key:simulationSetKey(),controller:new AbortController(),running:true};
+ const sim={key:simulationSetKey(),controller:new AbortController(),running:true,result:activeSimulation?.result};
  activeSimulation=sim;
  $("sim-results").hidden=false;
- metrics.replaceChildren();
+ showSimMetrics(sim.result?.metrics);
  try{
   const input=simulationInput(settings,profile(),picks,pendingIds);
   const percent=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1210,8 +1221,15 @@ $("sim-set").addEventListener("click",async()=>{
   const result=await runSetSimulation(input,{
    signal:sim.controller.signal,
    onRetry:()=>{feedback.textContent="Refreshing WoWSims…";},
-   onProgress:({iterations,errorPct})=>{
+   onProgress:({iterations,errorPct,averageDps})=>{
     if(activeSimulation===sim&&!sim.controller.signal.aborted){
+     if(Number.isFinite(averageDps)){
+      const estimate=$("sim-metrics").querySelector("[data-running-dps]");
+      if(estimate)estimate.textContent=simNumber.format(averageDps);
+      else $("sim-metrics").replaceChildren(node("div",{},[
+       node("dt",{text:"DPS (running avg)"}),node("dd",{"data-running-dps":"",text:simNumber.format(averageDps)})
+      ]));
+     }
      feedback.textContent=fmt(iterations)+" iterations · ±"+percent.format(errorPct)+"% so far · Target ±"+percent.format(simulationTargetErrorPct)+"%";
     }
    },
@@ -1220,21 +1238,15 @@ $("sim-set").addEventListener("click",async()=>{
    }
   });
   if(activeSimulation!==sim||sim.controller.signal.aborted)return;
-  const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
-  metrics.replaceChildren(...result.metrics.map(([label,value,deviation])=>{
-   const amount=node("dd",{text:number.format(value)});
-   if(deviation!=null)amount.append(" ",node("span",{
-    class:"sim-deviation",title:"DPS standard deviation across simulated fights",text:"± "+number.format(Math.round(deviation))
-   }));
-   return node("div",{},[node("dt",{text:label}),amount]);
-  }));
+  sim.result=result;
+  showSimMetrics(result.metrics);
   const scenario=input.role==="healer"?"Healing targets":result.targets+" enemy target"+(result.targets===1?"":"s");
   const precision=result.precision;
   const precisionMetric=input.role==="tank"?"TPS":input.role==="healer"?"HPS":"DPS";
   const accuracy=precision?" · ±"+percent.format(precision.errorPct)+"% on average "+precisionMetric+(precision.reachedTarget?"":" (iteration limit reached)"):"";
-  feedback.textContent=number.format(result.iterations)+" iterations"+accuracy+" · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version+(result.cached?" · Cached result":"");
+  feedback.textContent=simNumber.format(result.iterations)+" iterations"+accuracy+" · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version+(result.cached?" · Cached result":"");
  }catch(err){
-  if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent=err.message;
+  if(activeSimulation===sim&&!sim.controller.signal.aborted){showSimMetrics(sim.result?.metrics);feedback.textContent=err.message;}
  }finally{
   sim.running=false;
   if(activeSimulation===sim)button.textContent="Sim DPS";
