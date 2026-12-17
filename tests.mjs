@@ -1,13 +1,14 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowSimsLink} from "./sets.mjs";
+import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
+import {simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {gunzipSync,inflateSync} from "node:zlib";
+import {gunzipSync} from "node:zlib";
 import {guideItems,pixXizzixRoutes} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,canPlanItem,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,mergeCatalogReview,generalUseItem,parseStats} from "./catalog.mjs";
@@ -1722,30 +1723,40 @@ test("WoWSims gear export uses canonical slots and game IDs with verified random
  assert.throws(()=>wowSimsExport(p,[{id:1000000000000,baseItemId:10795,randomAffix:"of Unknown"}]),/verified WoWSims random suffix ID/);
 });
 
-test("WoWSims Sim links carry only the active gear in the simulator's slot order",async()=>{
- const profile=PROFILES["paladin-ret"],picks=profile.slots.map(()=>null);
- picks[0]={id:12640};
- picks[10]={id:1000001079503,baseItemId:10795,randomAffix:"of the Monkey"};
- picks[11]={id:1000001079516,baseItemId:10795,randomAffix:"of the Defender"};
- picks[14]={id:12592};
- picks[16]={id:23203};
- const url=new URL(await wowSimsLink("paladin-ret",profile,picks));
- assert.equal(url.origin,"https://www.wowsims.com");
- assert.equal(url.pathname,"/forever/paladin/retribution/");
- assert.equal(url.search,"?i=g");
- // Verified with the official wowsimcli decodelink command.
- assert.equal(inflateSync(Buffer.from(url.hash.slice(1),"base64")).toString("hex"),
-  "78041a3fb0030410021a380a0308e0620a000a000a000a000a000a000a000a000a000a0608ab5410d6650a0608ab5410e3650a000a000a0308b0620a000a0408a3b501");
- assert.throws(()=>wowSimsLink("paladin-ret",profile,[]),/Equip at least one/);
- assert.throws(()=>wowSimsLink("paladin-ret",profile,picks,[12640,123]),/not loaded/);
- const routes=new Map(await Promise.all(Object.entries(PROFILES).map(async([id,p])=>[
-  id,new URL(await wowSimsLink(id,p,[{id:12640}])).pathname
- ])));
- assert.equal(new Set(routes.values()).size,18);
- assert.equal(routes.get("paladin-shock"),routes.get("paladin-ret"));
- assert.equal(routes.get("warrior-prot"),"/forever/warrior/protection/");
- assert.equal(routes.get("druid-feral-bear"),"/forever/druid/feralbear/");
- assert.equal(routes.get("priest-holy"),"/forever/priest/healer/");
+test("The inline WoWSims engine uses the active gear and produces real damage, tank and healing results",async()=>{
+ const asset=(name,ext)=>gunzipSync(readFileSync(new URL("./assets/wowsims/"+name+"-"+simulationVersion+ext+".gz",import.meta.url)));
+ const presets=JSON.parse(asset("sim-presets",".json")),database=JSON.parse(asset("sim-data",".json"));
+ for(const id of Object.keys(PROFILES))if(id!=="druid-resto")assert.ok(presets[id],id);
+ assert.ok(presets["rogue-sub"]);
+ assert.throws(()=>simulationInput(defaults(PROFILES["druid-resto"]),PROFILES["druid-resto"],[]),/healing simulator is unavailable/);
+ assert.throws(()=>simulationInput(defaults(p),p,[]),/Equip at least one/);
+ assert.throws(()=>simulationInput(defaults(p),p,[{id:12640}],[12640,123]),/not loaded/);
+ const absent=simulationInput(defaults(p),p,[{id:123456789,name:"Unmodeled Helm"}]);
+ assert.throws(()=>simulationRequest(absent,presets,database),/Unmodeled Helm/);
+
+ await import("./assets/wowsims/wasm_exec.js");
+ const go=new globalThis.Go(),ready=Promise.withResolvers();
+ globalThis.wasmready=ready.resolve;
+ const {instance}=await WebAssembly.instantiate(asset("engine",".wasm"),go.importObject);
+ void go.run(instance);
+ await ready.promise;
+ for(const [id,gear,metric] of [
+  ["paladin-ret",[[7,272404],[14,12592]],"DPS"],
+  ["warrior-prot",[[7,272403],[14,17075],[15,1168]],"TPS"],
+  ["priest-holy",[[11,272407]],"HPS"]
+ ]){
+  const profile=PROFILES[id],picks=profile.slots.map(()=>null);
+  for(const [j,itemId] of gear)picks[j]={id:itemId};
+  if(id==="paladin-ret")picks[10]={baseItemId:10795,randomAffix:"of the Eagle"};
+  const input=simulationInput(defaults(profile),profile,picks),request=simulationRequest(input,presets,database);
+  assert.deepEqual(request.raid.parties[0].players[0].equipment.items,input.items);
+  assert.equal(request.raid.parties[0].players[0].race,"RaceHuman");
+  if(id==="paladin-ret")assert.ok(request.raid.parties[0].players[0].database.randomSuffixes.some(r=>r.id===13012));
+  request.simOptions.iterations=12;
+  const summary=simulationSummary(JSON.parse(globalThis.raidSimJson(JSON.stringify(request))),request,profile.role);
+  assert.equal(summary.metrics[0][0],metric);
+  assert.ok(summary.metrics[0][1]>0,id);
+ }
 });
 
 test("reusing the current set baseline preserves candidate plans and scores",()=>{

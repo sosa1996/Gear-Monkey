@@ -1,6 +1,7 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
+import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
+import {runSetSimulation,simulationInput,simulationIterations,simulationVersion} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
@@ -821,7 +822,7 @@ function renderAutoFillExclusions(){
   node("li",{},[node("span",{text:name}),node("button",{type:"button",text:"Remove","aria-label":"Remove "+name+" in Autofill",onClick:()=>toggleAutoFillExclusion(id,name)})])
  ));
 }
-let rankingCache=null;
+let rankingCache=null,activeSimulation=null;
 function render(){
  hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
@@ -1004,6 +1005,12 @@ function render(){
  renderWishlist();
  $("unlock-all").disabled=locks.length===0;
  $("lock-note").textContent=(locks.length?locks.length+" locked slot"+(locks.length===1?"":"s")+". ":"")+(unresolvedLocks()?"Refresh data to restore saved locks, or unlock them to continue.":lockNotice||"Use a slot’s padlock to keep that item during Autofill.");
+ if(activeSimulation&&activeSimulation.key!==simulationSetKey()){
+  activeSimulation.controller.abort();
+  activeSimulation=null;
+  $("sim-results").hidden=true;
+  $("sim-set").textContent="Sim current set";
+ }
  save();
  if(library.hasUnsaved())$("lock-note").textContent+=" Browser storage unavailable. Copy your share link before closing this tab.";
 }
@@ -1139,28 +1146,43 @@ $("autofill").addEventListener("click",async()=>{
  }catch(err){lockNotice=err.message;}
  finally{autofilling=false;render();}
 });
+function simulationSetKey(){
+ return JSON.stringify([currentId,settings.profile,settings.race,settings.rogueMode,
+  pendingIds||picks.map(item=>item?.id??null)]);
+}
 $("sim-set").addEventListener("click",async()=>{
- const button=$("sim-set"),feedback=$("sim-feedback");
- button.disabled=true;
- feedback.hidden=true;
- feedback.replaceChildren();
- let simWindow;
+ const button=$("sim-set"),feedback=$("sim-feedback"),metrics=$("sim-metrics");
+ if(activeSimulation?.running){
+  activeSimulation.controller.abort();
+  feedback.textContent="Simulation canceled.";
+  return;
+ }
+ const sim={key:simulationSetKey(),controller:new AbortController(),running:true};
+ activeSimulation=sim;
+ $("sim-results").hidden=false;
+ metrics.replaceChildren();
  try{
-  const link=wowSimsLink(settings.profile,profile(),picks,pendingIds);
-  // Open during the click so browsers can allow the tab before compression finishes.
-  simWindow=window.open("about:blank","_blank");
-  if(simWindow)simWindow.opener=null;
-  const href=await link;
-  if(simWindow&&!simWindow.closed)simWindow.location.replace(href);
-  else{
-   feedback.append(node("a",{href,target:"_blank",rel:"noopener noreferrer",text:"Open this set in WoWSims"}));
-   feedback.hidden=false;
-  }
+  const input=simulationInput(settings,profile(),picks,pendingIds);
+  button.textContent="Cancel sim";
+  feedback.textContent="Loading WoWSims…";
+  const result=await runSetSimulation(input,{
+   signal:sim.controller.signal,
+   onRunning:()=>{
+    if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent="Running "+simulationIterations+" iterations…";
+   }
+  });
+  if(activeSimulation!==sim||sim.controller.signal.aborted)return;
+  metrics.replaceChildren(...result.metrics.map(([label,value])=>node("div",{},[
+   node("dt",{text:label}),node("dd",{text:value.toLocaleString(undefined,{maximumFractionDigits:1})})
+  ])));
+  const scenario=input.role==="healer"?"Healing targets":result.targets+" enemy target"+(result.targets===1?"":"s");
+  feedback.textContent=result.iterations+" iterations · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+simulationVersion;
  }catch(err){
-  simWindow?.close();
-  feedback.textContent=err.message;
-  feedback.hidden=false;
- }finally{button.disabled=false;}
+  if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent=err.message;
+ }finally{
+  sim.running=false;
+  if(activeSimulation===sim)button.textContent="Sim current set";
+ }
 });
 $("share").addEventListener("click",async()=>{
  const url=buildLink(location.href,buildData());
