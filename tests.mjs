@@ -2,7 +2,7 @@ import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatT
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowSimsLink} from "./sets.mjs";
-import {simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
+import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
@@ -1742,6 +1742,47 @@ test("Open in WoWSims includes the current set in a gear-only import link",async
  const urls=await Promise.all(Object.entries(PROFILES).map(async([id,profile])=>
   new URL(await wowSimsLink(id,profile,[{id:12640}])).pathname));
  assert.equal(new Set(urls).size,18);
+});
+
+test("WoWSims recovers a missing worker with the current release and preserves the active set",async t=>{
+ const input={preset:"paladin-ret",items:[{id:12592}]},result={metrics:[["DPS",400,30]]};
+ const workers=[];
+ const script=["missing",{running:true},{result},{error:"This WoWSims build is missing: an item."},
+  {error:"Could not load the WoWSims engine (HTTP 404).",startup:true}];
+ const oldWorker=Object.getOwnPropertyDescriptor(globalThis,"Worker");
+ Object.defineProperty(globalThis,"Worker",{configurable:true,value:class {
+  constructor(url){this.url=url;workers.push(this);}
+  postMessage(data){
+   assert.deepEqual(data,input);
+   queueMicrotask(()=>{
+    const reply=script.shift();
+    if(reply==="missing")this.onerror({preventDefault(){}});
+    else{
+     this.onmessage({data:reply});
+     if(reply.running)this.onmessage({data:script.shift()});
+    }
+   });
+  }
+  terminate(){this.terminated=true;}
+ }});
+ t.after(()=>{
+  if(oldWorker)Object.defineProperty(globalThis,"Worker",oldWorker);
+  else delete globalThis.Worker;
+ });
+ const controller=new AbortController();
+ const events=[];
+ const options={signal:controller.signal,onRunning:()=>events.push("running"),onRetry:()=>events.push("retry")};
+ assert.deepEqual(await runSetSimulation(input,options),result);
+ assert.deepEqual(events,["retry","running"]);
+ assert.equal(workers[0].url.search,"");
+ assert.match(workers[1].url.pathname,/\/simulation-worker\.mjs$/);
+ assert.ok(workers[1].url.searchParams.has("retry"));
+ await assert.rejects(runSetSimulation(input,options),/missing: an item/);
+ assert.equal(workers.length,3);
+ assert.equal(workers[2].url.href,workers[1].url.href);
+ await assert.rejects(runSetSimulation(input,{...options,onRetry:()=>controller.abort()}),{name:"AbortError"});
+ assert.equal(workers.length,4);
+ assert.ok(workers.every(worker=>worker.terminated));
 });
 
 test("The inline WoWSims engine uses the active gear and produces real damage, tank and healing results",async()=>{

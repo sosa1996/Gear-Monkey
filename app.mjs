@@ -1,7 +1,7 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
-import {runSetSimulation,simulationInput,simulationIterations,simulationVersion} from "./simulation.mjs";
+import {runSetSimulation,simulationInput,simulationIterations} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
@@ -1208,6 +1208,7 @@ $("sim-set").addEventListener("click",async()=>{
   feedback.textContent="Loading WoWSims…";
   const result=await runSetSimulation(input,{
    signal:sim.controller.signal,
+   onRetry:()=>{feedback.textContent="Refreshing WoWSims…";},
    onRunning:()=>{
     if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent="Running "+simulationIterations+" iterations…";
    }
@@ -1222,7 +1223,7 @@ $("sim-set").addEventListener("click",async()=>{
    return node("div",{},[node("dt",{text:label}),amount]);
   }));
   const scenario=input.role==="healer"?"Healing targets":result.targets+" enemy target"+(result.targets===1?"":"s");
-  feedback.textContent=result.iterations+" iterations · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+simulationVersion;
+  feedback.textContent=result.iterations+" iterations · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version;
  }catch(err){
   if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent=err.message;
  }finally{
