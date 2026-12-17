@@ -1,4 +1,4 @@
-import {wowSimsAplSchema} from "./wowsims-apl-schema.mjs";
+import {wowSimsAplSchema,wowSimsComparisonSchema} from "./wowsims-apl-schema.mjs";
 import {tooltipText} from "../simulation-tooltip-text.mjs";
 
 export const talentClasses=["druid","hunter","mage","paladin","priest","rogue","shaman","warlock","warrior"];
@@ -71,7 +71,8 @@ export function simAdvancedData(core,trees,protos,leftovers,tooltips,extraToolti
  }));
  return {talents,consumables,spells:labels(core.spellIcons),items:labels([...core.itemIcons,...items,...core.consumables]),
   spellIcons:icons(core.spellIcons),itemIcons:icons(core.itemIcons),weapons,
-  auras:simAuras(auraSource,spellDetails,itemDetails,icons([...core.itemIcons,...items])),apl:wowSimsAplSchema(protos)};
+  auras:simAuras(auraSource,spellDetails,itemDetails,icons([...core.itemIcons,...items])),
+  apl:wowSimsAplSchema(protos),comparison:wowSimsComparisonSchema(protos)};
 }
 
 function simAuras(source,spells,items,itemIcons){

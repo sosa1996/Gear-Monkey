@@ -2,7 +2,8 @@ import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatT
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowSimsLink} from "./sets.mjs";
-import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
+import {runSetSimulation,simPresetId,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
+import {comparisonSettings,encodeSimSettings,simulationComparisonLink} from "./simulation-link.mjs";
 import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
 import {simulationResultCache} from "./simulation-cache.mjs";
 import {defaultSimConfig,simTalentIssue,checkSimRotation,simConsumeFields,simConsumeOptions} from "./simulation-config.mjs";
@@ -65,6 +66,14 @@ test("both Hunter specs and Fury can switch Auto-fill to two-handed weapons",()=
   assert.ok(eligibility(first,p,f,future),id);
   assert.ok(!eligibility(first,p,mode,future),id);
   assert.ok(canBrowse(twoHand,p,mode),id);
+  if(id==="warrior-fury"){
+   assert.ok(!canBrowse(twoHand,p,f));
+   assert.ok(!eligibility(twoHand,p,f,future));
+   assert.equal(planEquip(twoHand,p,f,[],main,future).status,"unavailable");
+   assert.equal(optimize([twoHand,ranged],p,f,future).picks[main],null);
+   const old=p.slots.map((_,index)=>index===main?twoHand:null);
+   assert.equal(normalizeEquipped(old,p,f,future,[main],true)[main],null);
+  }
   const original=optimize(pool,p,f,future).picks;
   assert.ok(original[main]&&original[off],id);
   const twoHandResult=optimize(pool,p,mode,future).picks;
@@ -86,7 +95,7 @@ test("all specs of a class can browse and equip the same verified items with the
   for(const race of Object.keys(profiles[0].races)){
    const inventories=profiles.map(p=>{
     const f={...defaults(p),race,twoHandMode:false};
-    return rows.filter(i=>eligibility(i,p,f,future)).map(i=>i.id);
+    return rows.filter(i=>(name!=="Warrior"||i.slot!=="Two-Hand")&&eligibility(i,p,f,future)).map(i=>i.id);
    });
    for(const ids of inventories.slice(1))assert.deepEqual(ids,inventories[0],name+" / "+race);
   }
@@ -1873,7 +1882,22 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
   assert.ok(trees.every(tree=>tree.talents.every(talent=>[0,1,2,3].includes(talent.col)&&editor.spellIcons[talent.spellId]&&
    talent.effects.length===talent.max&&talent.effects.every(Boolean))),id);
   assert.equal(rotationSchemaIssue(editor.apl,defaults.rotation),"",id);
+  assert.doesNotThrow(()=>checkSimRotation(defaults.rotation),id);
+  const comparison=comparisonSettings({preset:id,race:preset.raid.parties[0].players[0].race,items:[{id:12640}],front:true},presets,editor.consumables);
+  assert.equal(comparison.player.inFrontOfTarget,true,id);
+  assert.ok(encodeSimSettings(editor.comparison,comparison).length>100,id);
  }
+ assert.equal(simPresetId({profile:"warrior-fury",twoHandMode:true}),"warrior-fury-2h");
+ assert.notEqual(defaultSimConfig(presets["warrior-fury"]).talents,defaultSimConfig(presets["warrior-fury-2h"]).talents);
+ assert.notDeepEqual(defaultSimConfig(presets["warrior-fury"]).rotation,defaultSimConfig(presets["warrior-fury-2h"]).rotation);
+ for(const id of ["warrior-fury","warrior-arms","warrior-prot","rogue-daggers","rogue-swords","rogue-sub","druid-feral-cat","druid-feral-bear"]){
+  assert.ok(defaultSimConfig(presets[id]).consumables.flaskId,id);
+ }
+ const compareUrl=new URL(await simulationComparisonLink({preset:"warrior-fury-2h",race:"RaceHuman",items:[{id:12592}]},"Warrior",presets,editor.comparison));
+ assert.equal(compareUrl.pathname,"/forever/warrior/dps/");
+ assert.equal(compareUrl.searchParams.get("i"),"gtrcmxe");
+ const balance=comparisonSettings({preset:"druid-balance",race:"RaceTauren",items:[]},presets,editor.consumables);
+ assert.ok(balance.player.consumables.conjuredItems.includes(20520));
  const invalid={type:"TypeAPL",priorityList:[{action:{castSpell:{spellId:{spellId:10314}},wait:{}}}]};
  assert.match(rotationSchemaIssue(editor.apl,invalid),/one action/);
  assert.throws(()=>checkSimRotation({type:"TypeAPL",priorityList:[{action:{}}]}),/enabled rotation entry/);

@@ -498,7 +498,9 @@ export function supportsDefenseCapMode(p){return p.role==="tank";}
 export function defenseCapMode(p,f){return supportsDefenseCapMode(p)&&f?.defenseCapMode===true;}
 export function supportsTwoHandMode(p){return !!(p.preferTwoHand||p.twoHandOption);}
 export function allowsWeaponMode(i,p,f){
- return !supportsTwoHandMode(p)||!f.twoHandMode||!["Off Hand","One-Hand","Main Hand"].includes(i.slot);
+ if(!supportsTwoHandMode(p))return true;
+ if(f.twoHandMode)return !["Off Hand","One-Hand","Main Hand"].includes(i.slot);
+ return !(p.className==="Warrior"&&p.dualWield&&i.slot==="Two-Hand");
 }
 export function defaults(profile=PROFILES["paladin-ret"]){
   return {profile:Object.keys(PROFILES).find(id=>PROFILES[id]===profile)||"paladin-ret",race:Object.keys(profile.races)[0],talent:profile.defaultTalent??profile.talent.max,extraHit:0,rank:8,rep:3,hitMode:"raid",tankPreset:tankPreset(profile),bonusDefense:profile.defaultBonusDefense??0,excludeBlockFromAvoidance:false,...(supportsDefenseCapMode(profile)?{defenseCapMode:false}:{}),

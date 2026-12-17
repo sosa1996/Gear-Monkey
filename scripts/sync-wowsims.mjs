@@ -4,7 +4,7 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { wowSimsRelease } from "../simulation-release.mjs";
 import { simAdvancedData,talentClasses } from "./wowsims-advanced-data.mjs";
-import { aplProtos } from "./wowsims-apl-schema.mjs";
+import { comparisonProtos } from "./wowsims-apl-schema.mjs";
 
 const assets = new URL("../assets/wowsims/", import.meta.url);
 const sourceFile = new URL("../simulation-release.mjs", import.meta.url);
@@ -62,7 +62,8 @@ async function verifyEngine(runtime, engine, database) {
  ]);
  const sets = JSON.parse(fixtures);
  const presets = JSON.parse(gunzipSync(presetsZip));
- const profiles = [...Object.keys(PROFILES).filter(id=>id!=="druid-resto"),"rogue-sub"];
+ const variants={"rogue-sub":"rogue-daggers","warrior-fury-2h":"warrior-fury"};
+ const profiles = [...Object.keys(PROFILES).filter(id=>id!=="druid-resto"),...Object.keys(variants)];
  assert.deepEqual(Object.keys(presets).sort(),[...profiles].sort(),"WoWSims preset coverage changed.");
 
  await import("data:text/javascript;base64,"+runtime.toString("base64"));
@@ -79,8 +80,8 @@ async function verifyEngine(runtime, engine, database) {
  }
 
  for(const id of profiles){
-  const role = PROFILES[id==="rogue-sub"?"rogue-daggers":id].role;
-  const {race,items} = sets[id];
+  const role = PROFILES[variants[id]??id].role;
+  const {race,items} = sets[id==="warrior-fury-2h"?"warrior-arms":id];
   const request = simulationRequest({preset:id,role,race,items,names:{}},presets,database,12);
   const rawResult = globalThis.raidSimJson(JSON.stringify(request));
   try {
@@ -129,7 +130,7 @@ const candidate = {
 const database = simDatabase(core,leftovers);
 const trees = Object.fromEntries(await Promise.all(talentClasses.map(async className=>
  [className,await json(raw+"wowsims/forever/"+live.commit+"/ui/sim/talents/trees/"+className+".json")])));
-const protos = await Promise.all(aplProtos.map(async file=>(await request(raw+"wowsims/forever/"+live.commit+"/proto/"+file+".proto")).text()));
+const protos = await Promise.all(comparisonProtos.map(async file=>(await request(raw+"wowsims/forever/"+live.commit+"/proto/"+file+".proto")).text()));
 const [tooltips,extraTooltips,auraSource] = await Promise.all([
  json(published+"assets/database/tooltips.json"),json(published+"assets/database/tooltips_extra.json"),
  request(raw+"wowsims/forever/"+live.commit+"/ui/features/settings/model/buffs_debuffs_auto_gen.ts").then(response=>response.text())

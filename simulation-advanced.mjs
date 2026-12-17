@@ -15,7 +15,7 @@ const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
 const pretty=value=>String(value??"").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,char=>char.toUpperCase());
 const fmt=value=>number.format(value);
 let dataPromise;
-function simEditorData(){
+export function simEditorData(){
  const load=async file=>{
   const url=new URL("./assets/wowsims/"+file,import.meta.url);
   url.searchParams.set("build",simulationCacheBuild??simulationVersion);

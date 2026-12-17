@@ -344,16 +344,14 @@ $("two-hand-mode").addEventListener("click",()=>{
  const p=profile();
  if(!supportsTwoHandMode(p))return;
  const enabled=!settings.twoHandMode;
- if(enabled){
-  const blocked=locks.some(j=>(p.slots[j]==="Off Hand"||p.slots[j]==="Main Hand"&&picks[j]?.slot!=="Two-Hand"));
-  if(blocked||pendingIds?.some((id,j)=>id&&!picks[j]&&["Main Hand","Off Hand"].includes(p.slots[j]))){
-   lockNotice="Restore or unlock your equipped hand slots before enabling two hander mode.";render();return;
-  }
-  for(const [j,name] of p.slots.entries()){
-   if(name==="Off Hand"||name==="Main Hand"&&picks[j]?.slot!=="Two-Hand"){picks[j]=null;if(pendingIds)pendingIds[j]=null;}
-  }
-  if(slot==="Off Hand"){activeIndex=null;slot="";}
+ const next={...settings,twoHandMode:enabled};
+ const hand=j=>["Main Hand","Off Hand"].includes(p.slots[j]);
+ const removes=j=>picks[j]&&hand(j)&&!allowsWeaponMode(picks[j],p,next);
+ if(locks.some(removes)||pendingIds?.some((id,j)=>id&&!picks[j]&&hand(j))){
+  lockNotice="Restore or unlock your equipped hand slots before changing weapon mode.";render();return;
  }
+ for(let j=0;j<p.slots.length;j++)if(removes(j)){picks[j]=null;if(pendingIds)pendingIds[j]=null;}
+ if(enabled&&slot==="Off Hand"){activeIndex=null;slot="";}
  inferHandMode=false;settings.twoHandMode=enabled;lockNotice="";configureHands();renderWeightControls();changed();
 });
 function configure(){
@@ -1062,7 +1060,7 @@ function renderCatalogStatus(){
 }
 function searchText(value){return displayText(value).toLowerCase().replace(/['’]/g,"");}
 function hiddenItemHint(item,p){
- if(!allowsWeaponMode(item,p,settings))return "Turn off two hander mode to see this item.";
+ if(!allowsWeaponMode(item,p,settings))return item.slot==="Two-Hand"?"Enable two hander mode to see this weapon.":"Turn off two hander mode to see this item.";
  if(slot&&!slotFits(item,slot,p))return "Select All slots or "+gearSlot(item,p)+" to see this item.";
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
  if(item.tierOneToken?.raidTBD&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to see this Tier 1 item.";
@@ -1192,7 +1190,7 @@ let simAdvanced;
 $("sim-advanced-dialog").addEventListener("close",()=>$("sim-advanced").focus({preventScroll:true}));
 function savedSimOptions(){return library.simOptions(currentId,simPresetId(settings));}
 function simulationSetKey(){
- return JSON.stringify([currentId,settings.profile,settings.race,settings.rogueMode,
+ return JSON.stringify([currentId,simPresetId(settings),settings.race,settings.front,
   pendingIds||picks.map(item=>item?.id??null),savedSimOptions()]);
 }
 $("sim-advanced").addEventListener("click",async()=>{
@@ -1305,7 +1303,12 @@ async function openWowSims(event,feedback){
  feedback.replaceChildren();
  let tab;
  try{
-  const link=wowSimsLink(settings.profile,profile(),picks,pendingIds);
+  const p=profile();
+  const gearOnly=settings.profile==="druid-resto";
+  const input=gearOnly?null:simulationInput(settings,p,picks,pendingIds,savedSimOptions());
+  const link=gearOnly?wowSimsLink(settings.profile,p,picks,pendingIds):Promise.all([
+   import("./simulation-advanced.mjs").then(module=>module.simEditorData()),import("./simulation-link.mjs")
+  ]).then(([[presets,metadata],module])=>module.simulationComparisonLink(input,p.className,presets,metadata.comparison,metadata.consumables));
   tab=window.open("about:blank","_blank");
   if(tab)tab.opener=null;
   const href=await link;
