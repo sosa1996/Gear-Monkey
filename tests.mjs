@@ -1882,6 +1882,14 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  const extrasField=simConsumeFields.find(([key])=>key==="extraIds");
  assert.ok(simConsumeOptions(editor.consumables,extrasField,2).some(item=>item.id===12460&&/40/.test(item.tooltip.effects[0].text)));
  assert.match(editor.consumables.find(item=>item.id===13444).tooltip.effects[0].text,/1350 to 2250 mana/);
+ assert.deepEqual([12662,20520,9421,8008,7676].map(id=>editor.consumables.find(item=>item.id===id).sharedCooldown),
+  Array.from({length:5},()=>({category:1153,ms:120000})));
+ assert.deepEqual(editor.consumables.find(item=>item.id===13444).sharedCooldown,{category:4,ms:120000});
+ const explosives=simConsumeFields.find(([key])=>key==="sideExplosives");
+ assert.ok(simConsumeOptions(editor.consumables,explosives,2).some(item=>item.id===10646));
+ assert.ok(!simConsumeOptions(editor.consumables,extrasField,2).some(item=>item.id===10646));
+ assert.ok(editor.auras.raidBuffs.find(aura=>aura.field==="arcaneIntellect").variants[0].icon);
+ assert.equal(editor.auras.debuffs.find(aura=>aura.field==="punctureArmor").variants.length,3);
  const maelstrom=editor.talents.shaman.flatMap(tree=>tree.talents).find(talent=>talent.name==="Maelstrom Weapon");
  assert.match(tooltipText(maelstrom.weaponEffects[0],maelstrom.spellId,1,3),/30% chance/);
  const compareConsumes=(ids,key,order)=>orderSimConsumables(ids.map(id=>editor.consumables.find(item=>item.id===id)),key,order).map(item=>item.id);
@@ -1953,7 +1961,7 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  custom.raidBuffs={arcaneIntellect:false,powerWordFortitude:true};
  custom.partyBuffs={manaSpringTotem:"TristateEffectImproved"};
  custom.playerBuffs={greaterBlessingOfKings:true,greaterBlessingOfMight:2};
- custom.debuffs={sunderArmor:true,judgementOfTheCrusader:"TristateEffectRegular"};
+ custom.debuffs={sunderArmor:true,judgementOfTheCrusader:"TristateEffectRegular",armorShatter:true,punctureArmor:3};
  const {enemyLevel,raidBuffs,partyBuffs,playerBuffs,debuffs,...legacy}=custom;
  const prior=simulationRequest({...input,custom:legacy},presets,database,1);
  assert.equal(prior.encounter.targets[0].level,63);
@@ -1969,6 +1977,8 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  assert.deepEqual(modified.raid.debuffs,debuffs);
  const player=modified.raid.parties[0].players[0];
  assert.deepEqual(player.buffs,playerBuffs);
+ assert.ok([12798,13204,13286,9485].every(id=>player.database.items.some(item=>item.id===id)));
+ assert.ok([12798,13204,13286,9485].every(id=>player.equipment.items.every(item=>item.id!==id)));
  assert.equal(player.consumables.foodId,13933);
  assert.equal(player.talentsString,custom.talents);
  assert.deepEqual(player.rotation,custom.rotation);

@@ -9,6 +9,8 @@ export const simulationTargetErrorPct=0.1;
 export const simulationCacheBuild=/* SIMULATION_CACHE_BUILD */null;
 const simulationMaxIterations=100_000;
 const precisionMetrics={tank:"PrecisionMetricTps",healer:"PrecisionMetricHps"};
+const partyBuffItems={darkspear:[12802]};
+const debuffItems={armorShatter:[12798],punctureArmor:[13204,13286,9485]};
 const races={
  Human:"RaceHuman",Dwarf:"RaceDwarf","Night Elf":"RaceNightElf",Gnome:"RaceGnome",Orc:"RaceOrc",
  Undead:"RaceUndead",Tauren:"RaceTauren",Troll:"RaceTroll",
@@ -45,12 +47,18 @@ export function simulationRequest(input,presets,database,iterations){
 
  const {raid,encounter}=structuredClone(preset);
  applySimConfig(raid,encounter,input.custom);
- const player=raid.parties[0].players[0];
+ const party=raid.parties[0],player=party.players[0];
+ const carriedItems=new Set(itemIds);
+ for(const [effects,items] of [[party.buffs,partyBuffItems],[raid.debuffs,debuffItems]]){
+  for(const [field,ids] of Object.entries(items))if(effects?.[field])for(const id of ids){
+   if(itemsById.has(id))carriedItems.add(id);
+  }
+ }
  // Only the active set supplies gear. The preset supplies talents, rotation and raid setup.
  player.race=input.race;
  player.equipment={items:input.items};
  player.database={
-  items:itemIds.map(id=>itemsById.get(id)),randomSuffixes,
+  items:[...carriedItems].map(id=>itemsById.get(id)),randomSuffixes,
   itemEffectRandPropPoints:database.itemEffectRandPropPoints,
   consumables:database.consumables,spellEffects:database.spellEffects
  };

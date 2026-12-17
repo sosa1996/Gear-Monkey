@@ -55,8 +55,11 @@ export function simAdvancedData(core,trees,protos,leftovers,tooltips,extraToolti
  const consumables=core.consumables.map(item=>{
   const {id,name,type=0,lvl,potionClasses,classAllowlist,raceAllowlist,groupKey,groupName,requiredProfession,reqProfRank,weaponInventoryTypeMask,weaponSubclassMask,itemEffects}=item;
   const tooltip=consumableTooltip(itemDetails[id],spellDetails);
+  const onUse=itemEffects?.find(effect=>effect.onUse)?.onUse;
+  const sharedCooldown=onUse?.categoryId&&onUse.categoryCooldownMs>0?
+   {category:onUse.categoryId,ms:onUse.categoryCooldownMs}:undefined;
   return {id,name,type,lvl,potionClasses,classAllowlist,raceAllowlist,groupKey,groupName,requiredProfession,reqProfRank,weaponInventoryTypeMask,weaponSubclassMask,
-   tooltip,power:consumablePower(item,tooltip),
+   tooltip,power:consumablePower(item,tooltip),sharedCooldown,
    sideExplosive:type===5?itemEffects?.some(effect=>effect.onUse?.cooldownMs>0):undefined};
  });
  const items=[...leftovers,...core.items];
@@ -67,10 +70,11 @@ export function simAdvancedData(core,trees,protos,leftovers,tooltips,extraToolti
   return [id,{subclass,inventory,speed:weaponSpeed}];
  }));
  return {talents,consumables,spells:labels(core.spellIcons),items:labels([...core.itemIcons,...items,...core.consumables]),
-  spellIcons:icons(core.spellIcons),itemIcons:icons(core.itemIcons),weapons,auras:simAuras(auraSource),apl:wowSimsAplSchema(protos)};
+  spellIcons:icons(core.spellIcons),itemIcons:icons(core.itemIcons),weapons,
+  auras:simAuras(auraSource,spellDetails,itemDetails,icons([...core.itemIcons,...items])),apl:wowSimsAplSchema(protos)};
 }
 
-function simAuras(source){
+function simAuras(source,spells,items,itemIcons){
  const scopeNames={RaidBuff:"raidBuffs",PartyBuff:"partyBuffs",IndividualBuff:"playerBuffs",Debuff:"debuffs"};
  const rows={raidBuffs:[],partyBuffs:[],playerBuffs:[],debuffs:[]};
  const inputs=source.matchAll(/\bmake(Boolean|Tristate|Multistate|Ranked)(RaidBuff|PartyBuff|IndividualBuff|Debuff)Input\(\{([\s\S]*?)\r?\n\}\);/g);
@@ -79,14 +83,25 @@ function simAuras(source){
   if(!field)throw new Error("Missing WoWSims buff or debuff name");
   const ranks=[...body.matchAll(/label: '[^']+ Rank (\d+)'/g)].map(match=>"Rank "+match[1]);
   const max=Number(body.match(/numStates: (\d+)/)?.[1])-1;
-  rows[scopeNames[scope]].push({field,label,kind,ranks:ranks.length?ranks:undefined,max:Number.isFinite(max)?max:undefined});
+  const actions=[...body.matchAll(/ActionId\.from(Spell|Item)Id\((\d+)\)/g)].map(([,type,id])=>[type,Number(id)]);
+  rows[scopeNames[scope]].push({field,label,kind,actions,ranks:ranks.length?ranks:undefined,max:Number.isFinite(max)?max:undefined});
  }
  if(Object.values(rows).some(group=>!group.length))throw new Error("Missing WoWSims buffs or debuffs");
  // These controls live alongside the generated inputs in WoWSims.
- rows.raidBuffs.push({field:"battleShout",label:"Battle Shout",kind:"Ranked",ranks:["Rank 6","Rank 7","Rank 7 with tier 2 bonus"]});
- rows.partyBuffs.push({field:"retributionAura",label:"Retribution Aura",kind:"Boolean"},
+ rows.raidBuffs.push({field:"battleShout",label:"Battle Shout",kind:"Ranked",actions:[["Spell",11551],["Spell",25289],["Spell",25289]],
+  ranks:["Rank 6","Rank 7","Rank 7 with tier 2 bonus"]});
+ rows.partyBuffs.push({field:"retributionAura",label:"Retribution Aura",kind:"Boolean",actions:[["Spell",10301]]},
   {field:"retributionAuraSpellPower",label:"Retribution Aura spell power",kind:"Number"});
  rows.playerBuffs.push({field:"thornsSpellPower",label:"Thorns spell power",kind:"Number"});
- rows.debuffs.push({field:"punctureArmor",label:"Puncture Armor",kind:"Ranked",ranks:["Bashguuder","Rivenspike","Vibroblade"]});
- return Object.fromEntries(Object.entries(rows).map(([scope,entries])=>[scope,entries.sort((a,b)=>a.label.localeCompare(b.label))]));
+ rows.debuffs.push({field:"punctureArmor",label:"Puncture Armor",kind:"Ranked",actions:[13204,13286,9485].map(id=>["Item",id]),
+  ranks:["Bashguuder","Rivenspike","Vibroblade"]});
+ return Object.fromEntries(Object.entries(rows).map(([scope,entries])=>[scope,entries.map(({actions,...aura})=>{
+  const variants=actions?.map(([type,id])=>{
+   const item=type==="Item"?items[id]:null;
+   const spell=item?spells[item.e?.[0]?.[1]]:spells[id];
+   const text=tooltipText(spell?.d?.length?spell.d:spell?.a);
+   return {icon:(type==="Item"?item?.i??itemIcons[id]:null)??spell?.i,text};
+  });
+  return {...aura,variants};
+ })]));
 }

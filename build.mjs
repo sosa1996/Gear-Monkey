@@ -11,7 +11,7 @@ import {plannerCatalogSchema} from "./performance.mjs";
 import {wowSimsRelease} from "./simulation-release.mjs";
 const pages=process.argv.includes("--pages");
 const output=pages?"dist-pages":"dist";
-const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-config.mjs","simulation-details.mjs","simulation-advanced.mjs","simulation-editor-controls.mjs","simulation-talent-editor.mjs","simulation-consumables-editor.mjs","simulation-consumable-order.mjs","simulation-rotation-editor.mjs","simulation-tooltip-text.mjs","simulation-release.mjs"];
+const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-config.mjs","simulation-details.mjs","simulation-advanced.mjs","simulation-editor-controls.mjs","simulation-talent-editor.mjs","simulation-consumables-editor.mjs","simulation-consumable-order.mjs","simulation-aura-editor.mjs","simulation-rotation-editor.mjs","simulation-tooltip-text.mjs","simulation-release.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const simulatorDigest=createHash("sha256");
 for(const [name,source] of Object.entries(sources))if(name.startsWith("simulation"))simulatorDigest.update(source);
@@ -38,6 +38,7 @@ iconFiles.push(...imported);
 iconFiles.sort();
 const availableIcons=new Set(iconFiles),reviewedIcons=reviewedIconIndex(owned.reviewed,availableIcons);
 sources["app.mjs"]=sources["app.mjs"].replace("/* ITEM_ICON_CACHE */[]",JSON.stringify(iconFiles)).replace("/* REVIEWED_ICON_CACHE */{}",JSON.stringify(reviewedIcons));
+sources["simulation-editor-controls.mjs"]=sources["simulation-editor-controls.mjs"].replace("/* SIM_ICON_CACHE */[]",JSON.stringify(iconFiles));
 if(pages){
  sources["app.mjs"]=sources["app.mjs"].replace("/* STATIC_CATALOG */false","true");
  sources["index.html"]=sources["index.html"].replace("</head>",

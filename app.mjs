@@ -1207,7 +1207,7 @@ $("sim-advanced").addEventListener("click",async()=>{
      const itemId=slot=>{const item=picks[slots.indexOf(slot)];return item?.baseItemId??item?.id;};
      const channel=p.hunterSpec&&!p.meleeHunter?"ranged":p.spellCaster||p.role==="healer"?"spell":"melee";
      const resource=p.className==="Warrior"||p.feralForm==="bear"?"rage":p.className==="Rogue"||p.feralForm==="cat"?"energy":"mana";
-     return {id:currentId,spec:simPresetId(settings),className:p.className.toLowerCase(),race:settings.race,
+     return {id:currentId,spec:simPresetId(settings),className:p.className.toLowerCase(),race:settings.race,role:p.role,
       equipment:{main:itemId("Main Hand"),off:itemId("Off Hand"),neck:itemId("Neck")},
       consumableOrder:{channel,resource,weights:effectiveStatWeights(p,settings)},options:savedSimOptions()};
     },

@@ -27,7 +27,7 @@ export function orderSimConsumables(items,key,{weights,channel,resource,enemyTyp
   ep+=(pseudo[hit]??0)*(weights.hit??0)+(pseudo[critPercent]??0)*(crit??0)+(pseudo[haste]??0)*(weights.haste??0);
   ep+=(pseudo[4]??0)*(weights.dodge??0)+(pseudo[5]??0)*(weights.parry??0)+(pseudo[27]??0)*(weights.exp??0);
   const damageDone=stun&&enemyLevel>=63?0:damage;
-  if(key==="explosiveId")return [damageDone,ep,item.lvl??0];
+  if(key==="explosiveId"||key==="sideExplosives")return [damageDone,ep,item.lvl??0];
   if(["resourcePotId","conjuredId","conjuredItems","potions"].includes(key)){
    return [effect[resource]??0,ep,effect.health??0];
   }

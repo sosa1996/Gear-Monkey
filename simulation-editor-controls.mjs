@@ -1,13 +1,20 @@
 import {createNode as node,itemTooltipPosition} from "./ui.mjs";
 
+const cachedIcons=new Set(/* SIM_ICON_CACHE */[]);
 export const editorButton=(text,onClick,props={})=>node("button",{type:"button",text,onClick,...props});
 export const editorField=(id,label,input)=>node("div",{class:"sim-adv-field"},[node("label",{for:id,text:label}),input]);
 
 export function simIcon(icon){
  if(!/^[a-z0-9_]+$/i.test(icon??""))return node("span",{class:"sim-icon","aria-hidden":true,text:"·"});
- const image=node("img",{class:"sim-icon",src:"https://wow.zamimg.com/images/wow/icons/medium/"+icon.toLowerCase()+".jpg",
+ const file=icon.toLowerCase()+".jpg";
+ const remote="https://wow.zamimg.com/images/wow/icons/medium/"+file;
+ const local=cachedIcons.has(file);
+ const image=node("img",{class:"sim-icon",src:local?new URL("./assets/item-icons/"+file,import.meta.url).href:remote,
   alt:"",loading:"lazy",decoding:"async",referrerpolicy:"no-referrer"});
- image.addEventListener("error",()=>image.replaceWith(simIcon()),{once:true});
+ image.addEventListener("error",()=>{
+  if(local&&image.src!==remote)image.src=remote;
+  else image.replaceWith(simIcon());
+ });
  return image;
 }
 
