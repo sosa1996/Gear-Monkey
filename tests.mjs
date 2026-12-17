@@ -173,6 +173,30 @@ test("Hunter and Shaman trinket lists and Auto-fill follow guide tiers by defaul
  assert.equal(byId.get(13968).stats.spellCrit,1);
  assert.ok(!eligibility(byId.get(260205),PROFILES["hunter-bm"],{...defaults(PROFILES["hunter-bm"]),race:"Orc"},future));
 });
+test("Trinket effects change the best legal pair and account for shared cooldowns and expertise",()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(i=>[i.id,i]));
+ const p=PROFILES["warrior-fury"],f={...defaults(p),trinketFightSeconds:15},raw={...f,trinketRawStats:true};
+ const [breadth,molten,heart,justice,expertise,emblem]=[13965,249470,22321,11815,272437,22268].map(id=>byId.get(id));
+ const ep=(items,settings=f)=>score(p,settings,items).trinketEP;
+ assert.ok(ep([heart])>0);
+ assert.equal(ep([heart],raw),0);
+ assert.ok(ep([breadth,molten])<ep([breadth])+ep([molten]));
+ assert.ok(Math.abs(ep([breadth,molten],{...f,trinketFightSeconds:180})-ep([breadth],{...f,trinketFightSeconds:180})-
+  ep([molten],{...f,trinketFightSeconds:180}))<1e-8);
+ const gear=[breadth,heart,justice,expertise],ids=result=>result.picks.filter(Boolean).map(i=>i.id).sort((a,b)=>a-b);
+ assert.deepEqual(ids(optimize(gear,p,f,future)),[breadth.id,heart.id]);
+ assert.ok(!ids(optimize(gear,p,raw,future)).includes(heart.id));
+ const slot=p.slots.indexOf("Trinket"),existing=p.slots.map((_,index)=>index===slot?breadth:null);
+ const plan=planEquip(heart,p,f,existing,null,future,[slot]);
+ assert.equal(plan.trinketDelta,ep([heart]));
+ assert.deepEqual(ids(optimize(gear,p,f,future,existing,[heart.id])),ids(optimize(gear.filter(i=>i!==heart),p,f,future,existing)));
+ const owned=p.slots.map((_,index)=>index===slot?emblem:null);
+ assert.equal(planEquip(emblem,p,f,owned,slot+1,future,[slot]).status,"blocked");
+ assert.deepEqual(ids(optimize([emblem],p,f,future)),[emblem.id]);
+ const expertiseGear={...expertise,slot:"Finger",stats:{exp:p.expertiseBehind}};
+ assert.equal(score(p,raw,[expertiseGear,expertise]).score,score(p,raw,[expertiseGear]).score);
+});
 test("Shaman equipment, spell damage and hit talents follow the selected specialization",()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  for(const id of ["shaman-ele","shaman-enh"]){
@@ -1898,6 +1922,20 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  assert.equal(compareUrl.searchParams.get("i"),"gtrcmxe");
  const balance=comparisonSettings({preset:"druid-balance",race:"RaceTauren",items:[]},presets,editor.consumables);
  assert.ok(balance.player.consumables.conjuredItems.includes(20520));
+ const knownTrinkets=new Set(editor.onUseTrinkets);
+ const trinketIds=database.items.filter(item=>item.type===12&&item.itemEffects?.some(effect=>effect.onUse)).map(item=>item.id);
+ assert.deepEqual(knownTrinkets,new Set(trinketIds));
+ const bear=presets["druid-feral-bear"],bearOptions=defaultSimConfig(bear);
+ const bearInput={preset:"druid-feral-bear",race:"RaceTauren",custom:bearOptions,items:Array.from({length:17},(_,index)=>index===12?{id:13965}:{})};
+ const bearRequest=simulationRequest(bearInput,presets,database,100);
+ const imported=comparisonSettings(bearInput,presets,editor.consumables,knownTrinkets);
+ const trinketAction={action:{castSpell:{spellId:{itemId:13965}}}};
+ assert.deepEqual(imported.player.rotation,bearRequest.raid.parties[0].players[0].rotation);
+ assert.deepEqual(imported.player.rotation.priorityList[0],trinketAction);
+ assert.notDeepEqual(bearOptions.rotation.priorityList[0],trinketAction);
+ const bearCustom={...bearOptions,rotation:{...bearOptions.rotation,priorityList:bearOptions.rotation.priorityList.slice(1)}};
+ const customized=comparisonSettings({...bearInput,custom:bearCustom},presets,editor.consumables,knownTrinkets);
+ assert.deepEqual(customized.player.rotation,bearCustom.rotation);
  const invalid={type:"TypeAPL",priorityList:[{action:{castSpell:{spellId:{spellId:10314}},wait:{}}}]};
  assert.match(rotationSchemaIssue(editor.apl,invalid),/one action/);
  assert.throws(()=>checkSimRotation({type:"TypeAPL",priorityList:[{action:{}}]}),/enabled rotation entry/);

@@ -851,8 +851,12 @@ $("open-downranking").addEventListener("click",()=>{
  downrankingDialog.showModal();
  syncDownranking();
 });
+function gearScoringSettings(){
+ const duration=savedSimOptions()?.duration;
+ return Number.isFinite(duration)&&duration>0?{...settings,trinketFightSeconds:duration}:settings;
+}
 function render(){
- hideTip();normalizePicks();const p=profile(),s=score(p,settings,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
+ hideTip();normalizePicks();const p=profile(),weightsContext=gearScoringSettings(),s=score(p,weightsContext,picks),hit=s.stats.hit||0,expertise=s.stats.exp||0,exp=expCap(p,settings);
  const fury=p.dualWield?furyHitDetails(p,settings,s.stats,picks):null;
  const cap=fury?.ability??hitModeCap(settings);
  const otherHit=bonusHit(p,settings),totalHit=hit+otherHit;
@@ -964,7 +968,7 @@ function render(){
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
  const now=Date.now(),missingLocks=unresolvedLocks();
  const openRaids=Object.values(RAIDS).filter(date=>now>=Date.parse(date)).length;
- const rankingKey=JSON.stringify([settings,picks.map(i=>i?.id||0),locks,missingLocks,openRaids]);
+ const rankingKey=JSON.stringify([weightsContext,picks.map(i=>i?.id||0),locks,missingLocks,openRaids]);
  if(!rankingCache||rankingCache.catalog!==catalog||rankingCache.key!==rankingKey){
   rankingCache={catalog,key:rankingKey,pool:catalog.filter(i=>canPlanItem(i,p,settings,now)),targets:new Map(),searchText:new WeakMap()};
  }
@@ -982,7 +986,7 @@ function render(){
  const targetIndex=activeIndex??(p.dualWield&&["Main Hand","Off Hand"].includes(slot)?p.slots.indexOf(slot):null);
  if(!rankingCache.targets.has(targetIndex)){
   const planner=missingLocks?()=>({value:-Infinity,index:-1,status:"blocked",reason:"Refresh or unlock unresolved saved items first."}):
-   createEquipPlanner(p,settings,picks,targetIndex,now,locks,s);
+   createEquipPlanner(p,weightsContext,picks,targetIndex,now,locks,s);
   rankingCache.targets.set(targetIndex,{planner,plans:new Map()});
  }
  const {planner,plans}=rankingCache.targets.get(targetIndex);
@@ -993,16 +997,16 @@ function render(){
  let baselineDamage;
  const evaluated=matches.map(i=>({i,...candidate(i)}));
  const rankingActive=rankingPreferenceEnabled(pool,p,settings);
- const rankingSlot=slot||((p.trinketGuide&&matches.every(i=>i.slot==="Trinket"))?"Trinket":"");
+ const rankingSlot=slot||(matches.length&&matches.every(i=>i.slot==="Trinket")?"Trinket":"");
  evaluated.sort((a,b)=>compareCandidates(a,b,p,settings,rankingActive,rankingSlot,sort));
  $("count").textContent=matches.length+" matches · "+pool.length+" eligible · "+catalog.length+" catalog gear";
- $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason,picks:planned,effects})=>{
+ $("results").replaceChildren(...(evaluated.length?evaluated.slice(0,visibleLimit).map(({i,value,index,status:action,reason,picks:planned,effects,trinketDelta})=>{
   const worn=picks.some(x=>x?.id===i.id),locked=locks.some(j=>picks[j]?.id===i.id)||action==="blocked"&&/locked/.test(reason);
   const equipped=action==="equipped",blocked=research||action==="unavailable"||action==="blocked";
   const labels={equip:"Equip",duplicate:"Equip copy",move:"Move here",replace:"Replace"};
   const why=research?(i.acquisitionNote||"Acquisition requirements still need verification."):reason;
   const unavailable=i.sourceVerification?.status==="unavailable";
-  const b=node("button",{text:research?(unavailable?"Unavailable":i.sourceVerification?.status==="observed"?"Source observed":i.sourceVerification?.status==="corroborated"?"Source corroborated":"Unverified source"):locked&&(blocked||equipped)?"Locked":equipped?"Worn":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),settings,picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=pendingAfterEdit(pendingIds,picks,plan.picks);picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
+  const b=node("button",{text:research?(unavailable?"Unavailable":i.sourceVerification?.status==="observed"?"Source observed":i.sourceVerification?.status==="corroborated"?"Source corroborated":"Unverified source"):locked&&(blocked||equipped)?"Locked":equipped?"Worn":blocked?"Blocked":labels[action]||"Equip",title:why,"aria-label":(labels[action]||action)+" "+i.name+". "+why,onClick:()=>{if(unresolvedLocks())return;const plan=planEquip(i,profile(),gearScoringSettings(),picks,targetIndex,Date.now(),locks);if(plan.index>=0&&plan.picks){pendingIds=pendingAfterEdit(pendingIds,picks,plan.picks);picks=plan.picks;hideTip();render()}}});b.disabled=blocked||equipped||index<0;
   const source=node("div",{class:"source",text:unavailable?i.acquisitionNote:research&&!i.tierOne?(i.sourceVerification?.status==="observed"?"Source observed in Forever · ":i.sourceVerification?.status==="corroborated"?"Source corroborated · ":i.sourceVerification?.status==="lead"?"ForeverDB source lead · ":"Unverified acquisition · ")+((i.sourceLabels||[]).join(" / ")||"Source pending"):sourceText(i)});
   const excluded=autoFillExclusions.has(i.id);
   const exclusionButton=node("button",{type:"button",class:"autofill-toggle",text:excluded?"Remove from blacklist":"Add to blacklist","aria-label":(excluded?"Remove from blacklist: ":"Add to blacklist: ")+i.name,onClick:()=>toggleAutoFillExclusion(i.id,i.name)});
@@ -1011,15 +1015,17 @@ function render(){
    const target=event.currentTarget;
    if(target.hasAttribute("data-ep"))return;
    const damage=p.role==="healer"||p.feralForm==="bear"?null:
-    referenceDamage(p,settings,planned)-(baselineDamage??=referenceDamage(p,settings,picks));
+    referenceDamage(p,weightsContext,planned)-(baselineDamage??=referenceDamage(p,weightsContext,picks));
    const comparison=picks[index]?.name||"empty "+p.slots[index];
-   const after=score(p,settings,planned);
+   const after=score(p,weightsContext,planned);
    const powers=powerChanges(p,settings,s.stats,after.stats);
    const ehp=p.role==="tank"?[p.level,63].map(level=>{
     const beforeValue=tankEffectiveHealth(p,settings,s.stats,level),afterValue=tankEffectiveHealth(p,settings,after.stats,level);
     return beforeValue===null||afterValue===null?null:afterValue-beforeValue;
    }):null;
-   const scoreHint=epTooltipText({value,damage,comparison,powers,ehp},fmt);
+   const trinketHint=i.slot==="Trinket"&&Math.abs(trinketDelta)>=.1?
+    "\nTrinket effects "+(trinketDelta>0?"+":"−")+fmt(Math.abs(trinketDelta))+" EP ("+fmt(weightsContext.trinketFightSeconds??180)+" sec fight)":"";
+   const scoreHint=epTooltipText({value,damage,comparison,powers,ehp},fmt)+trinketHint;
    target.setAttribute("data-ep",scoreHint);
    target.setAttribute("aria-label",scoreHint);
   }
@@ -1166,15 +1172,15 @@ $("unlock-all").addEventListener("click",()=>{locks=[];lockNotice="All slots unl
 $("clear").addEventListener("click",()=>{if(unresolvedLocks())return;pendingIds=null;picks=fixedItems();lockNotice=locks.length?"Cleared unlocked slots.":"";render()});
 $("autofill").addEventListener("click",async()=>{
  if(autofilling||unresolvedLocks())return;
- const requestedCatalog=catalog,requestedId=currentId,requestedBuild=JSON.stringify(buildData());
+ const requestedCatalog=catalog,requestedId=currentId,requestedBuild=JSON.stringify(buildData()),scoring=gearScoringSettings();
  // Sending just the eligible pool reduces the structured-clone work.
  const p=profile(),now=Date.now();
  const request={items:requestedCatalog.filter(i=>canPlanItem(i,p,settings,now)),profile:settings.profile,
-  settings:structuredClone(settings),now,fixed:fixedItems(),excluded:[...autoFillExclusions.keys()]};
+  settings:structuredClone(scoring),now,fixed:fixedItems(),excluded:[...autoFillExclusions.keys()]};
  autofilling=true;$("autofill").disabled=true;$("autofill").textContent="Optimizing gear…";
  try{
   const result=await runAutofill(request,()=>optimize(request.items,p,request.settings,request.now,request.fixed,request.excluded));
-  if(currentId!==requestedId||catalog!==requestedCatalog||JSON.stringify(buildData())!==requestedBuild){
+  if(currentId!==requestedId||catalog!==requestedCatalog||JSON.stringify(buildData())!==requestedBuild||scoring.trinketFightSeconds!==gearScoringSettings().trinketFightSeconds){
    lockNotice="Gear or filters changed during Autofill. Run it again for the current set.";return;
   }
   pendingIds=null;
@@ -1308,7 +1314,7 @@ async function openWowSims(event,feedback){
   const input=gearOnly?null:simulationInput(settings,p,picks,pendingIds,savedSimOptions());
   const link=gearOnly?wowSimsLink(settings.profile,p,picks,pendingIds):Promise.all([
    import("./simulation-advanced.mjs").then(module=>module.simEditorData()),import("./simulation-link.mjs")
-  ]).then(([[presets,metadata],module])=>module.simulationComparisonLink(input,p.className,presets,metadata.comparison,metadata.consumables));
+  ]).then(([[presets,metadata],module])=>module.simulationComparisonLink(input,p.className,presets,metadata.comparison,metadata.consumables,new Set(metadata.onUseTrinkets)));
   tab=window.open("about:blank","_blank");
   if(tab)tab.opener=null;
   const href=await link;

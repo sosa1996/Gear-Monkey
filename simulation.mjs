@@ -49,6 +49,17 @@ function addRotationConsumables(player,items){
  }
 }
 
+function addDefaultTrinketActions(player,onUseTrinkets){
+ const {rotation}=player;
+ if(!rotation?.priorityList)return;
+ const actions=[...rotation.priorityList,...(rotation.groups??[]).flatMap(group=>group.actions??[])].filter(row=>!row.hide).map(row=>row.action);
+ if(actions.some(action=>action?.autocastOtherCooldowns))return;
+ const handled=new Set(actions.map(action=>action?.castSpell?.spellId?.itemId));
+ const picked=player.equipment.items.slice(12,14).flatMap(({id}={})=>id?[id]:[]);
+ const additions=[...new Set(picked)].filter(id=>onUseTrinkets.has(id)&&!handled.has(id));
+ rotation.priorityList.unshift(...additions.map(itemId=>({action:{castSpell:{spellId:{itemId}}}})));
+}
+
 export function simPresetId(settings){
  if(settings.profile==="warrior-fury"&&settings.twoHandMode)return "warrior-fury-2h";
  return settings.profile==="rogue-daggers"&&settings.rogueMode==="sub"?"rogue-sub":settings.profile;
@@ -65,27 +76,33 @@ export function simulationInput(settings,profile,picks,pendingIds,custom,allowEm
  };
 }
 
-export function simulationSetup(input,presets,consumables=[]){
+export function simulationSetup(input,presets,consumables=[],onUseTrinkets=new Set()){
  const preset=presets[input.preset];
  if(!preset||!input.race)throw new Error("This character has no WoWSims simulation preset.");
  const {raid,encounter}=structuredClone(preset);
- applySimConfig(raid,encounter,input.custom);
+ applySimConfig(raid,encounter,structuredClone(input.custom));
  const player=raid.parties[0].players[0];
  player.race=input.race;
  if(typeof input.front==="boolean")player.inFrontOfTarget=input.front;
  player.equipment={items:input.items};
+ const defaultRotation=preset.raid.parties[0].players[0].rotation;
+ if(!input.custom?.rotation||JSON.stringify(input.custom.rotation)===JSON.stringify(defaultRotation))addDefaultTrinketActions(player,onUseTrinkets);
  addRotationConsumables(player,consumables);
  return {raid,encounter};
 }
 
 export function simulationRequest(input,presets,database,iterations){
- const {raid,encounter}=simulationSetup(input,presets,database.consumables);
  const itemIds=[...new Set(input.items.flatMap(item=>item.id?[item.id]:[]))];
  const itemsById=new Map(database.items.map(item=>[item.id,item]));
  const missing=itemIds.filter(id=>!itemsById.has(id));
  if(missing.length){
   throw new Error("This WoWSims build is missing: "+missing.map(id=>input.names[id]||"item #"+id).join(", ")+".");
  }
+ const trinkets=new Set(itemIds.filter(id=>{
+  const item=itemsById.get(id);
+  return item.type===12&&item.itemEffects?.some(effect=>effect.onUse);
+ }));
+ const {raid,encounter}=simulationSetup(input,presets,database.consumables,trinkets);
  const suffixIds=new Set(input.items.map(item=>item.randomSuffix).filter(Boolean));
  const randomSuffixes=database.randomSuffixes.filter(suffix=>suffixIds.has(suffix.id));
  if(randomSuffixes.length!==suffixIds.size)throw new Error("This WoWSims build is missing an equipped item's random suffix.");

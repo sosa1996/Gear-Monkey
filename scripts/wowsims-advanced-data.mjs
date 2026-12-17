@@ -69,7 +69,8 @@ export function simAdvancedData(core,trees,protos,leftovers,tooltips,extraToolti
   const inventory=weaponType===7?14:weaponType===5?23:[0,21,13,22,17][handType];
   return [id,{subclass,inventory,speed:weaponSpeed}];
  }));
- return {talents,consumables,spells:labels(core.spellIcons),items:labels([...core.itemIcons,...items,...core.consumables]),
+ const onUseTrinkets=items.filter(item=>item.type===12&&Object.keys(item.scalingOptions??{}).length&&item.itemEffects?.some(effect=>effect.onUse)).map(item=>item.id);
+ return {talents,consumables,onUseTrinkets,spells:labels(core.spellIcons),items:labels([...core.itemIcons,...items,...core.consumables]),
   spellIcons:icons(core.spellIcons),itemIcons:icons(core.itemIcons),weapons,
   auras:simAuras(auraSource,spellDetails,itemDetails,icons([...core.itemIcons,...items])),
   apl:wowSimsAplSchema(protos),comparison:wowSimsComparisonSchema(protos)};
