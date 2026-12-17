@@ -6,6 +6,8 @@ import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,sim
 import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
 import {simulationResultCache} from "./simulation-cache.mjs";
 import {defaultSimConfig,simTalentIssue,checkSimRotation,simConsumeFields,simConsumeOptions} from "./simulation-config.mjs";
+import {tooltipText} from "./simulation-tooltip-text.mjs";
+import {orderSimConsumables} from "./simulation-consumable-order.mjs";
 import {rotationSchemaIssue} from "./simulation-rotation-editor.mjs";
 import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
@@ -1868,7 +1870,8 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  for(const [id,preset] of Object.entries(presets)){
   const defaults=defaultSimConfig(preset),trees=editor.talents[id.split("-")[0]];
   assert.equal(simTalentIssue(trees,defaults.talents),"",id);
-  assert.ok(trees.every(tree=>tree.talents.every(talent=>[0,1,2,3].includes(talent.col)&&editor.spellIcons[talent.spellId])),id);
+  assert.ok(trees.every(tree=>tree.talents.every(talent=>[0,1,2,3].includes(talent.col)&&editor.spellIcons[talent.spellId]&&
+   talent.effects.length===talent.max&&talent.effects.every(Boolean))),id);
   assert.equal(rotationSchemaIssue(editor.apl,defaults.rotation),"",id);
  }
  const invalid={type:"TypeAPL",priorityList:[{action:{castSpell:{spellId:{spellId:10314}},wait:{}}}]};
@@ -1876,6 +1879,17 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  assert.throws(()=>checkSimRotation({type:"TypeAPL",priorityList:[{action:{}}]}),/enabled rotation entry/);
  const foodField=simConsumeFields.find(([key])=>key==="foodId");
  assert.ok(simConsumeOptions(editor.consumables,foodField,2).some(item=>item.id===13933&&editor.itemIcons[item.id]));
+ const extrasField=simConsumeFields.find(([key])=>key==="extraIds");
+ assert.ok(simConsumeOptions(editor.consumables,extrasField,2).some(item=>item.id===12460&&/40/.test(item.tooltip.effects[0].text)));
+ assert.match(editor.consumables.find(item=>item.id===13444).tooltip.effects[0].text,/1350 to 2250 mana/);
+ const maelstrom=editor.talents.shaman.flatMap(tree=>tree.talents).find(talent=>talent.name==="Maelstrom Weapon");
+ assert.match(tooltipText(maelstrom.weaponEffects[0],maelstrom.spellId,1,3),/30% chance/);
+ const compareConsumes=(ids,key,order)=>orderSimConsumables(ids.map(id=>editor.consumables.find(item=>item.id===id)),key,order).map(item=>item.id);
+ const casterOrder={weights:{sp:1,hit:3},resource:"mana",channel:"spell",enemyType:"MobTypeElemental",enemyLevel:63};
+ assert.deepEqual(compareConsumes([2455,13444,13443],"resourcePotId",casterOrder),[13444,13443,2455]);
+ assert.deepEqual(compareConsumes([20744,20750],"mhImbueId",casterOrder),[20750,20744]);
+ assert.deepEqual(compareConsumes([15993,18588],"explosiveId",casterOrder),[18588,15993]);
+ assert.deepEqual(compareConsumes([15993,18588],"explosiveId",{...casterOrder,enemyLevel:60}),[15993,18588]);
  assert.ok(presets["rogue-sub"]);
  assert.throws(()=>simulationInput(defaults(PROFILES["druid-resto"]),PROFILES["druid-resto"],[]),/healing simulator is unavailable/);
  assert.throws(()=>simulationInput(defaults(p),p,[]),/Equip at least one/);
@@ -1932,15 +1946,29 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  assert.ok(Math.abs(parallel.metrics[0][2]-native.metrics[0][2])<1e-8);
  assert.ok(Math.abs(parallel.precision.errorPct-native.precision.errorPct)<1e-8);
  const custom=defaultSimConfig(presets["paladin-ret"]);
- Object.assign(custom,{duration:24,variation:4,count:2,enemyType:"MobTypeUndead"});
+ Object.assign(custom,{duration:24,variation:4,count:2,enemyType:"MobTypeUndead",enemyLevel:61});
  custom.consumables={foodId:13933,flaskId:13510};
  custom.talents=custom.talents.slice(0,-1);
  custom.rotation.priorityList.reverse();
+ custom.raidBuffs={arcaneIntellect:false,powerWordFortitude:true};
+ custom.partyBuffs={manaSpringTotem:"TristateEffectImproved"};
+ custom.playerBuffs={greaterBlessingOfKings:true,greaterBlessingOfMight:2};
+ custom.debuffs={sunderArmor:true,judgementOfTheCrusader:"TristateEffectRegular"};
+ const {enemyLevel,raidBuffs,partyBuffs,playerBuffs,debuffs,...legacy}=custom;
+ const prior=simulationRequest({...input,custom:legacy},presets,database,1);
+ assert.equal(prior.encounter.targets[0].level,63);
+ assert.deepEqual(prior.raid.debuffs,presets["paladin-ret"].raid.debuffs);
+ assert.throws(()=>simulationRequest({...input,custom:{...custom,enemyLevel:64}},presets,database,1),/mob level/);
  const modified=simulationRequest({...input,custom},presets,database,1);
  assert.equal(modified.encounter.duration,24);
  assert.equal(modified.encounter.durationVariation,4);
  assert.deepEqual(modified.encounter.targets.map(target=>target.mobType),["MobTypeUndead","MobTypeUndead"]);
+ assert.deepEqual(modified.encounter.targets.map(target=>[target.level,target.stats[27]]),[[61,3622],[61,3622]]);
+ assert.deepEqual(modified.raid.buffs,raidBuffs);
+ assert.deepEqual(modified.raid.parties[0].buffs,partyBuffs);
+ assert.deepEqual(modified.raid.debuffs,debuffs);
  const player=modified.raid.parties[0].players[0];
+ assert.deepEqual(player.buffs,playerBuffs);
  assert.equal(player.consumables.foodId,13933);
  assert.equal(player.talentsString,custom.talents);
  assert.deepEqual(player.rotation,custom.rotation);

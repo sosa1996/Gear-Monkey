@@ -1203,10 +1203,13 @@ $("sim-advanced").addEventListener("click",async()=>{
    const {createSimAdvanced}=await import("./simulation-advanced.mjs");
    simAdvanced=createSimAdvanced($("sim-advanced-dialog"),{
     current:()=>{
-     const slots=profile().slots;
+     const p=profile(),slots=p.slots;
      const itemId=slot=>{const item=picks[slots.indexOf(slot)];return item?.baseItemId??item?.id;};
-     return {id:currentId,spec:simPresetId(settings),className:profile().className.toLowerCase(),race:settings.race,
-      equipment:{main:itemId("Main Hand"),off:itemId("Off Hand")},options:savedSimOptions()};
+     const channel=p.hunterSpec&&!p.meleeHunter?"ranged":p.spellCaster||p.role==="healer"?"spell":"melee";
+     const resource=p.className==="Warrior"||p.feralForm==="bear"?"rage":p.className==="Rogue"||p.feralForm==="cat"?"energy":"mana";
+     return {id:currentId,spec:simPresetId(settings),className:p.className.toLowerCase(),race:settings.race,
+      equipment:{main:itemId("Main Hand"),off:itemId("Off Hand"),neck:itemId("Neck")},
+      consumableOrder:{channel,resource,weights:effectiveStatWeights(p,settings)},options:savedSimOptions()};
     },
     presets:spec=>library.simPresets(spec),
     savePreset:(spec,name,options)=>library.saveSimPreset(spec,name,options),

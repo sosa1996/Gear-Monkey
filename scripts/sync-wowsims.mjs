@@ -130,7 +130,11 @@ const database = simDatabase(core,leftovers);
 const trees = Object.fromEntries(await Promise.all(talentClasses.map(async className=>
  [className,await json(raw+"wowsims/forever/"+live.commit+"/ui/sim/talents/trees/"+className+".json")])));
 const protos = await Promise.all(aplProtos.map(async file=>(await request(raw+"wowsims/forever/"+live.commit+"/proto/"+file+".proto")).text()));
-const advanced = simAdvancedData(core,trees,protos,leftovers.items);
+const [tooltips,extraTooltips,auraSource] = await Promise.all([
+ json(published+"assets/database/tooltips.json"),json(published+"assets/database/tooltips_extra.json"),
+ request(raw+"wowsims/forever/"+live.commit+"/ui/features/settings/model/buffs_debuffs_auto_gen.ts").then(response=>response.text())
+]);
+const advanced = simAdvancedData(core,trees,protos,leftovers.items,tooltips,extraTooltips,auraSource);
 await verifyEngine(runtime,engine,database);
 console.log("Checked WoWSims "+version+" from "+live.commit+".");
 if(verifyOnly)process.exit(0);
