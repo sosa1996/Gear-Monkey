@@ -1,6 +1,6 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
+import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
 import {runSetSimulation,simulationInput,simulationIterations,simulationVersion} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
@@ -1173,9 +1173,14 @@ $("sim-set").addEventListener("click",async()=>{
    }
   });
   if(activeSimulation!==sim||sim.controller.signal.aborted)return;
-  metrics.replaceChildren(...result.metrics.map(([label,value])=>node("div",{},[
-   node("dt",{text:label}),node("dd",{text:value.toLocaleString(undefined,{maximumFractionDigits:1})})
-  ])));
+  const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
+  metrics.replaceChildren(...result.metrics.map(([label,value,margin])=>{
+   const amount=node("dd",{text:number.format(value)});
+   if(margin!=null)amount.append(" ",node("span",{
+    class:"sim-margin",title:"95% confidence margin for the average DPS",text:"± "+number.format(margin)
+   }));
+   return node("div",{},[node("dt",{text:label}),amount]);
+  }));
   const scenario=input.role==="healer"?"Healing targets":result.targets+" enemy target"+(result.targets===1?"":"s");
   feedback.textContent=result.iterations+" iterations · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+simulationVersion;
  }catch(err){
@@ -1185,6 +1190,23 @@ $("sim-set").addEventListener("click",async()=>{
   if(activeSimulation===sim)button.textContent="Sim current set";
  }
 });
+async function openWowSims(feedback){
+ feedback.replaceChildren();
+ let tab;
+ try{
+  const link=wowSimsLink(settings.profile,profile(),picks,pendingIds);
+  tab=window.open("about:blank","_blank");
+  if(tab)tab.opener=null;
+  const href=await link;
+  if(tab&&!tab.closed)tab.location.replace(href);
+  else feedback.append(node("a",{href,target:"_blank",rel:"noopener noreferrer",text:"Open this set in WoWSims"}));
+ }catch(error){
+  tab?.close();
+  feedback.textContent=error.message;
+ }
+}
+$("open-wowsims-card").addEventListener("click",()=>openWowSims($("sim-link-feedback")));
+$("open-wowsims-share").addEventListener("click",()=>openWowSims($("share-feedback")));
 $("share").addEventListener("click",async()=>{
  const url=buildLink(location.href,buildData());
  $("share-link").value=url;

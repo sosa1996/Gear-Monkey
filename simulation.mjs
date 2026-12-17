@@ -52,9 +52,13 @@ export function simulationSummary(result,request,role){
  if(!player||result.iterationsDone!==request.simOptions.iterations){
   throw new Error("WoWSims could not finish this simulation.");
  }
+ const dps=result.raidMetrics.dps;
+ // WoWSims' 95% margin for the mean uses Z95 and the run's observed standard deviation.
+ const margin=Number.isFinite(dps?.stdev)&&dps.stdev>=0&&result.iterationsDone>1?
+  1.96*dps.stdev/Math.sqrt(result.iterationsDone):null;
+ const dpsMetric=["DPS",dps?.avg,margin];
  const metrics=role==="healer"?[["HPS",player.hps?.avg]]:
-  role==="tank"?[["TPS",player.threat?.avg],["Damage taken / sec",player.dtps?.avg],["DPS",result.raidMetrics.dps?.avg]]:
-  [["DPS",result.raidMetrics.dps?.avg]];
+  role==="tank"?[["TPS",player.threat?.avg],["Damage taken / sec",player.dtps?.avg],dpsMetric]:[dpsMetric];
  if(metrics.some(([,value])=>!Number.isFinite(value)))throw new Error("WoWSims returned incomplete results.");
  return {
   metrics,iterations:result.iterationsDone,duration:result.avgIterationDuration||request.encounter.duration,

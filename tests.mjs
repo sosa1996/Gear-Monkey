@@ -1,14 +1,14 @@
 import {createNode,bindGearSlots,formatItemStats,weaponSpeed,itemTooltip,formatTooltipStats,equippedSetBonuses,stepWeight} from "./ui.mjs";
 import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport} from "./sets.mjs";
+import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowSimsLink} from "./sets.mjs";
 import {simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {gunzipSync} from "node:zlib";
+import {gunzipSync,inflateSync} from "node:zlib";
 import {guideItems,pixXizzixRoutes} from "./guide-data.mjs";
 import {PROFILES,savedSourceFilters,defaults,RAIDS,eligibility,hitCap,optimize,score,hitValue,canBrowse,canPlanItem,rankingPreferenceEnabled,rankingPreference,rawStatsOnly,compareCandidates,weaponSetChange,equipmentGroup,normalizeEquipped,planEquip,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,bonusHit,defenseTotal,avoidanceBreakdown,expertiseValue,tankPreset} from "./engine.mjs";
 import {SEED,FURY_SEED,normalizeAll,playerRecordReason,auditCacheRecords,isResearchCandidate,isPublishedGear,raidGatedItem,AQ40,expandRandomAffixes,mergeReviewedDiscoveries,mergeCatalogReview,generalUseItem,parseStats} from "./catalog.mjs";
@@ -1723,6 +1723,27 @@ test("WoWSims gear export uses canonical slots and game IDs with verified random
  assert.throws(()=>wowSimsExport(p,[{id:1000000000000,baseItemId:10795,randomAffix:"of Unknown"}]),/verified WoWSims random suffix ID/);
 });
 
+test("Open in WoWSims includes the current set in a gear-only import link",async()=>{
+ const picks=p.slots.map(()=>null);
+ picks[0]={id:12640};
+ picks[10]={baseItemId:10795,randomAffix:"of the Monkey"};
+ picks[11]={baseItemId:10795,randomAffix:"of the Defender"};
+ picks[14]={id:12592};
+ picks[16]={id:23203};
+ const url=new URL(await wowSimsLink("paladin-ret",p,picks));
+ assert.equal(url.origin,"https://www.wowsims.com");
+ assert.equal(url.pathname,"/forever/paladin/retribution/");
+ assert.equal(url.search,"?i=g");
+ // Fixture decoded with the official wowsimcli decodelink.
+ assert.equal(inflateSync(Buffer.from(url.hash.slice(1),"base64")).toString("hex"),
+  "78041a3fb0030410021a380a0308e0620a000a000a000a000a000a000a000a000a000a0608ab5410d6650a0608ab5410e3650a000a000a0308b0620a000a0408a3b501");
+ assert.throws(()=>wowSimsLink("paladin-ret",p,[]),/Equip at least one/);
+ assert.throws(()=>wowSimsLink("paladin-ret",p,picks,[12640,123]),/not loaded/);
+ const urls=await Promise.all(Object.entries(PROFILES).map(async([id,profile])=>
+  new URL(await wowSimsLink(id,profile,[{id:12640}])).pathname));
+ assert.equal(new Set(urls).size,18);
+});
+
 test("The inline WoWSims engine uses the active gear and produces real damage, tank and healing results",async()=>{
  const asset=(name,ext)=>gunzipSync(readFileSync(new URL("./assets/wowsims/"+name+"-"+simulationVersion+ext+".gz",import.meta.url)));
  const presets=JSON.parse(asset("sim-presets",".json")),database=JSON.parse(asset("sim-data",".json"));
@@ -1753,9 +1774,15 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
   assert.equal(request.raid.parties[0].players[0].race,"RaceHuman");
   if(id==="paladin-ret")assert.ok(request.raid.parties[0].players[0].database.randomSuffixes.some(r=>r.id===13012));
   request.simOptions.iterations=12;
-  const summary=simulationSummary(JSON.parse(globalThis.raidSimJson(JSON.stringify(request))),request,profile.role);
+  const result=JSON.parse(globalThis.raidSimJson(JSON.stringify(request)));
+  const summary=simulationSummary(result,request,profile.role);
   assert.equal(summary.metrics[0][0],metric);
   assert.ok(summary.metrics[0][1]>0,id);
+  if(profile.role!=="healer"){
+   const damage=summary.metrics.find(([label])=>label==="DPS");
+   assert.ok(damage[2]>0,id);
+   assert.equal(damage[2],1.96*result.raidMetrics.dps.stdev/Math.sqrt(result.iterationsDone),id);
+  }
  }
 });
 
