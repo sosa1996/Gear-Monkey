@@ -1,7 +1,7 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
-import {runSetSimulation,simulationInput,simulationIterations} from "./simulation.mjs";
+import {runSetSimulation,simulationInput,simulationTargetErrorPct} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
@@ -1204,13 +1204,19 @@ $("sim-set").addEventListener("click",async()=>{
  metrics.replaceChildren();
  try{
   const input=simulationInput(settings,profile(),picks,pendingIds);
+  const percent=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
   button.textContent="Cancel sim";
   feedback.textContent="Loading WoWSims…";
   const result=await runSetSimulation(input,{
    signal:sim.controller.signal,
    onRetry:()=>{feedback.textContent="Refreshing WoWSims…";},
+   onProgress:({iterations,errorPct})=>{
+    if(activeSimulation===sim&&!sim.controller.signal.aborted){
+     feedback.textContent=fmt(iterations)+" iterations · ±"+percent.format(errorPct)+"% so far · Target ±"+percent.format(simulationTargetErrorPct)+"%";
+    }
+   },
    onRunning:()=>{
-    if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent="Running "+simulationIterations+" iterations…";
+    if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent="Running toward ±"+percent.format(simulationTargetErrorPct)+"% on the average…";
    }
   });
   if(activeSimulation!==sim||sim.controller.signal.aborted)return;
@@ -1223,7 +1229,10 @@ $("sim-set").addEventListener("click",async()=>{
    return node("div",{},[node("dt",{text:label}),amount]);
   }));
   const scenario=input.role==="healer"?"Healing targets":result.targets+" enemy target"+(result.targets===1?"":"s");
-  feedback.textContent=result.iterations+" iterations · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version;
+  const precision=result.precision;
+  const precisionMetric=input.role==="tank"?"TPS":input.role==="healer"?"HPS":"DPS";
+  const accuracy=precision?" · ±"+percent.format(precision.errorPct)+"% on average "+precisionMetric+(precision.reachedTarget?"":" (iteration limit reached)"):"";
+  feedback.textContent=number.format(result.iterations)+" iterations"+accuracy+" · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version+(result.cached?" · Cached result":"");
  }catch(err){
   if(activeSimulation===sim&&!sim.controller.signal.aborted)feedback.textContent=err.message;
  }finally{

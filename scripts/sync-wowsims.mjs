@@ -79,8 +79,7 @@ async function verifyEngine(runtime, engine, database) {
  for(const id of profiles){
   const role = PROFILES[id==="rogue-sub"?"rogue-daggers":id].role;
   const {race,items} = sets[id];
-  const request = simulationRequest({preset:id,role,race,items,names:{}},presets,database);
-  request.simOptions.iterations = 12;
+  const request = simulationRequest({preset:id,role,race,items,names:{}},presets,database,12);
   const rawResult = globalThis.raidSimJson(JSON.stringify(request));
   try {
    const summary = simulationSummary(rawResult?JSON.parse(rawResult):null,request,role);

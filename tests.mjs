@@ -3,6 +3,7 @@ import test from "node:test";
 import {hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
 import {pendingAfterEdit,setLibrary,buildLink,readSharedBuild,wowSimsExport,wowSimsLink} from "./sets.mjs";
 import {runSetSimulation,simulationInput,simulationRequest,simulationSummary,simulationVersion} from "./simulation.mjs";
+import {runPrecisionBlocks,simulationBlock} from "./simulation-precision.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
 import {hitModeCap,referenceDamage,bonusSpellHit,spellGearCap} from "./engine.mjs";
 import {previewSetEffects,tierOneAbilityWeights,bearArmor,tankEffectiveHealth,healerMetrics} from "./engine.mjs";
@@ -1785,6 +1786,42 @@ test("WoWSims recovers a missing worker with the current release and preserves t
  assert.ok(workers.every(worker=>worker.terminated));
 });
 
+test("Identical WoWSims runs reuse a completed precision result in the browser session",async t=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,"Worker");
+ const input={preset:"warrior-fury",role:"dps",race:"RaceOrc",items:[{id:12592}]};
+ const result={iterations:12_400,precision:{errorPct:0.099,targetErrorPct:0.1,reachedTarget:true}};
+ let workers=0;
+ Object.defineProperty(globalThis,"Worker",{configurable:true,value:class {
+  constructor(){workers++;}
+  postMessage(){queueMicrotask(()=>this.onmessage({data:{result}}));}
+  terminate(){}
+ }});
+ t.after(()=>{
+  if(original)Object.defineProperty(globalThis,"Worker",original);
+  else delete globalThis.Worker;
+ });
+ const options={signal:new AbortController().signal};
+ assert.deepEqual(await runSetSimulation(input,options),result);
+ assert.deepEqual(await runSetSimulation({...input,names:{12592:"Different display name"}},options),{...result,cached:true});
+ assert.equal(workers,1);
+ assert.deepEqual(await runSetSimulation({...input,items:[{id:13059}]},options),result);
+ assert.equal(workers,2);
+});
+
+test("WoWSims precision stops between the iteration floor and cap and combines rounds in seed order",async()=>{
+ const request={simOptions:{iterations:4000,precision:{targetErrorPct:0.1,metric:"PrecisionMetricDps"}}};
+ const completed=[];
+ const simulate=async(offset,iterations)=>({iterations,duration:180,metrics:{dps:{n:iterations,avg:100,sumSq:iterations*(100**2+1)}}});
+ const result=await runPrecisionBlocks(request,[simulate,simulate,simulate],progress=>completed.push(progress.iterations));
+ assert.equal(result.iterationsDone,1000);
+ assert.ok(result.errorPct<0.1);
+ assert.deepEqual(completed,[300,600,900]);
+ request.simOptions.precision.targetErrorPct=0.01;
+ const capped=await runPrecisionBlocks(request,[simulate,simulate,simulate]);
+ assert.equal(capped.iterationsDone,4000);
+ assert.ok(capped.errorPct>0.01);
+});
+
 test("The inline WoWSims engine uses the active gear and produces real damage, tank and healing results",async()=>{
  const asset=(name,ext)=>gunzipSync(readFileSync(new URL("./assets/wowsims/"+name+"-"+simulationVersion+ext+".gz",import.meta.url)));
  const presets=JSON.parse(gunzipSync(readFileSync(new URL("./assets/wowsims/sim-presets.json.gz",import.meta.url))));
@@ -1811,11 +1848,10 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
   const profile=PROFILES[id],picks=profile.slots.map(()=>null);
   for(const [j,itemId] of gear)picks[j]={id:itemId};
   if(id==="paladin-ret")picks[10]={baseItemId:10795,randomAffix:"of the Eagle"};
-  const input=simulationInput(defaults(profile),profile,picks),request=simulationRequest(input,presets,database);
+  const input=simulationInput(defaults(profile),profile,picks),request=simulationRequest(input,presets,database,12);
   assert.deepEqual(request.raid.parties[0].players[0].equipment.items,input.items);
   assert.equal(request.raid.parties[0].players[0].race,"RaceHuman");
   if(id==="paladin-ret")assert.ok(request.raid.parties[0].players[0].database.randomSuffixes.some(r=>r.id===13012));
-  request.simOptions.iterations=12;
   const result=JSON.parse(globalThis.raidSimJson(JSON.stringify(request)));
   const summary=simulationSummary(result,request,profile.role);
   assert.equal(summary.metrics[0][0],metric);
@@ -1828,6 +1864,24 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
    assert.equal(damage[2],player.dps.stdev,id);
   }
  }
+ const comparableGear=p.slots.map(()=>null);
+ comparableGear[7]={id:272404};
+ comparableGear[14]={id:12592};
+ const input=simulationInput(defaults(p),p,comparableGear);
+ const request=simulationRequest(input,presets,database);
+ assert.deepEqual(request.simOptions.precision,{targetErrorPct:0.1,metric:"PrecisionMetricDps"});
+ assert.equal(request.simOptions.iterations,100000);
+ request.simOptions.iterations=1200;
+ request.simOptions.precision.targetErrorPct=2;
+ const simulate=current=>JSON.parse(globalThis.raidSimJson(JSON.stringify(current)));
+ const block=async(offset,iterations)=>simulationBlock(request,offset,iterations,simulate);
+ const parallel=simulationSummary(await runPrecisionBlocks(request,[block,block]),request,input.role);
+ const native=simulationSummary(simulate(request),request,input.role);
+ assert.equal(parallel.iterations,1000);
+ assert.equal(parallel.iterations,native.iterations);
+ assert.ok(Math.abs(parallel.metrics[0][1]-native.metrics[0][1])<1e-8);
+ assert.ok(Math.abs(parallel.metrics[0][2]-native.metrics[0][2])<1e-8);
+ assert.ok(Math.abs(parallel.precision.errorPct-native.precision.errorPct)<1e-8);
 });
 
 test("reusing the current set baseline preserves candidate plans and scores",()=>{
