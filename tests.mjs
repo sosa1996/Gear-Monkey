@@ -749,6 +749,33 @@ test("world epic metadata is derived from source and binding, not quality alone"
  assert.equal(rows[0].routes[0].boeWorldEpic,true);assert.equal(rows[1].routes[0].boeWorldEpic,false);assert.equal(rows[2].routes[0].boeWorldEpic,false);
 });
 
+test("Darkmoon Cards have a separate exception to the world epic filter",()=>{
+ const snapshot=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const w=PROFILES["warrior-fury"],normal=defaults(w);
+ const excluded={...normal,avoidBoeWorldEpics:true},allowed={...excluded,allowDarkmoonCards:true};
+ const cards=[19287,19288,19289,19290].map(id=>snapshot.find(item=>item.id===id));
+ const worldEpic=snapshot.find(item=>item.id===14551);
+ for(const card of cards){
+  assert.ok(card.approved&&card.routes.every(route=>route.type==="Quest"&&route.boeWorldEpic));
+  for(const [settings,visible] of [[normal,true],[excluded,false],[allowed,true]]){
+   assert.equal(canBrowse(card,w,settings),visible,card.name);
+   assert.equal(canPlanItem(card,w,settings,future),visible,card.name);
+   assert.equal(optimize([card],w,settings,future).picks.some(item=>item?.id===card.id),visible,card.name);
+  }
+  const legacy={...card,routes:card.routes.map(route=>({...route,boeWorldEpic:false}))};
+  assert.ok(!canPlanItem(legacy,w,excluded,future));
+  assert.ok(canPlanItem(legacy,w,allowed,future));
+  assert.ok(!canPlanItem(card,w,{...allowed,types:allowed.types.filter(type=>type!=="Quest")},future));
+  assert.ok(lockedItemAllowed(card,w,excluded,future));
+ }
+ assert.ok(canPlanItem(worldEpic,w,normal,future));
+ assert.ok(!canBrowse(worldEpic,w,allowed));
+ assert.ok(!optimize([worldEpic],w,allowed,future).picks.some(Boolean));
+ assert.equal(savedSourceFilters({}).allowDarkmoonCards,false);
+ assert.equal(savedSourceFilters(allowed).allowDarkmoonCards,true);
+ assert.equal(resetGearFilters(allowed).allowDarkmoonCards,false);
+});
+
 test("raw-stat overrides default off and independently affect Auto-fill",()=>{
  assert.equal(f.weaponRawStats,false);assert.equal(f.trinketRawStats,false);
  const w=SEED.find(i=>i.slot==="Two-Hand"),tr=SEED.find(i=>i.slot==="Trinket"),rel=SEED.find(i=>i.slot==="Relic");

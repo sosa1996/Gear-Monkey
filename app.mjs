@@ -5,8 +5,8 @@ import {runSetSimulation,runSimulationSpellbook,runSimulationTrace,simPresetId,s
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
-import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,createEquipPlanner,catalogProfileId,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS} from "./engine.mjs";
-import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed} from "./catalog.mjs";
+import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,createEquipPlanner,catalogProfileId,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS,worldEpicExcluded} from "./engine.mjs";
+import {SEED,FURY_SEED,generalUseItem,expandRandomAffixes,REVIEWED_AT,isCatalogGear,randomGreenAllowed,isDarkmoonCard} from "./catalog.mjs";
 const cachedItemIcons=new Set(/* ITEM_ICON_CACHE */[]);
 const reviewedItemIcons=/* REVIEWED_ICON_CACHE */{};
 const $=id=>document.getElementById(id);
@@ -368,7 +368,7 @@ function configure(){
  $("maelstrom-control").hidden=!p.maelstromSpellHit;
  if(p.maelstromSpellHit)$("maelstrom").value=settings.maelstromRank;
  for(const k of ["talent","extraHit","rank","rep","quality","requiredStat"]){$(k).value=settings[k]}
- for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
+ for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","allowDarkmoonCards","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).checked=settings[k];
  $("talent-label").textContent=displayText(p.talent.name)+" talent";
  $("hit-mode").checked=settings.hitMode==="world";$("bonus-defense-wrap").hidden=p.role!=="tank";$("bonus-defense").value=settings.bonusDefense;
  const checks=(id,values,key)=>$(id).replaceChildren(...values.map(v=>{const input=node("input",{type:"checkbox"});input.checked=settings[key].includes(v);input.addEventListener("change",()=>{settings[key]=input.checked?[...new Set([...settings[key],v])]:settings[key].filter(x=>x!==v);changed()});return node("label",{class:"check"},[input,document.createTextNode(v)])}));
@@ -966,6 +966,7 @@ function render(){
    node("li",{text:bonus.pieces+"-piece · "+bonus.text+setValueSuffix(bonus.value),style:equipStatColor})))
  ])));
  $("slot").value=activeIndex===null?slot:"slot-"+activeIndex;
+ $("darkmoon-cards-option").hidden=!settings.avoidBoeWorldEpics;
  const now=Date.now(),missingLocks=unresolvedLocks();
  const openRaids=Object.values(RAIDS).filter(date=>now>=Date.parse(date)).length;
  const rankingKey=JSON.stringify([weightsContext,picks.map(i=>i?.id||0),locks,missingLocks,openRaids]);
@@ -1083,7 +1084,9 @@ function hiddenItemHint(item,p){
  if(reputation&&item.routes.every(route=>route.rep>settings.rep)){
   return "This source requires "+REPS[reputation.rep]+" with "+reputation.repFaction+". Raise Maximum reputation to include it.";
  }
- if(settings.avoidBoeWorldEpics&&item.routes.every(r=>r.boeWorldEpic))return "Turn off Avoid BoE world epics to include this item.";
+ if(item.routes.length&&item.routes.every(r=>worldEpicExcluded(item,settings,r))){
+  return isDarkmoonCard(item)?"Turn on Allow Darkmoon Cards under Acquisition.":"Turn off Avoid world epics to include this item.";
+ }
  if(item.routes.length&&item.routes.every(r=>!settings.types.includes(r.type)&&r.type!=="Raid"))return "Enable the "+[...new Set(item.routes.map(r=>r.type))].join(" or ")+" source filter.";
  if(settings.requiredStat&&!(item.stats[settings.requiredStat]>0))return "Change the required stat filter to Any stat.";
  if(item.quality<settings.quality)return "Lower the minimum quality filter.";
@@ -1146,7 +1149,7 @@ bindGearSlots($("gear"),index=>{
 });
 $("maelstrom").addEventListener("input",()=>{settings.maelstromRank=Number($("maelstrom").value);changed();});
 for(const k of ["talent","extraHit","rank","rep"]){$(k).addEventListener("input",()=>{settings[k]=clamp($(k).value,0,k==="extraHit"?Number($("extraHit").max):k==="talent"?profile().talent.max:k==="rank"?14:5);changed()})}
-for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
+for(const k of ["front","avoidT05","avoidT05Bosses","avoidBoeWorldEpics","allowDarkmoonCards","avoidRareDungeonEpics","raidsEnabled","weaponRawStats","trinketRawStats"])$(k).addEventListener("change",()=>{settings[k]=$(k).checked;changed()});
 $("includeRaidCrafts").addEventListener("change",event=>{
  settings.includeCraftedTierItems=event.currentTarget.checked;
  changed();

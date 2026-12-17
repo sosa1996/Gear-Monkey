@@ -417,7 +417,10 @@ try {
  <button class="raw-info" type="button" aria-label="About the rare dungeon epics filter" aria-describedby="rare-dungeon-epic-help">ⓘ</button>
  <span class="raw-help" id="rare-dungeon-epic-help" role="tooltip">Dungeon epics with a listed drop chance of 5% or less.</span>
 </div>
-<label class="check"><input id="avoidBoeWorldEpics" type="checkbox"> Avoid BoE world epics</label>
+<label class="check"><input id="avoidBoeWorldEpics" type="checkbox" aria-controls="darkmoon-cards-option"> Avoid world epics</label>
+<div id="darkmoon-cards-option" style="padding-left:20px" hidden>
+ <label class="check"><input id="allowDarkmoonCards" type="checkbox"> Allow Darkmoon Cards</label>
+</div>
 <div class="filter-check-help raw-option">
  <label class="check"><input id="includeRaidCrafts" type="checkbox" aria-describedby="crafted-tier-help"> Include crafted Tier items</label>
  <button class="raw-info" type="button" aria-label="About the crafted Tier items filter" aria-describedby="crafted-tier-help">ⓘ</button>
