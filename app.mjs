@@ -1,6 +1,6 @@
 import {catalogCache,runAutofill,plannerCatalogSchema,catalogLifetime as refreshInterval} from "./performance.mjs";
 import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-talents.mjs";
-import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport} from "./sets.mjs";
+import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
@@ -1138,6 +1138,29 @@ $("autofill").addEventListener("click",async()=>{
   slot="";activeIndex=null;$("slot").value="";
  }catch(err){lockNotice=err.message;}
  finally{autofilling=false;render();}
+});
+$("sim-set").addEventListener("click",async()=>{
+ const button=$("sim-set"),feedback=$("sim-feedback");
+ button.disabled=true;
+ feedback.hidden=true;
+ feedback.replaceChildren();
+ let simWindow;
+ try{
+  const link=wowSimsLink(settings.profile,profile(),picks,pendingIds);
+  // Open during the click so browsers can allow the tab before compression finishes.
+  simWindow=window.open("about:blank","_blank");
+  if(simWindow)simWindow.opener=null;
+  const href=await link;
+  if(simWindow&&!simWindow.closed)simWindow.location.replace(href);
+  else{
+   feedback.append(node("a",{href,target:"_blank",rel:"noopener noreferrer",text:"Open this set in WoWSims"}));
+   feedback.hidden=false;
+  }
+ }catch(err){
+  simWindow?.close();
+  feedback.textContent=err.message;
+  feedback.hidden=false;
+ }finally{button.disabled=false;}
 });
 $("share").addEventListener("click",async()=>{
  const url=buildLink(location.href,buildData());
