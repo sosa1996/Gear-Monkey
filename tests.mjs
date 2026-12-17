@@ -9,6 +9,7 @@ import {simulationResultCache} from "./simulation-cache.mjs";
 import {defaultSimConfig,simTalentIssue,checkSimRotation,simConsumeFields,simConsumeOptions} from "./simulation-config.mjs";
 import {tooltipText} from "./simulation-tooltip-text.mjs";
 import {orderSimConsumables} from "./simulation-consumable-order.mjs";
+import {enchantOptions,savedEnchants,selectedEnchant} from "./enchants.mjs";
 import {rotationSchemaIssue} from "./simulation-rotation-editor.mjs";
 import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
@@ -1765,6 +1766,49 @@ test("Paladin profiles without a Holy-specific weight score Holy damage as spell
  }
 });
 
+test("Permanent enchants fit the correct items and affect gear ranking and export",async()=>{
+ const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
+ const byId=new Map(rows.map(item=>[item.id,item]));
+ const warrior=PROFILES["warrior-fury"],f=defaults(warrior),hunter=PROFILES["hunter-bm"],mage=PROFILES["mage-fire"];
+ const head=byId.get(12640),oneHand=byId.get(12791),twoHand=byId.get(12592),shield=byId.get(1168),bow=byId.get(18323);
+ assert.ok(selectedEnchant(head,warrior,2583));
+ assert.equal(selectedEnchant(head,mage,2583),undefined);
+ assert.equal(selectedEnchant(oneHand,warrior,34),undefined);
+ assert.ok(selectedEnchant(twoHand,warrior,34));
+ assert.ok(selectedEnchant(shield,warrior,66));
+ assert.equal(selectedEnchant(shield,warrior,1900),undefined);
+ assert.ok(selectedEnchant(bow,hunter,2523));
+ assert.equal(enchantOptions({slot:"Ranged",weapon:"Wand"},mage).length,0);
+ assert.ok(selectedEnchant({slot:"Off Hand",weapon:"Held In Off-hand"},mage,7659));
+ assert.equal(selectedEnchant(shield,mage,7659),undefined);
+
+ const main=warrior.slots.indexOf("Main Hand"),headSlot=warrior.slots.indexOf("Head");
+ const picks=warrior.slots.map((_,index)=>index===headSlot?head:index===main?oneHand:null);
+ const enchants=warrior.slots.map((_,index)=>index===headSlot?2583:index===main?1897:null);
+ const settings={...f,enchants},plain=score(warrior,f,picks),rated=score(warrior,settings,picks);
+ assert.equal(rated.stats.sta-(plain.stats.sta??0),10);
+ assert.equal(rated.stats.def-(plain.stats.def??0),7);
+ assert.ok(Math.abs(rated.stats.dps-plain.stats.dps-5/oneHand.speed)<1e-8);
+ assert.ok(rated.score>plain.score);
+ assert.equal(planEquip(oneHand,warrior,settings,[head],main,future).picks[main].id,oneHand.id);
+ const optimized=optimize([head,oneHand],warrior,settings,future);
+ assert.ok(Math.abs(optimized.score-score(warrior,settings,optimized.picks).score)<1e-8);
+ const json=JSON.parse(wowSimsExport(warrior,picks,null,enchants));
+ assert.equal(json.player.equipment.items[0].enchant,2583);
+ assert.equal(json.player.equipment.items[14].enchant,1897);
+ const link=new URL(await wowSimsLink("warrior-fury",warrior,picks,null,enchants));
+ const encoded=inflateSync(Buffer.from(decodeURIComponent(link.hash.slice(1)),"base64"));
+ assert.ok(encoded.includes(Buffer.from([24,233,14]))); // ItemSpec field 3 holds enchant effect ID 1897.
+ const saved=readSharedBuild(new URL(buildLink("https://gear-monkey.github.io/",{settings,picks:picks.map(item=>item?.id??null)})).hash);
+ assert.deepEqual(savedEnchants(saved.settings.enchants,warrior.slots.length),enchants);
+ assert.deepEqual(savedEnchants([999999,"2583",2583],3),[null,null,2583]);
+ assert.deepEqual(resetGearFilters(settings).enchants,enchants);
+ const healer=PROFILES["priest-holy"],staff=byId.get(19101),staffSlot=healer.slots.indexOf("Main Hand");
+ const healGear=healer.slots.map((_,index)=>index===staffSlot?staff:null);
+ const healSettings=defaults(healer),enchantedHeal={...healSettings,enchants:healer.slots.map((_,index)=>index===staffSlot?2504:null)};
+ assert.equal(score(healer,enchantedHeal,healGear).healing-score(healer,healSettings,healGear).healing,30);
+});
+
 test("WoWSims gear export uses canonical slots and game IDs with verified random suffixes",()=>{
  const p=PROFILES["paladin-ret"],picks=p.slots.map(()=>null);
  picks[0]={id:12640};picks[10]={id:1000001079503,baseItemId:10795,randomAffix:"of the Monkey"};
@@ -2024,6 +2068,16 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
    assert.equal(damage[2],player.dps.stdev,id);
   }
  }
+ const crusaderInput={preset:"warrior-fury-2h",race:"RaceHuman",role:"dps",names:{12592:"Blackblade of Shahram"},
+  items:Array.from({length:17},(_,index)=>index===14?{id:12592,enchant:1900}:{})};
+ const crusaderRequest=simulationRequest(crusaderInput,presets,database,30);
+ const enchantedPlayer=crusaderRequest.raid.parties[0].players[0];
+ assert.equal(enchantedPlayer.equipment.items[14].enchant,1900);
+ assert.ok(enchantedPlayer.database.enchants.some(enchant=>enchant.effectId===1900));
+ const unenchanted=structuredClone(crusaderRequest);
+ delete unenchanted.raid.parties[0].players[0].equipment.items[14].enchant;
+ const run=request=>simulationSummary(JSON.parse(globalThis.raidSimJson(JSON.stringify(request))),request,"dps");
+ assert.notEqual(run(crusaderRequest).metrics[0][1],run(unenchanted).metrics[0][1]);
  const comparableGear=p.slots.map(()=>null);
  comparableGear[7]={id:272404};
  comparableGear[14]={id:12592};

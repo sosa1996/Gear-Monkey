@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { wowSimsRelease } from "../simulation-release.mjs";
 import { simAdvancedData,talentClasses } from "./wowsims-advanced-data.mjs";
 import { comparisonProtos } from "./wowsims-apl-schema.mjs";
+import { enchantDataModule,plannerEnchantData,simEnchantData } from "./wowsims-enchant-data.mjs";
 
 const assets = new URL("../assets/wowsims/", import.meta.url);
 const sourceFile = new URL("../simulation-release.mjs", import.meta.url);
@@ -50,6 +51,7 @@ function simDatabase(core, leftovers) {
  }
  return {
   items:[...records.values()].sort((a,b)=>a.id-b.id),randomSuffixes:core.randomSuffixes,
+  enchants:simEnchantData(core),
   itemEffectRandPropPoints:core.itemEffectRandPropPoints,consumables:core.consumables,spellEffects:core.spellEffects
  };
 }
@@ -131,9 +133,10 @@ const database = simDatabase(core,leftovers);
 const trees = Object.fromEntries(await Promise.all(talentClasses.map(async className=>
  [className,await json(raw+"wowsims/forever/"+live.commit+"/ui/sim/talents/trees/"+className+".json")])));
 const protos = await Promise.all(comparisonProtos.map(async file=>(await request(raw+"wowsims/forever/"+live.commit+"/proto/"+file+".proto")).text()));
-const [tooltips,extraTooltips,auraSource] = await Promise.all([
+const [tooltips,extraTooltips,auraSource,enchantDescriptions] = await Promise.all([
  json(published+"assets/database/tooltips.json"),json(published+"assets/database/tooltips_extra.json"),
- request(raw+"wowsims/forever/"+live.commit+"/ui/features/settings/model/buffs_debuffs_auto_gen.ts").then(response=>response.text())
+ request(raw+"wowsims/forever/"+live.commit+"/ui/features/settings/model/buffs_debuffs_auto_gen.ts").then(response=>response.text()),
+ json(raw+"wowsims/forever/"+live.commit+"/assets/enchants/descriptions.json")
 ]);
 const advanced = simAdvancedData(core,trees,protos,leftovers.items,tooltips,extraTooltips,auraSource);
 await verifyEngine(runtime,engine,database);
@@ -144,6 +147,7 @@ await Promise.all([
  writeFile(new URL("engine-"+version+".wasm.gz",assets),engineZip),
  writeFile(new URL("sim-data-"+version+".json.gz",assets),gzipSync(JSON.stringify(database),{level:9})),
  writeFile(new URL("sim-advanced-"+version+".json.gz",assets),gzipSync(JSON.stringify(advanced),{level:9})),
+ writeFile(new URL("enchant-data.mjs",assets),enchantDataModule(plannerEnchantData(core,enchantDescriptions,tooltips,extraTooltips),version)),
  writeFile(new URL("wasm_exec-"+version+".js",assets),runtime),
  writeFile(new URL("LICENSE-WoWSims.txt",assets),mit),
  writeFile(new URL("LICENSE-Go.txt",assets),goLicense)

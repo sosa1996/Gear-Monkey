@@ -71,7 +71,7 @@ export function simulationInput(settings,profile,picks,pendingIds,custom,allowEm
  }
  return {
   preset:simPresetId(settings),role:profile.role,race:races[settings.race],front:settings.front,custom,
-  items:wowSimsItems(profile,picks,pendingIds,allowEmpty),
+  items:wowSimsItems(profile,picks,pendingIds,allowEmpty,settings.enchants),
   names:Object.fromEntries(picks.filter(Boolean).map(item=>[item.baseItemId??item.id,item.name]))
  };
 }
@@ -106,6 +106,11 @@ export function simulationRequest(input,presets,database,iterations){
  const suffixIds=new Set(input.items.map(item=>item.randomSuffix).filter(Boolean));
  const randomSuffixes=database.randomSuffixes.filter(suffix=>suffixIds.has(suffix.id));
  if(randomSuffixes.length!==suffixIds.size)throw new Error("This WoWSims build is missing an equipped item's random suffix.");
+ const enchantIds=new Set(input.items.map(item=>item.enchant).filter(Boolean));
+ const enchants=enchantIds.size?(database.enchants??[]).filter(enchant=>enchantIds.has(enchant.effectId)):[];
+ if(new Set(enchants.map(enchant=>enchant.effectId)).size!==enchantIds.size){
+  throw new Error("This WoWSims build is missing an equipped enchant.");
+ }
 
  const party=raid.parties[0],player=party.players[0];
  const carriedItems=new Set(itemIds);
@@ -115,7 +120,7 @@ export function simulationRequest(input,presets,database,iterations){
   }
  }
  player.database={
-  items:[...carriedItems].map(id=>itemsById.get(id)),randomSuffixes,
+  items:[...carriedItems].map(id=>itemsById.get(id)),randomSuffixes,enchants,
   itemEffectRandPropPoints:database.itemEffectRandPropPoints,
   consumables:database.consumables,spellEffects:database.spellEffects
  };

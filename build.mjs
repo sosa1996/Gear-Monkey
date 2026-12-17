@@ -11,10 +11,10 @@ import {plannerCatalogSchema} from "./performance.mjs";
 import {wowSimsRelease} from "./simulation-release.mjs";
 const pages=process.argv.includes("--pages");
 const output=pages?"dist-pages":"dist";
-const names=["index.html","app.mjs","engine.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","trinket-effects.mjs","trinket-reference.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-config.mjs","simulation-details.mjs","simulation-advanced.mjs","simulation-editor-controls.mjs","simulation-talent-editor.mjs","simulation-consumables-editor.mjs","simulation-consumable-order.mjs","simulation-aura-editor.mjs","simulation-rotation-editor.mjs","simulation-tooltip-text.mjs","simulation-link.mjs","simulation-release.mjs"];
+const names=["index.html","app.mjs","engine.mjs","enchants.mjs","assets/wowsims/enchant-data.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","trinket-effects.mjs","trinket-reference.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-config.mjs","simulation-details.mjs","simulation-advanced.mjs","simulation-editor-controls.mjs","simulation-talent-editor.mjs","simulation-consumables-editor.mjs","simulation-consumable-order.mjs","simulation-aura-editor.mjs","simulation-rotation-editor.mjs","simulation-tooltip-text.mjs","simulation-link.mjs","simulation-release.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
 const simulatorDigest=createHash("sha256");
-for(const [name,source] of Object.entries(sources))if(name.startsWith("simulation"))simulatorDigest.update(source);
+for(const [name,source] of Object.entries(sources))if(name.startsWith("simulation")||name==="enchants.mjs"||name==="assets/wowsims/enchant-data.mjs")simulatorDigest.update(source);
 for(const file of ["sim-presets.json.gz","sim-data-"+wowSimsRelease.version+".json.gz","sim-advanced-"+wowSimsRelease.version+".json.gz",
  "engine-"+wowSimsRelease.version+".wasm.gz","wasm_exec-"+wowSimsRelease.version+".js"]){
  simulatorDigest.update(await readFile("assets/wowsims/"+file));
@@ -58,7 +58,7 @@ console.log("Reviewed item artwork: "+(owned.reviewed.length-uncovered.length)+"
 if(uncovered.length)console.warn("Reviewed items without local artwork: "+uncovered.map(i=>i.id+" "+i.name).join("; "));
 const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex").slice(0,12);
 const entryFiles=new Set(names);
-const rewrite=source=>source.replace(/(["'])\.\/([a-z-]+)\.mjs\1/g,(original,quote,name)=>
+const rewrite=source=>source.replace(/(["'])\.\/((?:assets\/wowsims\/)?[a-z-]+)\.mjs\1/g,(original,quote,name)=>
  entryFiles.has(name+".mjs")?quote+"./"+name+"."+version+".mjs"+quote:original);
 await copyFile("favicon.ico",output+"/favicon.ico");
 await cp("downranking",output+"/downranking",{recursive:true});
@@ -69,7 +69,7 @@ for(const asset of ["theme.css","frame.webp","original-monkey.png"]){
 }
 await mkdir(output+"/assets/wowsims",{recursive:true});
 for(const asset of await readdir("assets/wowsims")){
- await copyFile("assets/wowsims/"+asset,output+"/assets/wowsims/"+asset);
+ if(!entryFiles.has("assets/wowsims/"+asset))await copyFile("assets/wowsims/"+asset,output+"/assets/wowsims/"+asset);
 }
 await writeFile(output+"/guide-snapshot.json",JSON.stringify(fullCatalog));
 for(const name of names){

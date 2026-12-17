@@ -3,6 +3,7 @@ import {hunterTrees,hunterPreset,validHunterRanks,spentRanks} from "./hunter-tal
 import {pendingAfterEdit,setLibrary,readSharedBuild,buildLink,wowSimsExport,wowSimsLink} from "./sets.mjs";
 import {runSetSimulation,runSimulationSpellbook,runSimulationTrace,simPresetId,simulationInput,simulationTargetErrorPct} from "./simulation.mjs";
 import {rogueProcDps} from "./rogue-procs.mjs";
+import {enchantOptions,savedEnchants,selectedEnchant,withEnchant} from "./enchants.mjs";
 import {exportWeightPreset,importWeightPreset,MAX_WEIGHT_IMPORT_LENGTH} from "./weight-presets.mjs";
 import {displayText,createNode as node,itemTooltip,bindGearSlots,formatItemStats,formatTooltipStats,tooltipStatKind,tooltipDisplayLines,tooltipBodyGroups,nativeTooltipLine,tooltipClassColors,tooltipSentenceBreaks,epTooltipText,matchBonusValues,equippedSetBonuses,stepWeight,itemIconCandidates,itemTooltipPosition,pointerTooltipPosition} from "./ui.mjs";
 import {includesCraftedTierItems,previewSetEffects,tierOneAbilityWeights,rogueModeProfile,powerChanges,healerMetrics,tankEffectiveHealth,bearArmor,supportsDefenseCapMode,supportsTwoHandMode,allowsWeaponMode,PROFILES,RAIDS,TYPES,REPS,savedSourceFilters,defaults,hunterRangedAP,hitModeCap,expCap,eligibility,canPlanItem,score,referenceDamage,optimize,bonusHit,bonusSpellHit,spellGearCap,canBrowse,rankingPreferenceEnabled,rawStatsOnly,compareCandidates,normalizeEquipped,planEquip,createEquipPlanner,catalogProfileId,toggleSlotSelection,characterChoices,selectCharacter,resetGearFilters,lockedItemAllowed,defaultStatWeights,effectiveStatWeights,sanitizeWeightOverrides,MAX_STAT_WEIGHT,weaponSetChange,gearSlot,slotFits,meleeHitTarget,furyHitDetails,offhandTalentHit,defenseTotal,avoidanceBreakdown,canBlock,tankPreset,TANK_PRESETS,worldEpicExcluded} from "./engine.mjs";
@@ -76,6 +77,7 @@ function restore(saved){
  const s=saved.settings||{};const pid=Object.hasOwn(PROFILES,s.profile)?s.profile:"paladin-ret";const p=PROFILES[pid];const d=defaults(p);
  settings={...d,profile:pid,race:Object.hasOwn(p.races,s.race)?s.race:d.race,talent:Math.round(clamp(s.talent??d.talent,0,p.talent.max)),extraHit:clamp(s.extraHit??0,0,p.spellCaster?p.spellHit:8),rank:Math.round(clamp(s.rank??d.rank,0,14)),rep:Math.round(clamp(s.rep??d.rep,0,5)),raidsEnabled:s.raidsEnabled===true,raids:Array.isArray(s.raids)?s.raids.filter(x=>Object.hasOwn(RAIDS,x)):d.raids,avoidT05:s.avoidT05===true,avoidT05Bosses:s.avoidT05Bosses===true,avoidBoeWorldEpics:s.avoidBoeWorldEpics===true,...savedSourceFilters(s),armor:Array.isArray(s.armor)?s.armor.filter(x=>p.armor.includes(x)):d.armor,front:s.front===undefined?d.front:s.front===true,weaponRawStats:s.weaponRawStats===true,trinketRawStats:s.trinketRawStats===true,quality:[1,2,3,4].includes(+s.quality)?+s.quality:d.quality,requiredStat:Object.hasOwn(statNames,s.requiredStat)?requiredItemStat(s.requiredStat):"",hitMode:s.hitMode==="world"?"world":"raid",tankPreset:tankPreset(p,s.tankPreset),bonusDefense:clamp(s.bonusDefense??d.bonusDefense,0,140),excludeBlockFromAvoidance:s.excludeBlockFromAvoidance===true,customWeights:sanitizeWeightOverrides(rogueModeProfile(p,s),s.customWeights,tankPreset(p,s.tankPreset),s)};
  settings.showSetBonusEP=s.showSetBonusEP===true;
+ settings.enchants=savedEnchants(s.enchants,p.slots.length);
  if(p.hunterSpec==="mm"&&["arcane","aimed","multi"].includes(s.shotOrder))settings.shotOrder=s.shotOrder;
  if(pid==="rogue-daggers")settings.rogueMode=s.rogueMode==="sub"?"sub":"ass";
  if(supportsDefenseCapMode(p))settings.defenseCapMode=s.defenseCapMode===true;
@@ -190,7 +192,7 @@ $("set-form").addEventListener("submit",event=>{
  const name=setName.value.trim();if(!name)return;
  setDialog.close();
  if(editingSet){currentName=name;save();showSets();renderWishlist();return;}
- switchSet(library.create({settings:{...settings},picks:[]},name));
+ switchSet(library.create({settings:{...settings,enchants:[]},picks:[]},name));
 });
 $("set-delete").addEventListener("click",()=>{
  const last=library.list(settings.profile).length===1;
@@ -206,7 +208,7 @@ $("set-delete-confirm").addEventListener("click",()=>{
  const next=library.remove(settings.profile,currentId);
  setDialog.close();
  // Skip switchSet's autosave of the outgoing set.
- openSet(next||library.list(settings.profile)[0]||library.create({settings:{...settings},picks:[]},"Set 1"));
+ openSet(next||library.list(settings.profile)[0]||library.create({settings:{...settings,enchants:[]},picks:[]},"Set 1"));
 });
 for(const dialog of document.querySelectorAll("dialog"))dialog.querySelector("[data-close]")?.addEventListener("click",()=>dialog.close());
 $("open-blacklist").addEventListener("click",()=>$("autofill-exclusions").showModal());
@@ -214,6 +216,47 @@ $("open-blacklist").addEventListener("click",()=>$("autofill-exclusions").showMo
 function unresolvedLocks(){return !!pendingIds&&locks.some(j=>!picks[j]);}
 function isLocked(j){return locks.includes(j);}
 function fixedItems(){return picks.map((i,j)=>isLocked(j)?i:null);}
+const enchantDialog=$("enchant-dialog"),enchantSelect=$("enchant-choice");
+let enchantDraft;
+function openEnchant(index,label){
+ const item=picks[index],p=profile();
+ const choices=new Map();
+ for(const enchant of enchantOptions(item,p))if(!choices.has(enchant.effectId))choices.set(enchant.effectId,enchant);
+ if(!choices.size)return;
+ enchantDraft={set:currentId,index,item:item.id,choices};
+ const sorted=[...choices.values()].sort((a,b)=>a.name.localeCompare(b.name));
+ const nameCounts=new Map();
+ for(const {name} of sorted)nameCounts.set(name,(nameCounts.get(name)??0)+1);
+ options(enchantSelect,[["","No enchant"],...sorted.map(enchant=>[
+  String(enchant.effectId),nameCounts.get(enchant.name)>1?enchant.name+" · "+enchant.description:enchant.name
+ ])]);
+ enchantSelect.value=String(selectedEnchant(item,p,settings.enchants?.[index])?.effectId??"");
+ $("enchant-title").textContent="Enchant "+label;
+ $("enchant-item").textContent=item.name;
+ showEnchantPreview();
+ hideTip();enchantDialog.showModal();enchantSelect.focus();
+}
+function showEnchantPreview(){
+ const enchant=enchantDraft?.choices.get(Number(enchantSelect.value));
+ $("enchant-description").textContent=enchant?.detail??enchant?.description??"";
+ $("enchant-source").textContent=enchant?.sources?.join(" · ")??"";
+ $("enchant-proc-note").hidden=!enchant?.procKind;
+}
+enchantSelect.addEventListener("change",showEnchantPreview);
+$("enchant-form").addEventListener("submit",event=>{
+ event.preventDefault();
+ const draft=enchantDraft;
+ if(!draft||draft.set!==currentId||picks[draft.index]?.id!==draft.item){enchantDialog.close();return;}
+ const next=Number(enchantSelect.value),slot=picks[draft.index];
+ if(next&&!selectedEnchant(slot,profile(),next))return;
+ const enchants=profile().slots.map((_,index)=>settings.enchants?.[index]??null);
+ enchants[draft.index]=next||null;
+ settings.enchants=savedEnchants(enchants,enchants.length);
+ enchantDialog.close();
+ render();
+ $("gear").querySelector('[data-gear-slot="'+draft.index+'"] .slot-enchant')?.focus({preventScroll:true});
+});
+enchantDialog.addEventListener("close",()=>{enchantDraft=undefined;});
 function eligible(i){return canPlanItem(i,profile(),settings)}
 function normalizePicks(){
  const {byId}=catalogIndex();
@@ -944,8 +987,14 @@ function render(){
    actions.push(node("button",{type:"button",class:"slot-lock"+(locked?" is-locked":""),text:locked?"🔒":"🔓","data-slot-lock":"","aria-pressed":locked,"aria-label":lockLabel,title:locked?"Unlock "+label+" to allow changes":"Lock "+label+" — keep this item during Autofill"}));
   }
   if(i&&!locked)actions.push(node("button",{type:"button",text:"×","data-slot-remove":"","aria-label":"Remove "+i.name,title:"Remove "+i.name}));
-  const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(i,statNames,fmt,true);
-  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
+  const weaponDetails=i?.weapon&&i.weapon!=="Shield"&&formatItemStats(withEnchant(i,p,settings.enchants?.[index]),statNames,fmt,true);
+  const enchant=selectedEnchant(i,p,settings.enchants?.[index]);
+  const enchantButton=i&&enchantOptions(i,p).length?node("button",{
+   type:"button",class:"slot-enchant"+(enchant?" applied":""),text:enchant?.description??"Add enchant",
+   title:enchant?.name??"Add enchant","aria-label":(enchant?"Edit enchant for ":"Add enchant to ")+label,
+   onClick:event=>{event.stopPropagation();openEnchant(index,label);}
+  }):null;
+  return node("div",{class:"slot"+(active?" active":"")+(!i?" empty":"")+(locked?" locked-slot":""),"data-gear-slot":index},[i?itemLink(i,true,true):node("div",{class:waiting?"emptyIcon item-loading":"emptyIcon",text:waiting?"":"+"}),node("div",{},[node("button",{type:"button",class:"slotlabel","aria-pressed":active,"aria-label":"Filter Gearing options by "+label,text:label+(locked?" · Locked":"")}),i?itemLink(i):node("span",{class:"slot-prompt",text:waiting?"Loading item…":locked?"Waiting for saved item":"Empty"}),...(weaponDetails?[node("div",{class:"statline",text:weaponDetails})]:[]),...(enchantButton?[enchantButton]:[]),...(locked&&i&&!eligible(i)?[node("div",{class:"source",text:"Owned · outside current filters"})]:[])]),node("div",{class:"slot-actions"},actions)]);
  }).filter(Boolean));
  const activeSets=equippedSetBonuses(picks,s.effects);
  const tierIds=new Set(Object.keys(tierOneAbilityWeights(p,{},settings)).map(key=>key.slice(4,-2)));
@@ -1200,7 +1249,7 @@ $("sim-advanced-dialog").addEventListener("close",()=>$("sim-advanced").focus({p
 function savedSimOptions(){return library.simOptions(currentId,simPresetId(settings));}
 function simulationSetKey(){
  return JSON.stringify([currentId,simPresetId(settings),settings.race,settings.front,
-  pendingIds||picks.map(item=>item?.id??null),savedSimOptions()]);
+  pendingIds||picks.map(item=>item?.id??null),settings.enchants??[],savedSimOptions()]);
 }
 $("sim-advanced").addEventListener("click",async()=>{
  const button=$("sim-advanced");
@@ -1315,7 +1364,7 @@ async function openWowSims(event,feedback){
   const p=profile();
   const gearOnly=settings.profile==="druid-resto";
   const input=gearOnly?null:simulationInput(settings,p,picks,pendingIds,savedSimOptions());
-  const link=gearOnly?wowSimsLink(settings.profile,p,picks,pendingIds):Promise.all([
+  const link=gearOnly?wowSimsLink(settings.profile,p,picks,pendingIds,settings.enchants):Promise.all([
    import("./simulation-advanced.mjs").then(module=>module.simEditorData()),import("./simulation-link.mjs")
   ]).then(([[presets,metadata],module])=>module.simulationComparisonLink(input,p.className,presets,metadata.comparison,metadata.consumables,new Set(metadata.onUseTrinkets)));
   tab=window.open("about:blank","_blank");
@@ -1353,7 +1402,7 @@ async function copyWowSims(){
 $("export-wowsims").addEventListener("click",async()=>{
  const field=$("wowsims-export-text"),panel=$("wowsims-export-panel");
  try{
-  field.value=wowSimsExport(profile(),picks,pendingIds);
+  field.value=wowSimsExport(profile(),picks,pendingIds,settings.enchants);
   panel.hidden=false;
   $("share-feedback").textContent="";
   await copyWowSims();
