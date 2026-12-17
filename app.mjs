@@ -1291,7 +1291,8 @@ $("sim-set").addEventListener("click",async()=>{
   const precision=result.precision;
   const precisionMetric=input.role==="tank"?"TPS":input.role==="healer"?"HPS":"DPS";
   const accuracy=precision?" · ±"+percent.format(precision.errorPct)+"% on average "+precisionMetric+(precision.reachedTarget?"":" (iteration limit reached)"):"";
-  feedback.textContent=simNumber.format(result.iterations)+" iterations"+accuracy+" · "+Math.round(result.duration)+" sec average · "+scenario+" · Preset talents, rotation and buffs · "+result.version+(result.cached?" · Cached result":"");
+  const setup=input.custom?"Saved simulation settings":"WoWSims defaults";
+  feedback.textContent=simNumber.format(result.iterations)+" iterations"+accuracy+" · "+Math.round(result.duration)+" sec average · "+scenario+" · "+setup+" · "+result.version+(result.cached?" · Cached result":"");
  }catch(err){
   if(activeSimulation===sim&&!sim.controller.signal.aborted){showSimMetrics(sim.result?.metrics);sim.error=err.message;feedback.textContent=err.message;}
  }finally{
