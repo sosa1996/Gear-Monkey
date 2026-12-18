@@ -2,7 +2,7 @@ name: Bulk item verification
 on:
   workflow_dispatch:
   schedule:
-    # Allow the item refresh its 20-minute window before reading the cache.
+    # Stagger the scheduled scan after the item refresh.
     - cron: '43 */4 * * *'
   push:
     branches: [main]
@@ -23,15 +23,17 @@ on:
       - 'item cache/wowhead-direct.json'
 permissions:
   contents: write
-concurrency:
-  group: bulk-item-verification
-  cancel-in-progress: false
 jobs:
   verify:
+    concurrency:
+      group: gear-monkey-writes-${{ github.ref }}
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -12,35 +12,54 @@ on:
       - 'scripts/cache-item-icons.mjs'
 permissions:
   contents: write
-concurrency:
-  group: forever-item-cache
-  cancel-in-progress: false
 jobs:
   refresh:
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: gear-monkey-writes-${{ github.ref }}
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: main
-      - name: Check for a newer upstream mirror
-        run: node scripts/sync-upstream-cache.mjs
-        continue-on-error: true
-      - name: Fetch new Wowhead Forever item records
-        run: node scripts/update-item-cache.mjs
-        continue-on-error: true
-      - name: Save available item artwork locally
-        run: npm run cache:icons
-      - name: Test and publish changed cache
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Refresh, test, and publish the item cache
+        shell: bash
         run: |
-          git add -- 'item cache/'
-          if git diff --cached --quiet -- 'item cache/'; then
-            echo 'No cache changes.'
-            exit 0
-          fi
-          npm test
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh repository-owned Forever item cache'
-          git push origin HEAD:main
+          for attempt in 1 2 3; do
+            base=$(git rev-parse HEAD)
+            node scripts/sync-upstream-cache.mjs || echo '::warning::Could not refresh the upstream mirror.'
+            node scripts/update-item-cache.mjs || echo '::warning::Could not complete the Wowhead refresh.'
+            npm run cache:icons
+            git add -- 'item cache/'
+            if git diff --cached --quiet -- 'item cache/'; then
+              echo 'No cache changes.'
+              exit 0
+            fi
+            npm test
+            git commit -m 'Refresh repository-owned Forever item cache'
+            if git push origin HEAD:refs/heads/main; then
+              exit 0
+            fi
+
+            git fetch --no-tags origin refs/heads/main
+            remote=$(git rev-parse FETCH_HEAD)
+            if [[ "$remote" == "$base" ]]; then
+              echo '::error::Publishing the item cache failed while main was unchanged.'
+              exit 1
+            fi
+            if [[ "$attempt" != 3 ]]; then
+              # Regenerate against main so concurrent cache changes are preserved.
+              echo "Main advanced during refresh (attempt $attempt). Retrying on $remote."
+              git switch --detach "$remote"
+            fi
+          done
+          echo '::error::Main advanced during all three item cache publish attempts.'
+          exit 1
