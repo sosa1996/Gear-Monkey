@@ -1232,7 +1232,8 @@ function hiddenItemHint(item,p){
   const raids=[...new Set(item.routes.flatMap(r=>r.raidDependencies))];
   if((!settings.raidsEnabled&&item.tierOneVariant!=="crafted")||(settings.raidsEnabled&&!raids.some(raid=>settings.raids.includes(raid))))return "Enable "+raids.join(" or ")+" for the required crafting materials.";
  }
- if(item.tierOneToken&&!item.tierOneToken.raidTBD&&!settings.raids.includes("Hyjal Summit"))return "Enable Hyjal Summit to see this Tier 1 chest piece.";
+ const tokenRaid=item.tierOneToken&&item.routes.find(route=>route.type==="Raid")?.raidDependencies[0];
+ if(tokenRaid&&!settings.raids.includes(tokenRaid))return "Enable "+tokenRaid+" to see this Tier 1 item.";
  if(!item.approved&&!item.tierOneToken)return "Its acquisition is unverified. Check Research items.";
  const reputation=item.routes.find(route=>route.repFaction&&route.rep>settings.rep);
  if(reputation&&item.routes.every(route=>route.rep>settings.rep)){

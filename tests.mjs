@@ -2862,7 +2862,7 @@ test("Tier 1 dropped and crafted variants retain separate stats, IDs and acquisi
  const tier=catalog.filter(i=>i.tierOne);
  assert.equal(tier.length,180);
  assert.equal(tier.filter(i=>i.tierOneVariant==="crafted"&&i.approved).length,72);
- assert.equal(tier.filter(i=>i.tierOneVariant==="dropped"&&i.approved).length,72);
+ assert.equal(tier.filter(i=>i.tierOneVariant==="dropped"&&i.approved).length,90);
  const profile=PROFILES["paladin-ret"],settings={...defaults(profile),raidsEnabled:true,raids:["Hyjal Summit"],craftedMode:"include"};
  const now=Date.parse("2026-12-16T00:00:00Z");
  const crafted=tier.find(i=>i.id===273910),dropped=tier.find(i=>i.id===280929);
@@ -2875,24 +2875,31 @@ test("Tier 1 dropped and crafted variants retain separate stats, IDs and acquisi
  assert.equal(eligibility(crafted,profile,{...settings,craftedMode:"avoidAll"},now),false);
  assert.equal(eligibility(dropped,profile,{...settings,craftedMode:"avoidAll"},now),true);
  const pending=tier.filter(i=>!i.approved);
- assert.equal(pending.length,36);
+ assert.equal(pending.length,18);
  for(const item of pending){
   assert.equal(item.tierOneVariant,"dropped");
-  assert.ok(["Hands","Legs"].includes(item.slot));
+  assert.equal(item.slot,"Legs");
   assert.equal(eligibility(item,profile,settings,now),false);
  }
 });
 
-test("Tier 1 chest tokens have a raid source and TBD gloves and leggings support Autofill",async()=>{
+test("Tier 1 tokens identify drop bosses, and TBD leggings support Autofill",async()=>{
  const {readOwnedCache,buildOwnedCatalog}=await import("./item cache/load.mjs");
  const {canPlanItem}=await import("./engine.mjs");
  const catalog=buildOwnedCatalog(await readOwnedCache());
  const rows=catalog.filter(i=>i.tierOneToken);
  const now=Date.parse("2026-12-16T00:00:00Z");
  const groups={Warden:["Druid","Mage","Hunter"],Sentinel:["Paladin","Rogue","Priest"],Harbinger:["Shaman","Warrior","Warlock"]};
- const slots={Chest:["Heart of Flesh, Heart of Stone",279024],Hands:["Blood Pact",279034],Legs:["A Kingly Tribute",279037]};
- assert.equal(rows.length,54);
- for(const [slot,[quest,id]] of Object.entries(slots)){
+ const slots={
+  Head:["The Eyes of the Spire",279031,"Onyxia's Lair","Onyxia"],
+  Shoulder:["The Weight of the World",279028,"Hyjal Summit","Kathris the Haunted"],
+  Chest:["Heart of Flesh, Heart of Stone",279024,"Hyjal Summit","The Wild King"],
+  Hands:["Blood Pact",279034,"The Barrow Deeps","Ravus"],
+  Legs:["A Kingly Tribute",279037],
+  Feet:["The Path of Frost",279040,"Hyjal Summit","Tracker Stillwind"]
+ };
+ assert.equal(rows.length,108);
+ for(const [slot,[quest,id,raid,boss]] of Object.entries(slots)){
   const pieces=rows.filter(i=>i.slot===slot);
   assert.equal(new Set(pieces.map(i=>i.tooltipSetId)).size,18);
   for(const i of pieces){
@@ -2903,9 +2910,11 @@ test("Tier 1 chest tokens have a raid source and TBD gloves and leggings support
    assert.equal(t.quest,quest);
    const lines=itemTooltip(i,[]).sources;
    assert.ok(lines.includes(t.name)&&lines.some(s=>s.includes(quest)));
-   if(slot==="Chest"){
-    assert.equal(i.routes[0].boss,"The Wild King");
-    assert.deepEqual(i.routes[0].raidDependencies,["Hyjal Summit"]);
+   assert.equal(t.raidTBD,!raid);
+   if(raid){
+    assert.equal(i.routes[0].boss,boss);
+    assert.deepEqual(i.routes[0].raidDependencies,[raid]);
+    assert.ok(lines.some(s=>s.includes(boss)&&s.includes(raid)));
    }else{
     assert.equal(i.routes.length,0);
     assert.ok(lines.includes("Token drop location unknown"));
@@ -2915,7 +2924,11 @@ test("Tier 1 chest tokens have a raid source and TBD gloves and leggings support
     assert.equal(canPlanItem(i,p,filters,now),true,i.name);
     assert.equal(canPlanItem(i,p,{...filters,raidsEnabled:false},now),false);
     assert.equal(canPlanItem(i,p,{...filters,raids:[]},now),false);
-    assert.equal(eligibility(i,p,filters,now),slot==="Chest");
+    assert.equal(eligibility(i,p,filters,now),!!raid);
+    if(raid){
+     assert.equal(canPlanItem(i,p,{...filters,raids:[raid]},now),true);
+     assert.equal(canPlanItem(i,p,{...filters,raids:filters.raids.filter(r=>r!==raid)},now),false);
+    }
    }
   }
  }
@@ -2926,15 +2939,16 @@ test("Tier 1 chest tokens have a raid source and TBD gloves and leggings support
  assert.equal(planEquip(legs,p,f,plan.picks,null,now).status,"equip");
  assert.equal(canPlanItem(gloves,p,{...f,armor:["Cloth"]},now),false);
  assert.equal(canPlanItem(gloves,p,{...f,requiredStat:"agi"},now),false);
- assert.equal(canPlanItem({...gloves,tierOneToken:undefined},p,f,now),false);
- const onlyDrops={...f,includeCraftedTierItems:false,raids:["Onyxia's Lair"]};
+ assert.equal(canPlanItem({...legs,tierOneToken:undefined},p,f,now),false);
+ const onlyDrops={...f,includeCraftedTierItems:false,raids:["The Barrow Deeps"]};
  const fill=(filters,excluded=[])=>optimize([gloves,legs],p,filters,now,[],excluded).picks.filter(Boolean).map(i=>i.id);
  assert.deepEqual(fill(onlyDrops),[gloves.id,legs.id]);
  assert.deepEqual(fill(onlyDrops,[gloves.id]),[legs.id]);
+ assert.deepEqual(fill({...onlyDrops,raids:["Onyxia's Lair"]}),[legs.id]);
  assert.deepEqual(fill({...f,raidsEnabled:false}),[]);
  assert.deepEqual(fill({...f,raids:[]}),[]);
  assert.deepEqual(fill({...f,armor:["Cloth"]}),[]);
- assert.equal(canPlanItem(gloves,p,f,Date.parse("2026-12-01")),false);
+ assert.equal(canPlanItem(legs,p,f,Date.parse("2026-12-01")),false);
  assert.equal(rankingPreferenceEnabled([gloves,legs],p,f,now),false);
  assert.equal(optimize([gloves,legs],p,f,now,plan.picks).picks[plan.index].id,gloves.id);
 });
