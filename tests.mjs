@@ -10,6 +10,7 @@ import {defaultSimConfig,simTalentIssue,checkSimRotation,simConsumeFields,simCon
 import {tooltipText} from "./simulation-tooltip-text.mjs";
 import {orderSimConsumables} from "./simulation-consumable-order.mjs";
 import {enchantLabel,enchantOptions,savedEnchants,selectedEnchant} from "./enchants.mjs";
+import {plannerEnchantData,simEnchantData} from "./scripts/wowsims-enchant-data.mjs";
 import {rotationSchemaIssue} from "./simulation-rotation-editor.mjs";
 import {simTimeline} from "./simulation-details.mjs";
 import {importWeightPreset,exportWeightPreset} from "./weight-presets.mjs";
@@ -1766,6 +1767,21 @@ test("Paladin profiles without a Holy-specific weight score Holy damage as spell
  }
 });
 
+test("WoWSims enchant import supports both stat layouts and preserves the engine format",()=>{
+ const stats=[0,0,0,0,8,8],pseudoStats=[0,0,0,0,1];
+ const row={effectId:2544,name:"Arcanum of Focus",type:1,phase:1};
+ const legacy={...row,stats,pseudoStats};
+ const modern={...row,unitStats:{stats,pseudoStats}};
+ const [first,second]=plannerEnchantData({zones:[],enchants:[legacy,modern]},{},{});
+ assert.deepEqual(first,second);
+ assert.deepEqual(second.stats,{4:8,5:8});
+ assert.deepEqual(second.pseudoStats,{4:1});
+ assert.deepEqual(simEnchantData({enchants:[legacy,modern]}),[
+  {effectId:2544,name:"Arcanum of Focus",type:1,stats,pseudoStats},
+  {effectId:2544,name:"Arcanum of Focus",type:1,unitStats:{stats,pseudoStats}}
+ ]);
+});
+
 test("Permanent enchants fit the correct items and affect gear ranking and export",async()=>{
  const rows=JSON.parse(gunzipSync(readFileSync(new URL("./guide-snapshot.json.gz",import.meta.url))));
  const byId=new Map(rows.map(item=>[item.id,item]));
@@ -2076,6 +2092,10 @@ test("The inline WoWSims engine uses the active gear and produces real damage, t
  const casterOrder={weights:{sp:1,hit:3},resource:"mana",channel:"spell",enemyType:"MobTypeElemental",enemyLevel:63};
  assert.deepEqual(compareConsumes([2455,13444,13443],"resourcePotId",casterOrder),[13444,13443,2455]);
  assert.deepEqual(compareConsumes([20744,20750],"mhImbueId",casterOrder),[20750,20744]);
+ const mongoose=editor.consumables.find(item=>item.id===13452);
+ assert.equal(mongoose.power.stats[1],25);
+ assert.equal(mongoose.power.pseudo[14],2);
+ assert.equal(editor.consumables.find(item=>item.id===20744).power.stats[5],8);
  assert.deepEqual(compareConsumes([15993,18588],"explosiveId",casterOrder),[18588,15993]);
  assert.deepEqual(compareConsumes([15993,18588],"explosiveId",{...casterOrder,enemyLevel:60}),[15993,18588]);
  assert.ok(presets["rogue-sub"]);

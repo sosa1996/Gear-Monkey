@@ -1,6 +1,6 @@
 import {tooltipText} from "../simulation-tooltip-text.mjs";
 
-const simFields=["effectId","name","type","stats","enchantEffects","enchantType","extraTypes","pseudoStats","weaponDamage","procKind"];
+const simFields=["effectId","name","type","stats","unitStats","enchantEffects","enchantType","extraTypes","pseudoStats","weaponDamage","procKind"];
 
 // The WoWSims phase flag also groups recipes that became obtainable on live Forever.
 const reviewedLiveRecipes={
@@ -24,7 +24,7 @@ export function plannerEnchantData(core,descriptions,tooltips,extraTooltips={}){
   const live=reviewedLiveRecipes[row.effectId];
   entry.available=!questOnlyEffects.has(row.effectId)&&(row.phase===1||!!live);
   const compact=values=>Object.fromEntries((values??[]).flatMap((value,index)=>value?[[index,value]]:[]));
-  const stats=compact(row.stats),pseudoStats=compact(row.pseudoStats);
+  const stats=compact(row.unitStats?.stats??row.stats),pseudoStats=compact(row.unitStats?.pseudoStats??row.pseudoStats);
   if(Object.keys(stats).length)entry.stats=stats;
   if(Object.keys(pseudoStats).length)entry.pseudoStats=pseudoStats;
   const spell=[...(row.applySpellIds??[]),row.spellId].find(id=>spells[id]?.d);

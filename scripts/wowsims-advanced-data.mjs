@@ -25,8 +25,13 @@ function consumablePower(item,tooltip){
  };
  if(!effect.rage)effect.rage=average(/Increases Rage by (\d+)(?: to (\d+))?/i);
  effect.absorb=average(/Absorbs (\d+)(?: to (\d+))?/i);
- const stats=(item.stats??[]).map((value,index)=>value+(item.temporaryEnchant?.stats?.[index]??0));
- return {stats,pseudo:item.pseudoStats??item.temporaryEnchant?.pseudoStats??[],against:item.mobTypeStats??[],effect,
+ const combinedStats=key=>{
+  const base=item.unitStats?.[key]??item[key]??[];
+  const applied=item.temporaryEnchant;
+  const bonus=applied?.unitStats?.[key]??applied?.[key]??[];
+  return Array.from({length:Math.max(base.length,bonus.length)},(_,index)=>(base[index]??0)+(bonus[index]??0));
+ };
+ return {stats:combinedStats("stats"),pseudo:combinedStats("pseudoStats"),against:item.mobTypeStats??[],effect,
   weaponDamage:item.temporaryEnchant?.weaponDamage??0,stun:Boolean(item.stun),
   damage:item.damages?average(/(?:Inflicts|deal(?:s|ing)?|suffer) (\d+)(?: to (\d+))?(?: [a-z]+)? damage/i):0};
 }
