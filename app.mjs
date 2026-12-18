@@ -849,7 +849,8 @@ function itemLink(i,icon=false,eager=false){
  a.addEventListener("click",e=>e.stopPropagation());a.addEventListener("mouseenter",e=>showTip(e,i));a.addEventListener("mousemove",positionTip);a.addEventListener("mouseleave",hideTip);a.addEventListener("focus",e=>showTip(e,i));a.addEventListener("blur",hideTip);return a;
 }
 function sourceText(i,allSources=false){
- if(i.tierOneVariant==="dropped")return i.routes.find(r=>r.type==="Raid")?.raidDependencies?.[0]||"TBD";
+ const tokenRaid=i.tierOneVariant==="dropped"&&i.routes.find(r=>r.type==="Raid")?.raidDependencies?.[0];
+ if(tokenRaid)return tokenRaid;
  const sources=i.routes.filter(r=>allSources||eligible({...i,routes:[r]})).map(r=>r.label);
  if(i.tierOneVariant==="crafted")return ["Crafted",sources[0]?.split(" · ")[0]].filter(Boolean).join(" · ");
  return sources.join(" / ");
@@ -1224,7 +1225,6 @@ function hiddenItemHint(item,p){
  if(!allowsWeaponMode(item,p,settings))return item.slot==="Two-Hand"?"Enable two hander mode to see this weapon.":"Turn off two hander mode to see this item.";
  if(slot&&!slotFits(item,slot,p))return "Select All slots or "+gearSlot(item,p)+" to see this item.";
  if(research&&item.approved)return "Turn off Research items to see verified gear.";
- if(item.tierOneToken?.raidTBD&&(!settings.raidsEnabled||!settings.raids.length))return "Enable raids to see this Tier 1 item.";
  if(item.tierOne&&item.tierOneVariant!=="crafted"&&item.approved&&!settings.raidsEnabled)return "Enable raids to see this Tier 1 item.";
  if(item.routes.length&&item.routes.every(r=>r.type==="Crafted"&&r.raidDependencies?.length)){
   if(settings.craftedMode==="avoidAll"||settings.craftedMode==="avoidEpic"&&item.quality===4)return "Check the crafted item exclusions under Acquisition.";

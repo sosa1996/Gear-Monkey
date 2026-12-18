@@ -2329,6 +2329,7 @@ test("December discoveries preserve raid gating and boss names in the merged cat
 
  test("Vercel rejects unknown profiles and limits CDN caching to the remaining catalog lifetime",async t=>{
  const {default:handler}=await import("./api/catalog.js");
+ const {plannerCatalogSchema}=await import("./performance.mjs");
  async function request(query,method="GET"){
   const headers={};
   let response;
@@ -2352,7 +2353,7 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.equal(first.code,200);
  assert.ok(first.count>0);
  assert.equal(first.headers["Cache-Control"],"public, max-age=0, s-maxage=14400");
- const compact=await request({profile:"paladin-holy",schema:"23"});
+ const compact=await request({profile:"paladin-holy",schema:String(plannerCatalogSchema)});
  assert.equal(compact.count,first.count);
  assert.equal(compact.checkedAt,first.checkedAt);
  assert.deepEqual(compact.data.items.map(i=>i.id),first.data.items.map(i=>i.id));
@@ -2901,12 +2902,12 @@ test("Tier 1 token bosses control raid filters in Gear Finder and Autofill",asyn
    assert.equal(t.id,id+Object.keys(groups).indexOf(group));
    assert.ok(t.name.endsWith("of the "+group));
    assert.equal(t.quest,quest);
-   const lines=itemTooltip(i,[]).sources;
-   assert.ok(lines.includes(t.name)&&lines.some(s=>s.includes(quest)));
-   assert.equal(t.raidTBD,false);
+   const tip=itemTooltip({...i,bossNames:["Unrelated quest boss"],tooltip:i.tooltip+"\nDropped by: Unrelated quest boss\nDrop Chance: 20%"},[]);
+   assert.deepEqual(tip.sources,[boss+" - "+raid,t.name]);
+   assert.ok([...tip.body,...(tip.tail||[])].every(line=>!/Unrelated quest boss|Drop Chance:/i.test(line)));
+   assert.equal(i.routes.length,1);
    assert.equal(i.routes[0].boss,boss);
    assert.deepEqual(i.routes[0].raidDependencies,[raid]);
-   assert.ok(lines.some(s=>s.includes(boss)&&s.includes(raid)));
    for(const p of Object.values(PROFILES).filter(p=>p.className===i.classes[0])){
     const filters={...defaults(p),raidsEnabled:true,craftedMode:"avoidAll"};
     assert.equal(canPlanItem(i,p,filters,now),true,i.name);
