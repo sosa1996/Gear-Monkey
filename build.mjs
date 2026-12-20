@@ -60,7 +60,7 @@ const version=createHash("sha256").update(JSON.stringify(sources)).digest("hex")
 const entryFiles=new Set(names);
 const rewrite=source=>source.replace(/(["'])\.\/((?:assets\/wowsims\/)?[a-z-]+)\.mjs\1/g,(original,quote,name)=>
  entryFiles.has(name+".mjs")?quote+"./"+name+"."+version+".mjs"+quote:original);
-await copyFile("favicon.ico",output+"/favicon.ico");
+for(const file of ["favicon.ico","favicon-96.png"])await copyFile(file,output+"/"+file);
 await cp("downranking",output+"/downranking",{recursive:true});
 await copyFile("tier-one-wowsims.csv",output+"/tier-one-wowsims.csv");
 await mkdir(output+"/assets/horde",{recursive:true});
