@@ -5,7 +5,6 @@ import {gunzipSync} from "node:zlib";
 import {publishEquipmentIcons,reviewedIconIndex} from "./scripts/publish-equipment-icons.mjs";
 import {readOwnedCache,buildOwnedCatalog} from "./item cache/load.mjs";
 import {catalogAuditReport} from "./scripts/catalog-audit.mjs";
-import {publishPreRaid} from "./scripts/publish-pre-raid.mjs";
 import {catalogPayload,createCatalogData} from "./api/catalog.js";
 import {PROFILES,catalogProfileId} from "./engine.mjs";
 import {plannerCatalogSchema} from "./performance.mjs";
@@ -30,7 +29,6 @@ const snapshot=mergeReviewedDiscoveries(JSON.parse(gunzipSync(await readFile("gu
 const owned=await readOwnedCache();
 const audit={};
 const fullCatalog=buildOwnedCatalog(owned,audit);
-await publishPreRaid(output,fullCatalog);
 const report=catalogAuditReport(owned,fullCatalog,audit);
 console.log("Full catalog audit: "+JSON.stringify(report.summary));
 await writeFile(output+"/catalog-audit.json",JSON.stringify(report));
