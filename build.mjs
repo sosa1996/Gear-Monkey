@@ -13,6 +13,12 @@ const pages=process.argv.includes("--pages");
 const output=pages?"dist-pages":"dist";
 const names=["index.html","app.mjs","engine.mjs","enchants.mjs","enchant-effects.mjs","enchant-reference.mjs","assets/wowsims/enchant-data.mjs","catalog.mjs","ui.mjs","guide-data.mjs","rogue-procs.mjs","trinket-effects.mjs","trinket-reference.mjs","sets.mjs","hunter-talents.mjs","performance.mjs","optimizer-worker.mjs","armor-effects.mjs","weight-presets.mjs","simulation.mjs","simulation-worker.mjs","simulation-precision.mjs","simulation-cache.mjs","simulation-config.mjs","simulation-details.mjs","simulation-advanced.mjs","simulation-editor-controls.mjs","simulation-talent-editor.mjs","simulation-consumables-editor.mjs","simulation-consumable-order.mjs","simulation-aura-editor.mjs","simulation-rotation-editor.mjs","simulation-tooltip-text.mjs","simulation-link.mjs","simulation-release.mjs"];
 const sources=Object.fromEntries(await Promise.all(names.map(async name=>[name,await readFile(name,"utf8")])));
+const downrankingDigest=createHash("sha256");
+const downrankingFiles=(await readdir("downranking",{recursive:true,withFileTypes:true}))
+ .filter(entry=>entry.isFile()).map(({parentPath,name})=>(parentPath+"/"+name).replaceAll("\\","/")).sort();
+for(const file of downrankingFiles)downrankingDigest.update(file).update(await readFile(file));
+const downrankingFolder="downranking/"+downrankingDigest.digest("hex").slice(0,12);
+sources["app.mjs"]=sources["app.mjs"].replace('/* DOWNRANKING_PATH */"./downranking/"',JSON.stringify("./"+downrankingFolder+"/"));
 const simulatorDigest=createHash("sha256");
 for(const [name,source] of Object.entries(sources))if(name.startsWith("simulation")||name==="enchants.mjs"||name==="assets/wowsims/enchant-data.mjs")simulatorDigest.update(source);
 for(const file of ["sim-presets.json.gz","sim-data-"+wowSimsRelease.version+".json.gz","sim-advanced-"+wowSimsRelease.version+".json.gz",
@@ -62,6 +68,7 @@ const rewrite=source=>source.replace(/(["'])\.\/((?:assets\/wowsims\/)?[a-z-]+)\
  entryFiles.has(name+".mjs")?quote+"./"+name+"."+version+".mjs"+quote:original);
 for(const file of ["favicon.ico","favicon-96.png"])await copyFile(file,output+"/"+file);
 await cp("downranking",output+"/downranking",{recursive:true});
+await cp("downranking",output+"/"+downrankingFolder,{recursive:true});
 await copyFile("tier-one-wowsims.csv",output+"/tier-one-wowsims.csv");
 await mkdir(output+"/assets/horde",{recursive:true});
 for(const asset of ["theme.css","frame.webp","original-monkey.png"]){

@@ -971,6 +971,7 @@ function renderAutoFillExclusions(){
 }
 let rankingCache=null,activeSimulation=null;
 const downrankingDialog=$("downranking-dialog"),downrankingFrame=$("downranking-frame");
+const downrankingPath=/* DOWNRANKING_PATH */"./downranking/";
 let downrankingStats=null,downrankingProfile=null,lastDownrankingUpdate=null;
 function syncDownranking(){
  if(!downrankingStats||!downrankingDialog.open)return;
@@ -982,7 +983,7 @@ function syncDownranking(){
   downrankingProfile=spec;
   downrankingFrame.setAttribute("aria-busy","true");
   $("downranking-loading").hidden=false;
-  downrankingFrame.src="./downranking/?spec="+encodeURIComponent(spec)+"#"+new URLSearchParams(stats);
+  downrankingFrame.src=downrankingPath+"?spec="+encodeURIComponent(spec)+"#"+new URLSearchParams(stats);
  }else if(downrankingFrame.getAttribute("aria-busy")==="false"){
   downrankingFrame.contentWindow.postMessage({type:"gear-monkey:healer-stats",...stats},location.origin);
  }
