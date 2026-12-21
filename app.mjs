@@ -53,6 +53,12 @@ function profile(){return rogueModeProfile(PROFILES[settings.profile],settings)}
 function clamp(x,min,max){return Math.min(max,Math.max(min,Number.isFinite(+x)?+x:min))}
 let storage;
 try{storage=window.localStorage}catch{}
+const raceFactionFilter=$("race-current-faction");
+try{raceFactionFilter.checked=storage?.getItem("gm-race-current-faction")==="true"}catch{}
+raceFactionFilter.addEventListener("change",()=>{
+ try{storage?.setItem("gm-race-current-faction",String(raceFactionFilter.checked))}catch{}
+ renderCharacter();
+});
 const viewToggle=$("legacy-view");
 function updateViewLabel(){
  viewToggle.textContent=document.documentElement.classList.contains("legacy-view")?"Stylized view":"Legacy view";
@@ -390,6 +396,8 @@ function renderCharacter(){
  const choices=characterChoices(settings);
  for(const field of ["class","spec","race","faction"]){
   const group=choices[field];
+  const visibleOptions=field==="race"&&raceFactionFilter.checked?
+   group.choices.filter(option=>option.description===choices.faction.selected):group.choices;
   const control=$("character-"+field);
   const trigger=control.querySelector("summary");
   const list=trigger?control.querySelector(".character-picker-options"):control;
@@ -397,7 +405,7 @@ function renderCharacter(){
    const selected=group.choices.find(option=>option.value===group.selected);
    trigger.replaceChildren(characterIcon(selected),node("span",{id:"character-"+field+"-value",text:selected.label}));
   }
-  list.replaceChildren(...group.choices.map(option=>{
+  list.replaceChildren(...visibleOptions.map(option=>{
    const selected=group.selected===option.value;
    return node("button",{type:"button",class:"character-choice"+(selected?" selected":""),"aria-pressed":selected,title:option.description?option.label+" · "+option.description:option.label,"data-value":option.value,onClick:()=>applyCharacter(field,option.value)},[characterIcon(option),node("span",{text:option.label})]);
   }));
@@ -1271,10 +1279,11 @@ function setSlotFilter(next){
  changed();$("results").scrollTop=0;
 }
 const characterPickers=document.querySelectorAll(".character-picker");
+const characterPickerRegion=picker=>picker.closest(".character-race-controls")??picker;
 for(const picker of characterPickers){
  const trigger=picker.querySelector("summary");
- picker.addEventListener("focusout",event=>{
-  if(event.relatedTarget&&!picker.contains(event.relatedTarget))picker.open=false;
+ characterPickerRegion(picker).addEventListener("focusout",event=>{
+  if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))picker.open=false;
  });
  picker.addEventListener("keydown",event=>{
   if(event.key==="Escape"&&picker.open){
@@ -1296,7 +1305,7 @@ for(const picker of characterPickers){
 }
 document.addEventListener("click",event=>{
  for(const picker of characterPickers){
-  if(picker.open&&!picker.contains(event.target))picker.open=false;
+  if(picker.open&&!characterPickerRegion(picker).contains(event.target))picker.open=false;
  }
 });
 load();configure();
