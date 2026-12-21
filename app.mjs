@@ -973,6 +973,7 @@ let rankingCache=null,activeSimulation=null;
 const downrankingDialog=$("downranking-dialog"),downrankingFrame=$("downranking-frame");
 const downrankingPath=/* DOWNRANKING_PATH */"./downranking/";
 let downrankingStats=null,downrankingProfile=null,lastDownrankingUpdate=null;
+let downrankingLayout=null;
 function syncDownranking(){
  if(!downrankingStats||!downrankingDialog.open)return;
  const {profile:spec,...stats}=downrankingStats;
@@ -981,6 +982,8 @@ function syncDownranking(){
  lastDownrankingUpdate=update;
  if(spec!==downrankingProfile){
   downrankingProfile=spec;
+  downrankingLayout?.disconnect();
+  downrankingFrame.style.removeProperty("--downranking-height");
   downrankingFrame.setAttribute("aria-busy","true");
   $("downranking-loading").hidden=false;
   downrankingFrame.src=downrankingPath+"?spec="+encodeURIComponent(spec)+"#"+new URLSearchParams(stats);
@@ -991,6 +994,28 @@ function syncDownranking(){
 window.addEventListener("message",event=>{
  if(event.source!==downrankingFrame.contentWindow||event.origin!==location.origin||
     event.data?.type!=="gear-monkey:downranking-ready"||event.data.spec!==downrankingProfile)return;
+ const calculator=downrankingFrame.contentDocument;
+ const content=calculator.querySelector("main"),credits=calculator.querySelector(".calculator-credits");
+ downrankingLayout?.disconnect();
+ const measureHeight=()=>credits.getBoundingClientRect().bottom+calculator.defaultView.scrollY;
+ const canScale=CSS.supports("zoom","0.82");
+ let scale=1;
+ downrankingLayout=new ResizeObserver(()=>requestAnimationFrame(()=>{
+  if(!downrankingDialog.open||downrankingFrame.contentDocument!==calculator)return;
+  let height=measureHeight();
+  const available=parseFloat(getComputedStyle(downrankingFrame).maxHeight)-2;
+  const minimumScale=downrankingFrame.clientWidth>=840&&canScale ? .82 : 1;
+  const nextScale=Math.max(minimumScale,Math.min(1,Math.floor(100*scale*available/height)/100));
+  if(Math.abs(nextScale-scale)>=.01){
+   scale=nextScale;
+   calculator.body.style.zoom=String(scale);
+   height=measureHeight();
+  }
+  downrankingFrame.style.setProperty("--downranking-height",Math.ceil(height+2)+"px");
+ }));
+ downrankingLayout.observe(content);
+ downrankingLayout.observe(credits);
+ downrankingLayout.observe(downrankingFrame);
  downrankingFrame.setAttribute("aria-busy","false");
  $("downranking-loading").hidden=true;
  lastDownrankingUpdate=null;
