@@ -2303,17 +2303,17 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.equal(hitCap(p,f),8);assert.equal(spellGearCap(p,f),9);
  assert.equal(spellGearCap(p,{...f,talent:0}),17);
  assert.equal(hitCap(p,{...f,hitMode:"world"}),5);
- assert.equal(hitValue(p,f,1),68.4);
- assert.ok(Math.abs(hitValue(p,f,9)-hitValue(p,f,8)-13.4)<1e-9);
+ assert.equal(hitValue(p,f,1),65);
+ assert.ok(Math.abs(hitValue(p,f,9)-hitValue(p,f,8)-13.5)<1e-9);
  assert.equal(hitValue(p,f,9),hitValue(p,f,17));
  assert.equal(hitValue(p,{...f,hitMode:"world"},5),hitValue(p,{...f,hitMode:"world"},9));
  const sample=stats=>({...item(12640),stats});
- assert.equal(score(p,f,[sample({sp:20})]).score,45);
- assert.ok(Math.abs(score(p,f,[sample({holyPower:20})]).score-37.6)<1e-9);
- assert.equal(score(p,f,[sample({spellCrit:2})]).score,15.02);
+ assert.ok(Math.abs(score(p,f,[sample({sp:20})]).score-45.6)<1e-9);
+ assert.ok(Math.abs(score(p,f,[sample({holyPower:20})]).score-38.2)<1e-9);
+ assert.equal(score(p,f,[sample({spellCrit:2})]).score,13.76);
  assert.equal(score(p,{...f,customWeights:{sp:3}},[sample({sp:20})]).score,60);
  assert.equal(score(p,{...f,customWeights:{holyPower:3}},[sample({holyPower:20})]).score,60);
- assert.equal(tierOneAbilityWeights(p).tier2106p5.ep,72.15);
+ assert.equal(tierOneAbilityWeights(p).tier2106p5.ep,67.30);
  assert.equal(tierOneAbilityWeights(p).tier2107p5.ep,0);
  assert.equal(ret.weights.sp,1.9);
  const main=p.slots.indexOf("Main Hand"),fast=p.slots.map(()=>null),slow=[...fast];
@@ -2323,6 +2323,25 @@ test("December discoveries preserve raid gating and boss names in the merged cat
  assert.equal(score(p,{...f,weaponRawStats:true},fast).score,score(p,{...f,weaponRawStats:true},slow).score);
  assert.equal(optimize([fast[main],slow[main]],p,f).picks[main]?.id,slow[main].id);
  assert.ok(referenceDamage(p,f,slow)>referenceDamage(p,f,fast));
+ });
+
+ test("Shockadin scores measured weapon and libram effects in Gear Finder and Autofill",()=>{
+ const p=PROFILES["paladin-shock"],f=defaults(p),ret=PROFILES["paladin-ret"],raw={...f,weaponRawStats:true};
+ const axe={...item(12640),id:13285,name:"The Blackrock Slicer",slot:"Two-Hand",armor:null,weapon:"Axe",speed:4,stats:{dps:49.75}};
+ const plain={...axe,id:1,name:"Plain axe"};
+ const fervor=item(23203),divinity={...fervor,id:23201,name:"Libram of Divinity"};
+ const empty=p.slots.map(()=>null),main=p.slots.indexOf("Main Hand"),relic=p.slots.indexOf("Relic");
+ assert.ok(planEquip(axe,p,f,empty,main,future).value>planEquip(plain,p,f,empty,main,future).value);
+ assert.equal(planEquip(axe,p,raw,empty,main,future).value,planEquip(plain,p,raw,empty,main,future).value);
+ assert.ok(planEquip(fervor,p,f,empty,relic,future).value>planEquip(divinity,p,f,empty,relic,future).value);
+ assert.equal(score(ret,defaults(ret),[fervor]).score,score(ret,defaults(ret),[divinity]).score);
+ const optimized=optimize([plain,axe,divinity,fervor],p,f,future);
+ assert.equal(optimized.picks[main]?.id,axe.id);
+ assert.equal(optimized.picks[relic]?.id,fervor.id);
+ const soulforge=[["Head",226976],["Shoulder",226969],["Chest",226973],["Hands",226975]].map(([slot,id])=>
+  ({...item(12640),id,slot,stats:{},tooltipSetId:1673}));
+ assert.equal(score(p,f,soulforge.slice(0,3)).effects.some(effect=>effect.pieces===4),false);
+ assert.equal(score(p,f,soulforge).effects.find(effect=>effect.pieces===4)?.points,52.01);
  });
 
  test("Rogue mode switch keeps the same released appearance in either mode",()=>{

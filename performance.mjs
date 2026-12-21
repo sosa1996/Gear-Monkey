@@ -1,6 +1,6 @@
 // Shared by the browser, the Vercel function and its CDN response.
 export const catalogLifetime=4*60*60*1000;
-export const plannerCatalogSchema=24;
+export const plannerCatalogSchema=25;
 // Cache only public item data; no character builds or settings are written here.
 const cacheName="gm-catalog-v"+plannerCatalogSchema;
 export function catalogCache(storage){
