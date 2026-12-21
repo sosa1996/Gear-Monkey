@@ -997,25 +997,13 @@ window.addEventListener("message",event=>{
  const calculator=downrankingFrame.contentDocument;
  const content=calculator.querySelector("main"),credits=calculator.querySelector(".calculator-credits");
  downrankingLayout?.disconnect();
- const measureHeight=()=>credits.getBoundingClientRect().bottom+calculator.defaultView.scrollY;
- const canScale=CSS.supports("zoom","0.82");
- let scale=1;
- downrankingLayout=new ResizeObserver(()=>requestAnimationFrame(()=>{
+ downrankingLayout=new ResizeObserver(()=>{
   if(!downrankingDialog.open||downrankingFrame.contentDocument!==calculator)return;
-  let height=measureHeight();
-  const available=parseFloat(getComputedStyle(downrankingFrame).maxHeight)-2;
-  const minimumScale=downrankingFrame.clientWidth>=840&&canScale ? .82 : 1;
-  const nextScale=Math.max(minimumScale,Math.min(1,Math.floor(100*scale*available/height)/100));
-  if(Math.abs(nextScale-scale)>=.01){
-   scale=nextScale;
-   calculator.body.style.zoom=String(scale);
-   height=measureHeight();
-  }
+  const height=credits.getBoundingClientRect().bottom-content.getBoundingClientRect().top;
   downrankingFrame.style.setProperty("--downranking-height",Math.ceil(height+2)+"px");
- }));
+ });
  downrankingLayout.observe(content);
  downrankingLayout.observe(credits);
- downrankingLayout.observe(downrankingFrame);
  downrankingFrame.setAttribute("aria-busy","false");
  $("downranking-loading").hidden=true;
  lastDownrankingUpdate=null;
