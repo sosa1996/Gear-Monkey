@@ -93,17 +93,9 @@ jobs:
             echo "Main advanced during push (attempt $attempt); retrying on the latest tip."
             sleep "$attempt"
           done
-          echo 'Publication deferred: main kept changing; scan results remain in the artifact.'
+          echo 'Publication deferred: main kept changing. See the verification summary for this run.'
           echo 'Source evidence publication deferred after five concurrent updates.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish verification evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: bulk-item-verification
-          path: |
-            verification cache/*.json
-          if-no-files-found: warn
-          retention-days: 14
+      # The summary and committed evidence provide the CI outputs without using Actions artifact storage.
       - name: Report summary
         if: always()
         shell: bash
